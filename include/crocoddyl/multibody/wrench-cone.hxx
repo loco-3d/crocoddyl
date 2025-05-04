@@ -15,9 +15,18 @@ WrenchConeTpl<Scalar>::WrenchConeTpl(const Matrix3s& R, const Scalar mu,
                                      const bool inner_appr,
                                      const Scalar min_nforce,
                                      const Scalar max_nforce)
+    : WrenchConeTpl(R, mu, box, Vector2s::Zero(), nf, inner_appr, min_nforce,
+                    max_nforce) {}
+
+template <typename Scalar>
+WrenchConeTpl<Scalar>::WrenchConeTpl(
+    const Matrix3s& R, const Scalar mu, const Vector2s& box,
+    const Vector2s& center, const std::size_t nf, const bool inner_appr,
+    const Scalar min_nforce, const Scalar max_nforce)
     : nf_(nf),
       R_(R),
       box_(box),
+      center_(center),
       mu_(mu),
       inner_appr_(inner_appr),
       min_nforce_(min_nforce),
@@ -98,6 +107,7 @@ WrenchConeTpl<Scalar>::WrenchConeTpl(const WrenchConeTpl<Scalar>& cone)
       lb_(cone.get_lb()),
       R_(cone.get_R()),
       box_(cone.get_box()),
+      center_(cone.get_center()),
       mu_(cone.get_mu()),
       inner_appr_(cone.get_inner_appr()),
       min_nforce_(cone.get_min_nforce()),
@@ -217,6 +227,19 @@ void WrenchConeTpl<Scalar>::update() {
   A_right.row(nf_ + 11) = -A_right.row(nf_ + 7);
   A_left.row(nf_ + 12) = A_left.row(nf_ + 8);
   A_right.row(nf_ + 12) = -A_right.row(nf_ + 8);
+
+  if constexpr (std::is_floating_point<Scalar>::value) {
+    if ((center_.array() == Scalar(0.)).all()) {
+      return;
+    }
+  }
+
+  // Express the centered inequalities at the contact origin using
+  // torque_center = torque_origin - offset x force.
+  const Vector3s offset = R_.template leftCols<2>() * center_;
+  for (std::size_t i = nf_ + 1; i < nf_ + 13; ++i) {
+    A_left.row(i) += offset.transpose().cross(A_right.row(i));
+  }
 }
 
 template <typename Scalar>
@@ -245,6 +268,7 @@ WrenchConeTpl<NewScalar> WrenchConeTpl<Scalar>::cast() const {
   ret.lb_ = lb_.template cast<NewScalar>();
   ret.R_ = R_.template cast<NewScalar>();
   ret.box_ = box_.template cast<NewScalar>();
+  ret.center_ = center_.template cast<NewScalar>();
   ret.mu_ = scalar_cast<NewScalar>(mu_);
   ret.inner_appr_ = inner_appr_;
   ret.min_nforce_ = scalar_cast<NewScalar>(min_nforce_);
@@ -288,6 +312,12 @@ const typename MathBaseTpl<Scalar>::Vector2s& WrenchConeTpl<Scalar>::get_box()
 }
 
 template <typename Scalar>
+const typename MathBaseTpl<Scalar>::Vector2s&
+WrenchConeTpl<Scalar>::get_center() const {
+  return center_;
+}
+
+template <typename Scalar>
 const Scalar WrenchConeTpl<Scalar>::get_mu() const {
   return mu_;
 }
@@ -325,6 +355,11 @@ void WrenchConeTpl<Scalar>::set_box(const Vector2s& box) {
     std::cerr << "Warning: box(0) has to be a positive value, set to max. float"
               << std::endl;
   }
+}
+
+template <typename Scalar>
+void WrenchConeTpl<Scalar>::set_center(const Vector2s& center) {
+  center_ = center;
 }
 
 template <typename Scalar>
@@ -373,6 +408,7 @@ WrenchConeTpl<Scalar>& WrenchConeTpl<Scalar>::operator=(
     lb_ = other.get_lb();
     R_ = other.get_R();
     box_ = other.get_box();
+    center_ = other.get_center();
     mu_ = other.get_mu();
     inner_appr_ = other.get_inner_appr();
     min_nforce_ = other.get_min_nforce();

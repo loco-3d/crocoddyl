@@ -29,7 +29,8 @@ void test_constructor() {
   const Eigen::Vector2d box(random_real_in_range(0.01, 0.1),
                             random_real_in_range(0.01, 0.1));
   const std::size_t nf = 2 * random_int_in_range(2, 16);
-  const crocoddyl::WrenchCone cone(R, mu, box, nf, false, 0.2, 100.);
+  const Eigen::Vector2d center(0.02, -0.03);
+  const crocoddyl::WrenchCone cone(R, mu, box, center, nf, false, 0.2, 100.);
   BOOST_CHECK(cone.get_R().isApprox(R));
   BOOST_CHECK(cone.get_box().isApprox(box));
   BOOST_CHECK_EQUAL(cone.get_mu(), mu);
@@ -47,6 +48,7 @@ void test_constructor() {
   for (const auto* variant : variants) {
     BOOST_CHECK(variant->get_R().isApprox(R));
     BOOST_CHECK(variant->get_box().isApprox(box));
+    BOOST_CHECK(variant->get_center().isApprox(center));
     BOOST_CHECK_EQUAL(variant->get_mu(), mu);
     BOOST_CHECK_EQUAL(variant->get_nf(), nf);
     BOOST_CHECK(!variant->get_inner_appr());
@@ -136,6 +138,32 @@ void test_setter() {
   BOOST_CHECK_EQUAL(cone.get_mu(), 0.7);
 }
 
+void test_offset_center() {
+  const Eigen::Matrix3d R =
+      Eigen::AngleAxisd(0.7, Eigen::Vector3d(1., 2., 3.).normalized())
+          .toRotationMatrix();
+  const Eigen::Vector2d box(0.1, 0.05), center(0.02, -0.03);
+  const crocoddyl::WrenchCone centered(R, 0.5, box);
+  crocoddyl::WrenchCone shifted(centered);
+  BOOST_CHECK(shifted.get_center().isZero());
+  shifted.set_center(center);
+  shifted.update();
+
+  const Eigen::Vector3d offset = R.leftCols<2>() * center;
+  crocoddyl::WrenchCone::Matrix6s transform =
+      crocoddyl::WrenchCone::Matrix6s::Identity();
+  for (Eigen::Index i = 0; i < 3; ++i) {
+    transform.col(i).tail<3>() = Eigen::Vector3d::Unit(i).cross(offset);
+  }
+  BOOST_CHECK(shifted.get_A().isApprox(centered.get_A() * transform));
+  BOOST_CHECK(shifted.get_lb() == centered.get_lb());
+  BOOST_CHECK(shifted.get_ub() == centered.get_ub());
+
+  auto casted = shifted.cast<float>();
+  casted.update();
+  BOOST_CHECK(casted.get_A().isApprox(shifted.get_A().cast<float>()));
+}
+
 void test_tangential_force_outside_wrench_cone() {
   const double mu = random_real_in_range(0.01, 1.);
   const Eigen::Vector2d box(random_real_in_range(0.01, 0.1),
@@ -160,6 +188,7 @@ bool init_function() {
   suite.add(BOOST_TEST_CASE(&test_negative_force_along_wrench_cone_normal));
   suite.add(BOOST_TEST_CASE(&test_tangential_force_outside_wrench_cone));
   suite.add(BOOST_TEST_CASE(&test_setter));
+  suite.add(BOOST_TEST_CASE(&test_offset_center));
   return true;
 }
 
