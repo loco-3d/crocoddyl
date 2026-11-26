@@ -390,14 +390,11 @@ Scalar SolverAbstractTpl<Scalar>::computeDynamicFeasibility() {
       problem_->get_runningDatas();
 
   models[0]->get_state()->diff(xs_[0], x0, fs_[0]);
-#ifdef CROCODDYL_WITH_MULTITHREADING
-#pragma omp parallel for num_threads(problem_->get_nthreads())
-#endif
-  for (std::size_t t = 0; t < T; ++t) {
+  parallelFor(0, T, problem_->get_nthreads(), [&](const std::size_t t) {
     const std::shared_ptr<ActionModelAbstract>& m = models[t];
     const std::shared_ptr<ActionDataAbstract>& d = datas[t];
     m->get_state()->diff(xs_[t + 1], d->xnext, fs_[t + 1]);
-  }
+  });
   switch (feasnorm_) {
     case LInf:
       tmp_feas_ =
