@@ -225,10 +225,7 @@ bool IpoptInterfaceTpl<Scalar>::eval_f(Ipopt::Index, const Ipopt::Number* x,
   const std::vector<std::shared_ptr<ActionDataAbstract>>& datas =
       problem_->get_runningDatas();
   const std::size_t T = problem_->get_T();
-#ifdef CROCODDYL_WITH_MULTITHREADING
-#pragma omp parallel for num_threads(problem_->get_nthreads())
-#endif
-  for (std::size_t t = 0; t < T; ++t) {
+  parallelFor(0, T, problem_->get_nthreads(), [&](const std::size_t t) {
     const std::shared_ptr<ActionModelAbstract>& model = models[t];
     const std::shared_ptr<ActionDataAbstract>& data = datas[t];
     const std::size_t ndxi = model->get_state()->get_ndx();
@@ -237,7 +234,7 @@ bool IpoptInterfaceTpl<Scalar>::eval_f(Ipopt::Index, const Ipopt::Number* x,
     datas_[t]->u = VectorXs::Map(x + ixu_[t] + ndxi, nui);
     model->get_state()->integrate(xs_[t], datas_[t]->dx, datas_[t]->x);
     model->calc(data, datas_[t]->x, datas_[t]->u);
-  }
+  });
 #ifdef CROCODDYL_WITH_MULTITHREADING
 #pragma omp simd reduction(+ : obj_value)
 #endif
@@ -276,10 +273,7 @@ bool IpoptInterfaceTpl<Scalar>::eval_grad_f(Ipopt::Index,
   const std::vector<std::shared_ptr<ActionDataAbstract>>& datas =
       problem_->get_runningDatas();
   const std::size_t T = problem_->get_T();
-#ifdef CROCODDYL_WITH_MULTITHREADING
-#pragma omp parallel for num_threads(problem_->get_nthreads())
-#endif
-  for (std::size_t t = 0; t < T; ++t) {
+  parallelFor(0, T, problem_->get_nthreads(), [&](const std::size_t t) {
     const std::shared_ptr<ActionModelAbstract>& model = models[t];
     const std::shared_ptr<ActionDataAbstract>& data = datas[t];
     const std::size_t ndxi = model->get_state()->get_ndx();
@@ -292,7 +286,7 @@ bool IpoptInterfaceTpl<Scalar>::eval_grad_f(Ipopt::Index,
     model->calc(data, datas_[t]->x, datas_[t]->u);
     model->calcDiff(data, datas_[t]->x, datas_[t]->u);
     datas_[t]->Ldx.noalias() = datas_[t]->Jint_dx.transpose() * data->Lx;
-  }
+  });
   for (std::size_t t = 0; t < T; ++t) {
     const std::shared_ptr<ActionModelAbstract>& model = models[t];
     const std::shared_ptr<ActionDataAbstract>& data = datas[t];
@@ -344,10 +338,7 @@ bool IpoptInterfaceTpl<Scalar>::eval_g(Ipopt::Index, const Ipopt::Number* x,
   const std::vector<std::shared_ptr<ActionDataAbstract>>& datas =
       problem_->get_runningDatas();
   const std::size_t T = problem_->get_T();
-#ifdef CROCODDYL_WITH_MULTITHREADING
-#pragma omp parallel for num_threads(problem_->get_nthreads())
-#endif
-  for (std::size_t t = 0; t < T; ++t) {
+  parallelFor(0, T, problem_->get_nthreads(), [&](const std::size_t t) {
     const std::shared_ptr<ActionModelAbstract>& model = models[t];
     const std::shared_ptr<ActionDataAbstract>& data = datas[t];
     const std::size_t ndxi = model->get_state()->get_ndx();
@@ -363,7 +354,7 @@ bool IpoptInterfaceTpl<Scalar>::eval_g(Ipopt::Index, const Ipopt::Number* x,
                                        datas_[t]->xnext);
     model->calc(data, datas_[t]->x, datas_[t]->u);
     model->get_state()->diff(data->xnext, datas_[t]->xnext, datas_[t]->x_diff);
-  }
+  });
   std::size_t ix = 0;
   for (std::size_t t = 0; t < T; ++t) {
     const std::shared_ptr<ActionModelAbstract>& model = models[t];
@@ -444,10 +435,7 @@ bool IpoptInterfaceTpl<Scalar>::eval_jac_g(Ipopt::Index, const Ipopt::Number* x,
         problem_->get_runningDatas();
     // Dynamic constraints
     const std::size_t T = problem_->get_T();
-#ifdef CROCODDYL_WITH_MULTITHREADING
-#pragma omp parallel for num_threads(problem_->get_nthreads())
-#endif
-    for (std::size_t t = 0; t < T; ++t) {
+    parallelFor(0, T, problem_->get_nthreads(), [&](const std::size_t t) {
       const std::shared_ptr<ActionModelAbstract>& model = models[t];
       const std::shared_ptr<ActionDataAbstract>& data = datas[t];
       const std::shared_ptr<ActionModelAbstract>& model_next =
@@ -478,7 +466,7 @@ bool IpoptInterfaceTpl<Scalar>::eval_jac_g(Ipopt::Index, const Ipopt::Number* x,
       datas_[t]->FxJint_dx.noalias() = data->Fx * datas_[t]->Jint_dx;
       datas_[t]->Jg_dx.noalias() = datas_[t]->Jdiff_x * datas_[t]->FxJint_dx;
       datas_[t]->Jg_u.noalias() = datas_[t]->Jdiff_x * data->Fu;
-    }
+    });
     std::size_t idx = 0;
     for (std::size_t t = 0; t < T; ++t) {
       const std::shared_ptr<ActionModelAbstract>& model = models[t];
@@ -589,10 +577,7 @@ bool IpoptInterfaceTpl<Scalar>::eval_h(Ipopt::Index, const Ipopt::Number* x,
     // Running Costs
     const std::vector<std::shared_ptr<ActionDataAbstract>>& datas =
         problem_->get_runningDatas();
-#ifdef CROCODDYL_WITH_MULTITHREADING
-#pragma omp parallel for num_threads(problem_->get_nthreads())
-#endif
-    for (std::size_t t = 0; t < T; ++t) {
+    parallelFor(0, T, problem_->get_nthreads(), [&](const std::size_t t) {
       const std::shared_ptr<ActionModelAbstract>& model = models[t];
       const std::shared_ptr<ActionDataAbstract>& data = datas[t];
       const std::size_t ndxi = model->get_state()->get_ndx();
@@ -607,7 +592,7 @@ bool IpoptInterfaceTpl<Scalar>::eval_h(Ipopt::Index, const Ipopt::Number* x,
       datas_[t]->Ldxdx.noalias() =
           datas_[t]->Jint_dx.transpose() * data->Lxx * datas_[t]->Jint_dx;
       datas_[t]->Ldxu.noalias() = datas_[t]->Jint_dx.transpose() * data->Lxu;
-    }
+    });
     std::size_t idx = 0;
     for (std::size_t t = 0; t < T; ++t) {
       const std::shared_ptr<ActionModelAbstract>& model = models[t];
