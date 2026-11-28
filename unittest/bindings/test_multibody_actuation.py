@@ -394,14 +394,22 @@ class MultibodyActuationBindingTest(unittest.TestCase):
                 self.assertEqual(actuation.np, 4)
                 data = actuation.createData()
                 self.assertIsInstance(data, module.ActuationDataMultibody)
-                self.assertEqual(len(data.joint[self.root_id]), 1)
-                self.assertEqual(len(data.joint[self.first_id]), 1)
+                joint_groups = data.joint
+                self.assertIsInstance(
+                    joint_groups, module.StdVec_StdVec_JointDynamicsData
+                )
+                self.assertEqual(len(joint_groups[self.root_id]), 1)
+                self.assertEqual(len(joint_groups[self.first_id]), 1)
+                joint = joint_groups[self.first_id][0]
+                del joint_groups[self.first_id]
+                self.assertEqual(len(data.joint), len(joint_groups) + 1)
                 x = state.rand()
                 u = np.linspace(
                     dtype(0.1), dtype(0.1 * actuation.nu), actuation.nu
                 ).astype(dtype)
                 actuation.calc(data, x, u)
                 actuation.calcDiff(data, x, u)
+                self.assertTrue(np.allclose(joint.tau, u[4:]))
                 self.assertTrue(
                     np.allclose(
                         data.tau[self.first_idx_v : self.first_idx_v + self.first_nv],

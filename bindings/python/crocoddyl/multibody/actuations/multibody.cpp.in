@@ -17,19 +17,6 @@
 namespace crocoddyl {
 namespace python {
 
-template <typename Data>
-bp::list getActuationJointData(const Data& data) {
-  bp::list joint_data;
-  for (std::size_t jid = 0; jid < data.joint.size(); ++jid) {
-    bp::list group;
-    for (std::size_t i = 0; i < data.joint[jid].size(); ++i) {
-      group.append(data.joint[jid][i]);
-    }
-    joint_data.append(group);
-  }
-  return joint_data;
-}
-
 template <typename Data, typename Model>
 std::shared_ptr<Data> createActuationDataMultibody(Model* model) {
   if (model == nullptr) {
@@ -113,8 +100,11 @@ struct ActuationDataMultibodyVisitor
           "friction",
           bp::make_getter(&Data::friction, bp::return_internal_reference<>()),
           bp::make_setter(&Data::friction), "generalized friction torque")
-        .add_property("joint", bp::make_function(&getActuationJointData<Data>),
-                      "joint dynamics data grouped by Pinocchio joint id");
+        .add_property(
+            "joint",
+            bp::make_getter(&Data::joint,
+                            bp::return_value_policy<bp::return_by_value>()),
+            "joint dynamics data grouped by Pinocchio joint id");
   }
 };
 
@@ -146,6 +136,12 @@ struct ActuationDataMultibodyVisitor
   typedef ActuationDataMultibodyTpl<Scalar> Data;                            \
   typedef ActuationDataAbstractTpl<Scalar> DataBase;                         \
   typedef ActuationModelMultibodyTpl<Scalar> Model;                          \
+  typedef std::shared_ptr<Data::JointDynamicsDataAbstract> JointDataPtr;     \
+  typedef std::vector<JointDataPtr> JointDataVector;                          \
+  eigenpy::StdVectorPythonVisitor<JointDataVector, true>::expose(             \
+      "StdVec_JointDynamicsData");                                           \
+  eigenpy::StdVectorPythonVisitor<std::vector<JointDataVector>, true>::expose( \
+      "StdVec_StdVec_JointDynamicsData");                                    \
   bp::register_ptr_to_python<std::shared_ptr<Data> >();                      \
   bp::class_<Data, bp::bases<DataBase> >(                                    \
       "ActuationDataMultibody",                                              \
