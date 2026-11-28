@@ -387,7 +387,9 @@ class MultibodyActuationBindingTest(unittest.TestCase):
                     self.first_id, self.first_nq, self.first_nv
                 )
                 thruster = module.JointDynamicsModelThruster(thrusters)
-                actuation = module.ActuationModelMultibody(state, [thruster, identity])
+                actuation = module.ActuationModelMultibody(
+                    state=state, joints=[thruster, identity]
+                )
                 self.assertEqual(actuation.nu, 4 + self.first_nv)
                 self.assertEqual(actuation.np, 4)
                 data = actuation.createData()

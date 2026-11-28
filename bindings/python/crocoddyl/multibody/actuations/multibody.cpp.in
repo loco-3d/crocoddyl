@@ -10,27 +10,12 @@
 #include "crocoddyl/multibody/actuations/multibody.hpp"
 
 #include <boost/python/make_constructor.hpp>
-#include <boost/python/stl_iterator.hpp>
+#include <eigenpy/std-vector.hpp>
 
 #include "python/crocoddyl/multibody/multibody.hpp"
 
 namespace crocoddyl {
 namespace python {
-
-template <typename Model>
-std::shared_ptr<Model> createActuationModelMultibody(
-    const std::shared_ptr<typename Model::StateMultibody>& state,
-    const bp::object& joints) {
-  typedef typename Model::JointDynamicsModelAbstract JointDynamicsModelAbstract;
-  std::vector<std::shared_ptr<JointDynamicsModelAbstract> > converted_joints;
-  bp::stl_input_iterator<std::shared_ptr<JointDynamicsModelAbstract> > begin(
-      joints),
-      end;
-  for (; begin != end; ++begin) {
-    converted_joints.push_back(*begin);
-  }
-  return std::make_shared<Model>(state, converted_joints);
-}
 
 template <typename Data>
 bp::list getActuationJointData(const Data& data) {
@@ -137,6 +122,9 @@ struct ActuationDataMultibodyVisitor
   typedef ActuationModelMultibodyTpl<Scalar> Model;                          \
   typedef ActuationModelAbstractTpl<Scalar> ModelBase;                       \
   typedef Model::StateMultibody StateMultibody;                              \
+   typedef std::shared_ptr<Model::JointDynamicsModelAbstract> JointModelPtr;  \
+   typedef std::vector<JointModelPtr> JointModels;                            \
+   eigenpy::StdContainerFromPythonList<JointModels, true>::register_converter(); \
   bp::register_ptr_to_python<std::shared_ptr<Model> >();                     \
   bp::class_<Model, bp::bases<ModelBase> >(                                  \
       "ActuationModelMultibody",                                             \
@@ -145,11 +133,10 @@ struct ActuationDataMultibodyVisitor
           bp::args("self", "state"),                                         \
           "Initialize the multibody actuation model with identity joint "    \
           "actuation on every actuated joint."))                             \
-      .def("__init__",                                                       \
-           bp::make_constructor(                                             \
-               &createActuationModelMultibody<Model>,                        \
-               bp::default_call_policies(),                                  \
-               bp::args("state", "joints")))                                \
+      .def(bp::init<std::shared_ptr<StateMultibody>, const JointModels&>(     \
+          bp::args("self", "state", "joints"),                                 \
+          "Initialize the multibody actuation model from a list of joint "   \
+          "dynamics models."))                                             \
       .def(ActuationModelMultibodyVisitor<Model>())                          \
       .def(CastVisitor<Model>())                                             \
       .def(PrintableVisitor<Model>())                                        \
