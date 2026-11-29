@@ -7,6 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "python/crocoddyl/multibody/multibody.hpp"
+#include "python/crocoddyl/utils/array-converter.hpp"
 
 namespace crocoddyl {
 namespace python {
@@ -33,6 +34,7 @@ void exposeMultibody() {
   exposeContactAbstract();
   exposeImpulseAbstract();
   exposeImplicitConstraintAbstract();
+  StdBoolArrayPythonConverter<6>::register_converter();
   exposeContact();
   exposeKinematicLoop();
   exposeImplicitConstraintMultiple();

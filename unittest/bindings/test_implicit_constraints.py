@@ -409,7 +409,7 @@ class ImplicitConstraintsBindingTest(unittest.TestCase):
             pinocchio.LOCAL,
             state.nv,
             np.zeros(2, dtype=dtype),
-            [True, False, True, False, True, False],
+            (True, False, True, False, True, False),
         )
         self.assertEqual(loop.nc, 3)
         self.assertEqual(loop.mask, [True, False, True, False, True, False])

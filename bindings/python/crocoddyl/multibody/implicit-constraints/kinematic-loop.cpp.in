@@ -9,65 +9,10 @@
 // Auto-generated file for @SCALAR_TYPE@
 #include "crocoddyl/multibody/implicit-constraints/kinematic-loop.hpp"
 
-#include <boost/python/make_constructor.hpp>
-
 #include "python/crocoddyl/multibody/multibody.hpp"
 
 namespace crocoddyl {
 namespace python {
-
-template <typename Model>
-typename Model::MaskArray convertKinematicLoopMask(const bp::object& mask) {
-  if (len(mask) != 6) {
-    throw_pretty("Invalid argument: "
-                 << "mask has wrong dimension (it should be 6)");
-  }
-
-  typename Model::MaskArray converted_mask;
-  for (std::size_t i = 0; i < 6; ++i) {
-    converted_mask[i] =
-        bp::extract<bool>(mask[static_cast<bp::ssize_t>(i)]);
-  }
-  return converted_mask;
-}
-
-template <typename Model>
-bp::list getKinematicLoopMask(const Model& model) {
-  bp::list mask;
-  const typename Model::MaskArray& model_mask = model.get_mask();
-  for (std::size_t i = 0; i < model_mask.size(); ++i) {
-    mask.append(model_mask[i]);
-  }
-  return mask;
-}
-
-template <typename Model>
-std::shared_ptr<Model> createKinematicLoopModelWithNu(
-    const std::shared_ptr<typename Model::StateMultibody>& state,
-    const pinocchio::JointIndex joint1_id,
-    const typename Model::SE3& joint1_placement,
-    const pinocchio::JointIndex joint2_id,
-    const typename Model::SE3& joint2_placement,
-    const pinocchio::ReferenceFrame type, const std::size_t nu,
-    const typename Model::Vector2s& gains, const bp::object& mask) {
-  return std::make_shared<Model>(
-      state, joint1_id, joint1_placement, joint2_id, joint2_placement, type,
-      nu, gains, convertKinematicLoopMask<Model>(mask));
-}
-
-template <typename Model>
-std::shared_ptr<Model> createKinematicLoopModel(
-    const std::shared_ptr<typename Model::StateMultibody>& state,
-    const pinocchio::JointIndex joint1_id,
-    const typename Model::SE3& joint1_placement,
-    const pinocchio::JointIndex joint2_id,
-    const typename Model::SE3& joint2_placement,
-    const pinocchio::ReferenceFrame type, const typename Model::Vector2s& gains,
-    const bp::object& mask) {
-  return std::make_shared<Model>(
-      state, joint1_id, joint1_placement, joint2_id, joint2_placement, type,
-      gains, convertKinematicLoopMask<Model>(mask));
-}
 
 template <typename Model>
 struct KinematicLoopModelVisitor
@@ -123,7 +68,10 @@ struct KinematicLoopModelVisitor
             bp::make_function(&Model::get_gains,
                               bp::return_value_policy<bp::return_by_value>()),
             bp::make_function(&Model::set_gains), "Baumgarte gains")
-        .add_property("mask", bp::make_function(&getKinematicLoopMask<Model>),
+        .add_property("mask",
+                      bp::make_function(
+                          &Model::get_mask,
+                          bp::return_value_policy<bp::copy_const_reference>()),
                       "active loop coordinates");
   }
 };
@@ -157,6 +105,7 @@ struct KinematicLoopDataVisitor
   typedef Model::StateMultibody State;                                        \
   typedef Model::SE3 SE3;                                                     \
   typedef Model::Vector2s Vector2s;                                           \
+  typedef Model::MaskArray MaskArray;                                         \
   bp::register_ptr_to_python<std::shared_ptr<Model>>();                       \
   bp::class_<Model, bp::bases<ModelBase>>(                                    \
       "KinematicLoopModel",                                                   \
@@ -166,9 +115,10 @@ struct KinematicLoopDataVisitor
       "coordinates through a boolean mask.",                                  \
       bp::init<std::shared_ptr<State>, pinocchio::JointIndex, SE3,            \
                pinocchio::JointIndex, SE3, pinocchio::ReferenceFrame,         \
-               std::size_t, bp::optional<Vector2s>>(                          \
+               std::size_t, bp::optional<Vector2s, const MaskArray&>>(         \
           bp::args("self", "state", "joint1_id", "joint1_placement",          \
-                   "joint2_id", "joint2_placement", "type", "nu", "gains"),   \
+                   "joint2_id", "joint2_placement", "type", "nu", "gains",    \
+                   "mask"),                                                  \
           "Initialize the kinematic-loop model.\n\n"                          \
           ":param state: state of the multibody system\n"                     \
           ":param joint1_id: first joint index\n"                             \
@@ -180,12 +130,15 @@ struct KinematicLoopDataVisitor
           ":param type: type of implicit constraint (only pinocchio.LOCAL "   \
           "is supported)\n"                                                   \
           ":param nu: dimension of control vector\n"                          \
-          ":param gains: Baumgarte gains (default [0., 0.])"))                \
+          ":param gains: Baumgarte gains (default [0., 0.])\n"                \
+          ":param mask: six booleans selecting constrained axes"))           \
       .def(bp::init<std::shared_ptr<State>, pinocchio::JointIndex, SE3,       \
                     pinocchio::JointIndex, SE3,                               \
-                    pinocchio::ReferenceFrame, bp::optional<Vector2s>>(        \
+                    pinocchio::ReferenceFrame,                                \
+                    bp::optional<Vector2s, const MaskArray&>>(                \
           bp::args("self", "state", "joint1_id", "joint1_placement",          \
-                   "joint2_id", "joint2_placement", "type", "gains"),         \
+                   "joint2_id", "joint2_placement", "type", "gains",          \
+                   "mask"),                                                  \
           "Initialize the kinematic-loop model.\n\n"                          \
           ":param state: state of the multibody system\n"                     \
           ":param joint1_id: first joint index\n"                             \
@@ -196,19 +149,8 @@ struct KinematicLoopDataVisitor
           "the second joint\n"                                                \
           ":param type: type of implicit constraint (only pinocchio.LOCAL "   \
           "is supported)\n"                                                   \
-          ":param gains: Baumgarte gains (default [0., 0.])"))                \
-      .def("__init__",                                                        \
-           bp::make_constructor(                                              \
-               &createKinematicLoopModelWithNu<Model>,                        \
-               bp::default_call_policies(),                                   \
-               bp::args("state", "joint1_id", "joint1_placement", "joint2_id",\
-                        "joint2_placement", "type", "nu", "gains", "mask")))  \
-      .def("__init__",                                                        \
-           bp::make_constructor(                                              \
-               &createKinematicLoopModel<Model>,                              \
-               bp::default_call_policies(),                                   \
-               bp::args("state", "joint1_id", "joint1_placement", "joint2_id",\
-                        "joint2_placement", "type", "gains", "mask")))        \
+          ":param gains: Baumgarte gains (default [0., 0.])\n"                \
+          ":param mask: six booleans selecting constrained axes"))           \
       .def(KinematicLoopModelVisitor<Model>())                                \
       .def(CastVisitor<Model>())                                              \
       .def(PrintableVisitor<Model>())                                         \

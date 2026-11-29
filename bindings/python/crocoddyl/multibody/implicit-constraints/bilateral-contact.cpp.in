@@ -9,56 +9,10 @@
 // Auto-generated file for @SCALAR_TYPE@
 #include "crocoddyl/multibody/implicit-constraints/bilateral-contact.hpp"
 
-#include <boost/python/make_constructor.hpp>
-
 #include "python/crocoddyl/multibody/multibody.hpp"
 
 namespace crocoddyl {
 namespace python {
-
-template <typename Model>
-typename Model::MaskArray convertContactMask(const bp::object& mask) {
-  if (len(mask) != 6) {
-    throw_pretty("Invalid argument: "
-                 << "mask has wrong dimension (it should be 6)");
-  }
-
-  typename Model::MaskArray converted_mask;
-  for (std::size_t i = 0; i < 6; ++i) {
-    converted_mask[i] = bp::extract<bool>(mask[static_cast<bp::ssize_t>(i)]);
-  }
-  return converted_mask;
-}
-
-template <typename Model>
-bp::list getContactMask(const Model& model) {
-  bp::list mask;
-  const typename Model::MaskArray& model_mask = model.get_mask();
-  for (std::size_t i = 0; i < model_mask.size(); ++i) {
-    mask.append(model_mask[i]);
-  }
-  return mask;
-}
-
-template <typename Model>
-std::shared_ptr<Model> createContactModelWithNu(
-    const std::shared_ptr<typename Model::StateMultibody>& state,
-    const pinocchio::FrameIndex id, const typename Model::SE3& reference,
-    const pinocchio::ReferenceFrame type, const std::size_t nu,
-    const typename Model::Vector2s& gains, const bp::object& mask) {
-  return std::make_shared<Model>(state, id, reference, type, nu, gains,
-                                 convertContactMask<Model>(mask));
-}
-
-template <typename Model>
-std::shared_ptr<Model> createContactModel(
-    const std::shared_ptr<typename Model::StateMultibody>& state,
-    const pinocchio::FrameIndex id, const typename Model::SE3& reference,
-    const pinocchio::ReferenceFrame type, const typename Model::Vector2s& gains,
-    const bp::object& mask) {
-  return std::make_shared<Model>(state, id, reference, type, gains,
-                                 convertContactMask<Model>(mask));
-}
 
 template <typename Model>
 struct ContactModelVisitor : public bp::def_visitor<ContactModelVisitor<Model>> {
@@ -106,7 +60,10 @@ struct ContactModelVisitor : public bp::def_visitor<ContactModelVisitor<Model>> 
             bp::make_function(&Model::get_gains,
                               bp::return_value_policy<bp::return_by_value>()),
             bp::make_function(&Model::set_gains), "contact gains")
-        .add_property("mask", bp::make_function(&getContactMask<Model>),
+        .add_property("mask",
+                      bp::make_function(
+                          &Model::get_mask,
+                          bp::return_value_policy<bp::copy_const_reference>()),
                       "active spatial coordinates in the 6D contact mask");
   }
 };
@@ -146,6 +103,7 @@ struct ContactDataVisitor : public bp::def_visitor<ContactDataVisitor<Data>> {
   typedef Model::StateMultibody State;                                       \
   typedef Model::SE3 SE3;                                                    \
   typedef Model::Vector2s Vector2s;                                          \
+  typedef Model::MaskArray MaskArray;                                        \
   bp::register_ptr_to_python<std::shared_ptr<Model>>();                      \
   bp::class_<Model, bp::bases<ModelBase>>(                                   \
       "ContactModel",                                                        \
@@ -157,8 +115,9 @@ struct ContactDataVisitor : public bp::def_visitor<ContactDataVisitor<Data>> {
       "coordinates are selected through a 6D boolean mask.",                 \
       bp::init<std::shared_ptr<State>, pinocchio::FrameIndex, SE3,           \
                pinocchio::ReferenceFrame, std::size_t,                       \
-               bp::optional<Vector2s>>(                                      \
-        bp::args("self", "state", "id", "reference", "type", "nu", "gains"),\
+               bp::optional<Vector2s, const MaskArray&>>(                    \
+          bp::args("self", "state", "id", "reference", "type", "nu", "gains", \
+                   "mask"),                                                  \
         "Initialize the contact model.\n\n"                                \
           ":param state: state of the multibody system\n"                    \
           ":param id: reference frame id of the contact\n"                   \
@@ -166,29 +125,21 @@ struct ContactDataVisitor : public bp::def_visitor<ContactDataVisitor<Data>> {
           "Baumgarte stabilization\n"                                        \
         ":param type: type of contact\n"                                   \
           ":param nu: dimension of control vector\n"                         \
-        ":param gains: contact gains (default np.matrix([0.,0.]))"))       \
+          ":param gains: contact gains (default [0., 0.])\n"                 \
+          ":param mask: six booleans selecting constrained axes"))           \
       .def(bp::init<std::shared_ptr<State>, pinocchio::FrameIndex, SE3,      \
-                    pinocchio::ReferenceFrame, bp::optional<Vector2s>>(       \
-          bp::args("self", "state", "id", "reference", "type", "gains"),     \
+                    pinocchio::ReferenceFrame,                               \
+                    bp::optional<Vector2s, const MaskArray&>>(                \
+          bp::args("self", "state", "id", "reference", "type", "gains",       \
+                   "mask"),                                                  \
         "Initialize the contact model.\n\n"                                \
           ":param state: state of the multibody system\n"                    \
           ":param id: reference frame id of the contact\n"                   \
           ":param reference: reference frame placement used for the "        \
           "Baumgarte stabilization\n"                                        \
         ":param type: type of contact\n"                                   \
-        ":param gains: contact gains (default np.matrix([0.,0.]))"))       \
-      .def("__init__",                                                       \
-           bp::make_constructor(                                             \
-               &createContactModelWithNu<Model>,                             \
-               bp::default_call_policies(),                                  \
-               bp::args("state", "id", "reference", "type", "nu", "gains",   \
-                        "mask")))                                             \
-      .def("__init__",                                                       \
-           bp::make_constructor(                                             \
-               &createContactModel<Model>,                                   \
-               bp::default_call_policies(),                                  \
-                bp::args("state", "id", "reference", "type", "gains",         \
-                        "mask")))                                             \
+          ":param gains: contact gains (default [0., 0.])\n"                 \
+          ":param mask: six booleans selecting constrained axes"))           \
       .def(ContactModelVisitor<Model>())                                     \
       .def(CastVisitor<Model>())                                             \
       .def(PrintableVisitor<Model>())                                        \
