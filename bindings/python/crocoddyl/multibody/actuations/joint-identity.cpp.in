@@ -14,35 +14,6 @@
 namespace crocoddyl {
 namespace python {
 
-template <typename Model>
-struct JointDynamicsModelIdentityVisitor
-    : public bp::def_visitor<JointDynamicsModelIdentityVisitor<Model> > {
-  template <class PyClass>
-  void visit(PyClass& cl) const {
-    cl.def("calc", &Model::calc, bp::args("self", "data", "q", "v", "u"),
-           "Compute the identity joint actuation.\n\n"
-           ":param data: joint dynamics data\n"
-           ":param q: joint configuration\n"
-           ":param v: joint velocity\n"
-           ":param u: joint control input")
-        .def("calcDiff", &Model::calcDiff, bp::args("self", "data", "q", "v", "u"),
-             "Compute the derivatives of the identity joint actuation.\n\n"
-             ":param data: joint dynamics data\n"
-             ":param q: joint configuration\n"
-             ":param v: joint velocity\n"
-             ":param u: joint control input")
-        .def("commands", &Model::commands, bp::args("self", "data", "q", "v", "tau"),
-             "Compute the identity joint commands.\n\n"
-             ":param data: joint dynamics data\n"
-             ":param q: joint configuration\n"
-             ":param v: joint velocity\n"
-             ":param tau: joint torque")
-        .def("createData", &Model::createData, bp::args("self"),
-             "Create the identity joint dynamics data.\n\n"
-             ":return joint dynamics data.");
-  }
-};
-
 #define CROCODDYL_JOINT_DYNAMICS_MODEL_IDENTITY_PYTHON_BINDINGS(Scalar)      \
   typedef JointDynamicsModelIdentityTpl<Scalar> Model;                        \
   typedef JointDynamicsModelAbstractTpl<Scalar> ModelBase;                    \
@@ -56,7 +27,6 @@ struct JointDynamicsModelIdentityVisitor
           ":param id: joint id\n"                                             \
           ":param nq: joint configuration dimension\n"                        \
           ":param nv: joint velocity dimension"))                             \
-      .def(JointDynamicsModelIdentityVisitor<Model>())                        \
       .def(CastVisitor<Model>())                                              \
       .def(PrintableVisitor<Model>())                                         \
       .def(CopyableVisitor<Model>());

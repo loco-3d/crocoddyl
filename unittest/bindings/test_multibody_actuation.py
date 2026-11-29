@@ -417,6 +417,19 @@ class MultibodyActuationBindingTest(unittest.TestCase):
                     )
                 )
 
+                regressor_shape = (state.nv, actuation.np)
+                expected_regressor = np.zeros(regressor_shape, dtype=dtype)
+                expected_regressor[5] = u[:4] * [-1, 1, -1, 1]
+                backing = np.full((state.nv, 2 * actuation.np), np.nan, dtype=dtype)
+                for out in (
+                    np.empty(regressor_shape, dtype=dtype, order="C"),
+                    np.empty(regressor_shape, dtype=dtype, order="F"),
+                    backing[:, ::2],
+                ):
+                    actuation.computeJointTorqueRegressor(out, x, u)
+                    np.testing.assert_allclose(out, expected_regressor)
+                self.assertTrue(np.isnan(backing[:, 1::2]).all())
+
                 params = module.ActuationMultibodyParams(actuation)
                 params_data = params.createData()
                 self.assertIsInstance(params_data, module.ActuationMultibodyParamsData)

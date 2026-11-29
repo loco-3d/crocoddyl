@@ -22,6 +22,7 @@ void computeJointTorqueRegressor(
     const Eigen::Ref<const typename Model::VectorXs>& q,
     const Eigen::Ref<const typename Model::VectorXs>& v,
     const Eigen::Ref<const typename Model::VectorXs>& u) {
+  // Write back explicitly for NumPy buffers with a single row.
   typename Model::MatrixXs value =
       bp::extract<typename Model::MatrixXs>(joint_dtau_dp)();
   model.computeJointTorqueRegressor(value, q, v, u);
@@ -36,27 +37,9 @@ struct JointDynamicsModelFrictionVisitor
     : public bp::def_visitor<JointDynamicsModelFrictionVisitor<Model> > {
   template <class PyClass>
   void visit(PyClass& cl) const {
-    cl.def("calc", &Model::calc, bp::args("self", "data", "q", "v", "u"),
-           "Compute the joint friction dynamics.\n\n"
-           ":param data: joint dynamics data\n"
-           ":param q: joint configuration\n"
-           ":param v: joint velocity\n"
-           ":param u: joint control input")
-        .def("calcDiff", &Model::calcDiff,
-             bp::args("self", "data", "q", "v", "u"),
-             "Compute the derivatives of the joint friction dynamics.\n\n"
-             "calc must be called first with the same data and inputs.\n\n"
-             ":param data: joint dynamics data\n"
-             ":param q: joint configuration\n"
-             ":param v: joint velocity\n"
-             ":param u: joint control input")
-        .def("commands", &Model::commands,
-             bp::args("self", "data", "q", "v", "tau"),
-             "Compute the commands from the joint torque.\n\n"
-             ":param data: joint dynamics data\n"
-             ":param q: joint configuration\n"
-             ":param v: joint velocity\n"
-             ":param tau: joint torque")
+    cl.def("from_parametrization", &Model::from_parametrization,
+           bp::args("self", "mu"),
+           "Convert the mu parametrization into gamma parameters.")
         .def("computeJointTorqueRegressor",
              &computeJointTorqueRegressor<Model>,
              bp::args("self", "joint_dtau_dp", "q", "v", "u"),
@@ -66,19 +49,9 @@ struct JointDynamicsModelFrictionVisitor
              ":param q: joint configuration\n"
              ":param v: joint velocity\n"
              ":param u: joint control input")
-        .def("updateParametrizationDerivative",
-             &Model::updateParametrizationDerivative, bp::args("self", "dgamma_dp"),
-             "Update the Jacobian of the internal friction parameters.\n\n"
-             ":param dgamma_dp: internal-parameter Jacobian")
-        .def("from_parametrization", &Model::from_parametrization,
-             bp::args("self", "mu"),
-             "Convert the mu parametrization into gamma parameters.")
         .def("to_parametrization", &Model::to_parametrization,
              bp::args("self", "gamma"),
              "Convert gamma parameters into the mu parametrization.")
-        .def("createData", &Model::createData, bp::args("self"),
-             "Create the friction joint dynamics data.\n\n"
-             ":return joint dynamics data.")
         .add_property("friction_type",
                       bp::make_function(&Model::get_friction_type),
                       "friction model type")

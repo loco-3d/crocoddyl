@@ -22,6 +22,7 @@ std::shared_ptr<Data> createActuationDataMultibody(Model* model) {
   if (model == nullptr) {
     throw_pretty("Invalid argument: model is null");
   }
+  // createData() also initializes joint payloads and torque maps.
   return std::dynamic_pointer_cast<Data>(model->createData());
 }
 
@@ -30,6 +31,7 @@ void computeJointTorqueRegressor(
     Model& model, const bp::object& dtau_dp,
     const Eigen::Ref<const typename Model::VectorXs>& x,
     const Eigen::Ref<const typename Model::VectorXs>& u) {
+  // Write back explicitly for NumPy buffers with a single row.
   typename Model::MatrixXs value =
       bp::extract<typename Model::MatrixXs>(dtau_dp)();
   model.computeJointTorqueRegressor(value, x, u);

@@ -21,13 +21,14 @@ struct JointDynamicsModelAbstractVisitor
   void visit(PyClass& cl) const {
     typedef JointDynamicsModelAbstractTpl<typename Model::Scalar> ModelBase;
 
-    cl.def("calc", pure_virtual(&Model::calc), bp::args("self", "data", "q", "v", "u"),
+    cl.def("calc", bp::pure_virtual(&ModelBase::calc),
+           bp::args("self", "data", "q", "v", "u"),
            "Compute the joint actuation dynamics.\n\n"
            ":param data: joint dynamics data\n"
            ":param q: joint configuration\n"
            ":param v: joint velocity\n"
            ":param u: joint control input")
-        .def("calcDiff", pure_virtual(&Model::calcDiff),
+        .def("calcDiff", bp::pure_virtual(&ModelBase::calcDiff),
              bp::args("self", "data", "q", "v", "u"),
              "Compute the derivatives of the joint actuation dynamics.\n\n"
              "calc must be called first with the same data and inputs.\n\n"
@@ -35,7 +36,7 @@ struct JointDynamicsModelAbstractVisitor
              ":param q: joint configuration\n"
              ":param v: joint velocity\n"
              ":param u: joint control input")
-        .def("commands", pure_virtual(&Model::commands),
+        .def("commands", bp::pure_virtual(&ModelBase::commands),
              bp::args("self", "data", "q", "v", "tau"),
              "Compute the joint commands from the joint torque.\n\n"
              ":param data: joint dynamics data\n"
@@ -55,7 +56,7 @@ struct JointDynamicsModelAbstractVisitor
                               &Model::default_get_parametrization,
             "Get or set the unconstrained joint-dynamics parameterization.")
         .def("updateParametrizationDerivative",
-             &Model::updateParametrizationDerivative,
+             &ModelBase::updateParametrizationDerivative,
              &Model::default_updateParametrizationDerivative,
              bp::args("self", "dgamma_dp"),
              "Update the Jacobian of the internal joint parameters.\n\n"
@@ -69,7 +70,7 @@ struct JointDynamicsModelAbstractVisitor
              ":param q: joint configuration\n"
              ":param v: joint velocity\n"
              ":param u: joint control input")
-        .def("createData", &Model::createData, &Model::default_createData,
+        .def("createData", &ModelBase::createData, &Model::default_createData,
              bp::args("self"),
              "Create the joint dynamics data.\n\n"
              ":return joint dynamics data.")
