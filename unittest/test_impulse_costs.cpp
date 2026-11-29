@@ -10,7 +10,7 @@
 
 #include "crocoddyl/core/costs/residual.hpp"
 #include "crocoddyl/multibody/dynamics/impulse-forward.hpp"
-#include "crocoddyl/multibody/implicit-constraints/contact.hpp"
+#include "crocoddyl/multibody/implicit-constraints/bilateral-contact.hpp"
 #include "crocoddyl/multibody/implicit-constraints/multiple-implicit-constraints.hpp"
 #include "crocoddyl/multibody/residuals/impulse-com.hpp"
 #include "crocoddyl/multibody/states/multibody.hpp"

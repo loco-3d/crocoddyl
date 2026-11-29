@@ -7,7 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 // Auto-generated file for @SCALAR_TYPE@
-#include "crocoddyl/multibody/implicit-constraints/contact.hpp"
+#include "crocoddyl/multibody/implicit-constraints/bilateral-contact.hpp"
 
 namespace crocoddyl {
 

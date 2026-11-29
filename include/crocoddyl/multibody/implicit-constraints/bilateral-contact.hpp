@@ -6,8 +6,8 @@
 // All rights reserved.
 ///////////////////////////////////////////////////////////////////////////////
 
-#ifndef CROCODDYL_MULTIBODY_CONTACT_HPP_
-#define CROCODDYL_MULTIBODY_CONTACT_HPP_
+#ifndef CROCODDYL_MULTIBODY_IMPLICIT_CONSTRAINTS_BILATERAL_CONTACT_HPP_
+#define CROCODDYL_MULTIBODY_IMPLICIT_CONSTRAINTS_BILATERAL_CONTACT_HPP_
 
 #include <array>
 
@@ -39,7 +39,8 @@ class ContactModelTpl : public ImplicitConstraintModelAbstractTpl<_Scalar> {
   /**
    * @brief Initialize the masked contact model
    *
-   * This model generalizes 1D/2D/3D/6D contacts through a 6D boolean mask.
+   * This model imposes bilateral constraints on the axes selected by a 6D
+   * boolean mask.
    *
    * @param[in] state      State of the multibody system
    * @param[in] id         Reference frame id of the contact
@@ -319,9 +320,9 @@ struct ContactDataTpl : public ImplicitConstraintDataAbstractTpl<_Scalar> {
 }  // namespace crocoddyl
 
 /* --- Details -------------------------------------------------------------- */
-#include "crocoddyl/multibody/implicit-constraints/contact.hxx"
+#include "crocoddyl/multibody/implicit-constraints/bilateral-contact.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(crocoddyl::ContactModelTpl)
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_STRUCT(crocoddyl::ContactDataTpl)
 
-#endif  // CROCODDYL_MULTIBODY_CONTACT_HPP_
+#endif  // CROCODDYL_MULTIBODY_IMPLICIT_CONSTRAINTS_BILATERAL_CONTACT_HPP_

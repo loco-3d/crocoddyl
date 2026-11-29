@@ -11,7 +11,7 @@
 
 #include <cmath>
 
-#include "crocoddyl/multibody/implicit-constraints/contact.hpp"
+#include "crocoddyl/multibody/implicit-constraints/bilateral-contact.hpp"
 #include "crocoddyl/multibody/implicit-constraints/multiple-implicit-constraints.hpp"
 #include "factory/state.hpp"
 #include "unittest_common.hpp"

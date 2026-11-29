@@ -7,7 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 // Auto-generated file for @SCALAR_TYPE@
-#include "crocoddyl/multibody/implicit-constraints/contact.hpp"
+#include "crocoddyl/multibody/implicit-constraints/bilateral-contact.hpp"
 
 #include <boost/python/make_constructor.hpp>
 
@@ -149,7 +149,7 @@ struct ContactDataVisitor : public bp::def_visitor<ContactDataVisitor<Data>> {
   bp::register_ptr_to_python<std::shared_ptr<Model>>();                      \
   bp::class_<Model, bp::bases<ModelBase>>(                                   \
       "ContactModel",                                                        \
-      "Masked contact implicit-constraint model.\n\n"                        \
+      "Masked bilateral contact implicit-constraint model.\n\n"              \
       "It defines a generic rigid contact model based on acceleration-based "\
       "holonomic constraints. The calc and calcDiff functions compute the "   \
       "contact Jacobian and drift (holonomic constraint) or the derivatives " \
