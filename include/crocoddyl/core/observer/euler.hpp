@@ -47,7 +47,7 @@ class IntegratedObserverModelEulerTpl
       std::shared_ptr<CostModelSum> costs,
       std::shared_ptr<ConstraintModelManager> constraints = nullptr,
       const Scalar time_step = Scalar(1e-3));
-  virtual ~IntegratedObserverModelEulerTpl() = default;
+  ~IntegratedObserverModelEulerTpl() override = default;
 
   using Base::createData;
 
@@ -132,7 +132,7 @@ struct IntegratedObserverDataEulerTpl
     Jsecond.setZero();
     ddx_du.setZero();
   }
-  virtual ~IntegratedObserverDataEulerTpl() = default;
+  ~IntegratedObserverDataEulerTpl() override = default;
 
   virtual void setZero() override {
     Base::setZero();

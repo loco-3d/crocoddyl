@@ -98,7 +98,7 @@ struct ActionModelParamsDataAbstractTpl
    */
   explicit ActionModelParamsDataAbstractTpl(const std::size_t np = 0)
       : Base(np, 0) {}
-  virtual ~ActionModelParamsDataAbstractTpl() {}
+  ~ActionModelParamsDataAbstractTpl() override {}
 };
 
 /**
@@ -124,7 +124,7 @@ struct DynamicsParamsDataAbstractTpl : public ParamsDataAbstractTpl<_Scalar> {
    */
   explicit DynamicsParamsDataAbstractTpl(const std::size_t np = 0)
       : Base(0, np) {}
-  virtual ~DynamicsParamsDataAbstractTpl() {}
+  ~DynamicsParamsDataAbstractTpl() override {}
 };
 
 /**
@@ -150,7 +150,7 @@ struct DataCollectorParamsTpl : virtual DataCollectorAbstractTpl<Scalar> {
       : DataCollectorAbstractTpl<Scalar>(),
         params(params),
         parameter_data(parameter_data) {}
-  virtual ~DataCollectorParamsTpl() {}
+  ~DataCollectorParamsTpl() override {}
 
   std::shared_ptr<ParamsDataAbstractTpl<Scalar> > params;
   ParameterDataManagerTpl<Scalar>* parameter_data;

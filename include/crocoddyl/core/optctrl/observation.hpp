@@ -98,7 +98,7 @@ class ObservationProblemTpl : public ProblemAbstractTpl<_Scalar> {
   /** @brief Copy an observation problem, sharing its models and data */
   ObservationProblemTpl(const ObservationProblemTpl<Scalar>& problem);
 
-  virtual ~ObservationProblemTpl() = default;
+  ~ObservationProblemTpl() override = default;
 
   /** @brief Evaluate running and terminal observer models and total cost */
   virtual Scalar calc(const std::vector<VectorXs>& xs,

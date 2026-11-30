@@ -73,7 +73,7 @@ class ContactModelTpl : public ImplicitConstraintModelAbstractTpl<_Scalar> {
                   const pinocchio::ReferenceFrame type,
                   const Vector2s& gains = Vector2s::Zero(),
                   const MaskArray& mask = DefaultMask());
-  virtual ~ContactModelTpl() = default;
+  ~ContactModelTpl() override = default;
 
   /**
    * @brief Compute the masked contact Jacobian and acceleration drift
@@ -265,7 +265,7 @@ struct ContactDataTpl : public ImplicitConstraintDataAbstractTpl<_Scalar> {
     rMf_Jlog6.setZero();
     fJf_df.setZero();
   }
-  virtual ~ContactDataTpl() = default;
+  ~ContactDataTpl() override = default;
 
   using Base::a0;
   using Base::da0_dx;

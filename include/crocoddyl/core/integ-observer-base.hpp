@@ -65,7 +65,7 @@ class IntegratedObserverModelAbstractTpl
       std::shared_ptr<CostModelSum> costs,
       std::shared_ptr<ConstraintModelManager> constraints = nullptr,
       const Scalar time_step = Scalar(1e-3));
-  virtual ~IntegratedObserverModelAbstractTpl() = default;
+  ~IntegratedObserverModelAbstractTpl() override = default;
 
   using Base::createData;
 
@@ -195,7 +195,7 @@ struct IntegratedObserverDataAbstractTpl
       Model<Scalar>* const model,
       const std::shared_ptr<ParameterDataManager>& params_data =
           std::shared_ptr<ParameterDataManager>());
-  virtual ~IntegratedObserverDataAbstractTpl() = default;
+  ~IntegratedObserverDataAbstractTpl() override = default;
 
   template <class Model>
   void resize(Model* const model, const bool running_node = true) {

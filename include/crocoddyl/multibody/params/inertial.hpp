@@ -70,7 +70,7 @@ class MultibodyInertialParamsTpl : public DynamicsParamsAbstractTpl<_Scalar> {
       std::shared_ptr<StateMultibody> state,
       std::shared_ptr<InertialParametrizationAbstract> parametrization,
       const std::vector<std::string>& body_names);
-  virtual ~MultibodyInertialParamsTpl() = default;
+  ~MultibodyInertialParamsTpl() override = default;
 
   /** @brief Update selected inertias and their parameter Jacobians. */
   virtual void update(const std::shared_ptr<ParamsDataAbstract>& data,
@@ -214,7 +214,7 @@ struct MultibodyInertialParamsDataTpl
         layout_version_(other.layout_version_) {}
   MultibodyInertialParamsDataTpl& operator=(
       const MultibodyInertialParamsDataTpl&) = delete;
-  virtual ~MultibodyInertialParamsDataTpl() = default;
+  ~MultibodyInertialParamsDataTpl() override = default;
 
   /** @brief Reset inherited and inertial numerical storage without resizing. */
   virtual void setZero() override {

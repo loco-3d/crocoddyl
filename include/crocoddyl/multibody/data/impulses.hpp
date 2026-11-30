@@ -54,7 +54,7 @@ struct DataCollectorMultibodyInImpulseParamsTpl
       std::shared_ptr<ParamsDataAbstractTpl<Scalar> > params)
       : DataCollectorMultibodyInImpulseTpl<Scalar>(pinocchio, impulses),
         DataCollectorParamsTpl<Scalar>(params) {}
-  virtual ~DataCollectorMultibodyInImpulseParamsTpl() {}
+  ~DataCollectorMultibodyInImpulseParamsTpl() override {}
 };
 
 }  // namespace crocoddyl

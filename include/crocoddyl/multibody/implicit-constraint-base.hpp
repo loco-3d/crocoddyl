@@ -61,7 +61,7 @@ class ImplicitConstraintModelAbstractTpl : public ImplicitConstraintModelBase {
   ImplicitConstraintModelAbstractTpl(std::shared_ptr<StateMultibody> state,
                                      const pinocchio::ReferenceFrame type,
                                      const std::size_t nc);
-  virtual ~ImplicitConstraintModelAbstractTpl() = default;
+  ~ImplicitConstraintModelAbstractTpl() override = default;
 
   /**
    * @brief Compute the implicit-constraint Jacobian and acceleration drift
@@ -235,7 +235,7 @@ struct ImplicitConstraintDataAbstractTpl
     dv0_dq.setZero();
     dtau_dq.setZero();
   }
-  virtual ~ImplicitConstraintDataAbstractTpl() = default;
+  ~ImplicitConstraintDataAbstractTpl() override = default;
 
   using Base::df_du;
   using Base::df_dx;

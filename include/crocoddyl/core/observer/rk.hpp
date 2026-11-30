@@ -52,7 +52,7 @@ class IntegratedObserverModelRKTpl
       std::shared_ptr<CostModelSum> costs,
       std::shared_ptr<ConstraintModelManager> constraints = nullptr,
       const Scalar time_step = Scalar(1e-3), const RKType rktype = four);
-  virtual ~IntegratedObserverModelRKTpl() = default;
+  ~IntegratedObserverModelRKTpl() override = default;
 
   using Base::createData;
 
@@ -140,7 +140,7 @@ struct IntegratedObserverDataRKTpl
       Model<Scalar>* const model,
       const std::shared_ptr<ParameterDataManager>& params_data =
           std::shared_ptr<ParameterDataManager>());
-  virtual ~IntegratedObserverDataRKTpl() = default;
+  ~IntegratedObserverDataRKTpl() override = default;
 
   template <class Model>
   void resize(Model* const model, const bool running_node = true) {

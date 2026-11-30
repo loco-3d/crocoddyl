@@ -151,7 +151,7 @@ class JointDynamicsModelFrictionTpl
         fixed_smoothing_(Vector3s::Zero()) {
     initialize(mu, fixed_smoothing);
   }
-  virtual ~JointDynamicsModelFrictionTpl() = default;
+  ~JointDynamicsModelFrictionTpl() override = default;
 
   /**
    * @brief Compute \f$\tau=u-\tau_f(v)\f$ and cache friction terms

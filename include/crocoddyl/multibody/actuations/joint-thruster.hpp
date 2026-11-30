@@ -54,7 +54,7 @@ class JointDynamicsModelThrusterTpl
         Mtau_(n_thrusters_, 6) {
     set_thrusters(thrusters_);
   }
-  virtual ~JointDynamicsModelThrusterTpl() = default;
+  ~JointDynamicsModelThrusterTpl() override = default;
 
   /**
    * @brief Compute the spatial wrench and prepare the torque/command mappings

@@ -369,7 +369,7 @@ struct ParameterDataManagerTpl : public DataCollectorParamsTpl<_Scalar> {
   explicit ParameterDataManagerTpl(const ParameterManager* const model);
   ParameterDataManagerTpl(const ParameterDataManagerTpl& other);
   ParameterDataManagerTpl& operator=(const ParameterDataManagerTpl&) = delete;
-  virtual ~ParameterDataManagerTpl() = default;
+  ~ParameterDataManagerTpl() override = default;
 
   /**
    * @brief Resize the aggregate layout after status-only changes

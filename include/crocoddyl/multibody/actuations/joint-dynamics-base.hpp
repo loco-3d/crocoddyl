@@ -55,7 +55,7 @@ class JointDynamicsModelAbstractTpl : public JointDynamicsModelBase {
   JointDynamicsModelAbstractTpl(const pinocchio::JointIndex id,
                                 const std::size_t nq, const std::size_t nv,
                                 const std::size_t nu = 0);
-  virtual ~JointDynamicsModelAbstractTpl() = default;
+  ~JointDynamicsModelAbstractTpl() override = default;
 
   /**
    * @brief Compute joint torque and cache quantities required by calcDiff()

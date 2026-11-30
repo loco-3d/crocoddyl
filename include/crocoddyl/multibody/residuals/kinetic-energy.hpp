@@ -53,7 +53,7 @@ class ResidualModelKineticEnergyTpl : public ResidualModelAbstractTpl<_Scalar> {
       std::shared_ptr<typename Base::StateAbstract> state, const std::size_t nu,
       const std::size_t np, const Scalar T_ref = Scalar(0),
       const std::string& param_name = "");
-  virtual ~ResidualModelKineticEnergyTpl() = default;
+  ~ResidualModelKineticEnergyTpl() override = default;
 
   virtual void calc(const std::shared_ptr<ResidualDataAbstract>& data,
                     const Eigen::Ref<const VectorXs>& x,
@@ -152,7 +152,7 @@ struct ResidualDataKineticEnergyTpl : public ResidualDataAbstractTpl<_Scalar> {
     dV_dqv.setZero();
     dT_dqv.setZero();
   }
-  virtual ~ResidualDataKineticEnergyTpl() = default;
+  ~ResidualDataKineticEnergyTpl() override = default;
 
   using Base::r;
   using Base::Rp;

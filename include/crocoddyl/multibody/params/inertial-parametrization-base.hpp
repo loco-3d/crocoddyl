@@ -63,7 +63,7 @@ class InertialParametrizationAbstractTpl : public InertialParametrizationBase {
 
   /** @brief Initialize a ten-parameter inertial parametrization. */
   InertialParametrizationAbstractTpl() = default;
-  virtual ~InertialParametrizationAbstractTpl() = default;
+  ~InertialParametrizationAbstractTpl() override = default;
 
   /** @brief Convert smooth parameters \f$p\f$ to dynamic parameters \f$\psi\f$.
    */

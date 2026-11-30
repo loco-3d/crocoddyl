@@ -33,7 +33,7 @@ struct ExpEigenValueParametrizationDataTpl
 
   /** @brief Initialize rotations to identity and all other storage to zero. */
   ExpEigenValueParametrizationDataTpl();
-  virtual ~ExpEigenValueParametrizationDataTpl() = default;
+  ~ExpEigenValueParametrizationDataTpl() override = default;
 
   Matrix3s R;   //!< Principal-axis rotation.
   Matrix3s RD;  //!< Rotation times diagonal inertia.
@@ -75,7 +75,7 @@ class ExpEigenValueParametrizationTpl
 
   /** @brief Initialize the stateless exponential-eigenvalue mapping. */
   ExpEigenValueParametrizationTpl() = default;
-  virtual ~ExpEigenValueParametrizationTpl() = default;
+  ~ExpEigenValueParametrizationTpl() override = default;
 
   /** @copydoc InertialParametrizationAbstractTpl::fromParametrization */
   virtual void fromParametrization(

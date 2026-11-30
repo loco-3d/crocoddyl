@@ -80,7 +80,7 @@ class DynamicsModelImpulseForwardTpl
       std::shared_ptr<ImplicitConstraintModelMultiple> constraints,
       const std::size_t np = 0, const Scalar r_coeff = Scalar(0.),
       const Scalar JMinvJt_damping = Scalar(0.));
-  virtual ~DynamicsModelImpulseForwardTpl() = default;
+  ~DynamicsModelImpulseForwardTpl() override = default;
 
   using Base::calc;
   using Base::calcDiff;
@@ -343,7 +343,7 @@ struct DynamicsDataImpulseForwardTpl : public DynamicsDataAbstractTpl<_Scalar> {
             *other.parameter_regressor, &multibody)) {
     Base::shared = &multibody;
   }
-  virtual ~DynamicsDataImpulseForwardTpl() = default;
+  ~DynamicsDataImpulseForwardTpl() override = default;
 
   /** @brief Resize parameter-dependent storage after set_params() */
   template <template <typename Scalar> class Model>

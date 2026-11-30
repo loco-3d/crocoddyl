@@ -71,7 +71,7 @@ class DynamicsModelConstrainedForwardTpl
       std::shared_ptr<ImplicitConstraintModelMultiple> implicit_constraints,
       const std::size_t np = 0,
       const DynamicsType dyn_type = DynamicsType::ContinuousControl);
-  virtual ~DynamicsModelConstrainedForwardTpl() = default;
+  ~DynamicsModelConstrainedForwardTpl() override = default;
 
   using Base::calc;
   using Base::calcDiff;
@@ -302,7 +302,7 @@ struct DynamicsDataConstrainedForwardTpl
             *other.parameter_regressor, &multibody)) {
     Base::shared = &multibody;
   }
-  virtual ~DynamicsDataConstrainedForwardTpl() = default;
+  ~DynamicsDataConstrainedForwardTpl() override = default;
 
   /** @brief Resize parameter-dependent storage after set_params() */
   template <template <typename Scalar> class Model>

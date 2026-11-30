@@ -24,7 +24,7 @@ struct DataCollectorImplicitConstraintTpl
   explicit DataCollectorImplicitConstraintTpl(
       std::shared_ptr<ImplicitConstraintDataMultipleTpl<Scalar> > constraints)
       : DataCollectorAbstractTpl<Scalar>(), constraints(constraints) {}
-  virtual ~DataCollectorImplicitConstraintTpl() {}
+  ~DataCollectorImplicitConstraintTpl() override {}
 
   std::shared_ptr<ImplicitConstraintDataMultipleTpl<Scalar> > constraints;
 };
@@ -42,7 +42,7 @@ struct DataCollectorMultibodyInImplicitConstraintTpl
       : DataCollectorMultibodyTpl<Scalar>(pinocchio),
         DataCollectorImplicitConstraintTpl<Scalar>(constraints),
         DataCollectorObserverTpl<Scalar>() {}
-  virtual ~DataCollectorMultibodyInImplicitConstraintTpl() {}
+  ~DataCollectorMultibodyInImplicitConstraintTpl() override {}
 };
 
 template <typename Scalar>
@@ -59,7 +59,7 @@ struct DataCollectorMultibodyInImplicitConstraintParamsTpl
       : DataCollectorMultibodyInImplicitConstraintTpl<Scalar>(pinocchio,
                                                               constraints),
         DataCollectorParamsTpl<Scalar>(params, parameter_data) {}
-  virtual ~DataCollectorMultibodyInImplicitConstraintParamsTpl() {}
+  ~DataCollectorMultibodyInImplicitConstraintParamsTpl() override {}
 };
 
 template <typename Scalar>
@@ -75,7 +75,7 @@ struct DataCollectorActMultibodyInImplicitConstraintTpl
       : DataCollectorMultibodyInImplicitConstraintTpl<Scalar>(pinocchio,
                                                               constraints),
         DataCollectorActuationTpl<Scalar>(actuation) {}
-  virtual ~DataCollectorActMultibodyInImplicitConstraintTpl() {}
+  ~DataCollectorActMultibodyInImplicitConstraintTpl() override {}
 };
 
 template <typename Scalar>
@@ -93,7 +93,7 @@ struct DataCollectorActMultibodyInImplicitConstraintParamsTpl
       : DataCollectorActMultibodyInImplicitConstraintTpl<Scalar>(
             pinocchio, actuation, constraints),
         DataCollectorParamsTpl<Scalar>(params, parameter_data) {}
-  virtual ~DataCollectorActMultibodyInImplicitConstraintParamsTpl() {}
+  ~DataCollectorActMultibodyInImplicitConstraintParamsTpl() override {}
 };
 
 template <typename Scalar>
@@ -109,7 +109,7 @@ struct DataCollectorJointMultibodyInImplicitConstraintTpl
       : DataCollectorMultibodyInImplicitConstraintTpl<Scalar>(pinocchio,
                                                               constraints),
         DataCollectorJointTpl<Scalar>(joint) {}
-  virtual ~DataCollectorJointMultibodyInImplicitConstraintTpl() {}
+  ~DataCollectorJointMultibodyInImplicitConstraintTpl() override {}
 };
 
 template <typename Scalar>
@@ -127,7 +127,7 @@ struct DataCollectorJointMultibodyInImplicitConstraintParamsTpl
       : DataCollectorJointMultibodyInImplicitConstraintTpl<Scalar>(
             pinocchio, joint, constraints),
         DataCollectorParamsTpl<Scalar>(params, parameter_data) {}
-  virtual ~DataCollectorJointMultibodyInImplicitConstraintParamsTpl() {}
+  ~DataCollectorJointMultibodyInImplicitConstraintParamsTpl() override {}
 };
 
 template <typename Scalar>
@@ -144,7 +144,7 @@ struct DataCollectorJointActMultibodyInImplicitConstraintTpl
       : DataCollectorActMultibodyInImplicitConstraintTpl<Scalar>(
             pinocchio, actuation, constraints),
         DataCollectorJointTpl<Scalar>(joint) {}
-  virtual ~DataCollectorJointActMultibodyInImplicitConstraintTpl() {}
+  ~DataCollectorJointActMultibodyInImplicitConstraintTpl() override {}
 };
 
 template <typename Scalar>
@@ -163,7 +163,7 @@ struct DataCollectorJointActMultibodyInImplicitConstraintParamsTpl
       : DataCollectorJointActMultibodyInImplicitConstraintTpl<Scalar>(
             pinocchio, actuation, joint, constraints),
         DataCollectorParamsTpl<Scalar>(params, parameter_data) {}
-  virtual ~DataCollectorJointActMultibodyInImplicitConstraintParamsTpl() {}
+  ~DataCollectorJointActMultibodyInImplicitConstraintParamsTpl() override {}
 };
 
 }  // namespace crocoddyl

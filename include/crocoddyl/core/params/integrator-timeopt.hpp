@@ -43,7 +43,7 @@ class IntegratorTimeoptParamsTpl
   explicit IntegratorTimeoptParamsTpl(
       std::shared_ptr<StateAbstract> state,
       std::shared_ptr<IntegratorTime> integrator_time);
-  virtual ~IntegratorTimeoptParamsTpl() = default;
+  ~IntegratorTimeoptParamsTpl() override = default;
 
   virtual void update(const std::shared_ptr<ParamsDataAbstract>& data,
                       const Eigen::Ref<const VectorXs>& p) override;
@@ -102,7 +102,7 @@ struct IntegratorTimeoptParamsDataTpl
   template <template <typename Scalar> class Model>
   explicit IntegratorTimeoptParamsDataTpl(Model<Scalar>* const model)
       : Base(checkModel(model)->get_np()), dt(Scalar(0.)), dt_dp(Scalar(0.)) {}
-  virtual ~IntegratorTimeoptParamsDataTpl() = default;
+  ~IntegratorTimeoptParamsDataTpl() override = default;
 
   virtual void resize(const std::size_t np_action,
                       const std::size_t np_dynamics) override {

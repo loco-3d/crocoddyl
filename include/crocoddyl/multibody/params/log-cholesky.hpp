@@ -30,7 +30,7 @@ struct LogCholeskyParametrizationDataTpl
 
   /** @brief Initialize every cached scalar to zero. */
   LogCholeskyParametrizationDataTpl();
-  virtual ~LogCholeskyParametrizationDataTpl() = default;
+  ~LogCholeskyParametrizationDataTpl() override = default;
 
   Scalar alpha;  //!< Log mass scale.
   Scalar d1;     //!< First log diagonal entry.
@@ -85,7 +85,7 @@ class LogCholeskyParametrizationTpl
 
   /** @brief Initialize the stateless log-Cholesky mapping. */
   LogCholeskyParametrizationTpl() = default;
-  virtual ~LogCholeskyParametrizationTpl() = default;
+  ~LogCholeskyParametrizationTpl() override = default;
 
   /** @copydoc InertialParametrizationAbstractTpl::fromParametrization */
   virtual void fromParametrization(

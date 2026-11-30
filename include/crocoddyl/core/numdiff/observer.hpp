@@ -51,7 +51,7 @@ class ObserverModelNumDiffTpl : public ObserverModelAbstractTpl<_Scalar> {
   ObserverModelNumDiffTpl(std::shared_ptr<Base> model,
                           std::shared_ptr<ParameterManager> params,
                           bool with_gauss_approx = false);
-  virtual ~ObserverModelNumDiffTpl() = default;
+  ~ObserverModelNumDiffTpl() override = default;
 
   /// @copydoc Base::calc(data, x, w)
   virtual void calc(const std::shared_ptr<ActionDataAbstract>& data,
@@ -210,7 +210,7 @@ struct ObserverDataNumDiffTpl : public ObserverDataAbstractTpl<_Scalar> {
       data_p.push_back(create_wrapped_data());
     }
   }
-  virtual ~ObserverDataNumDiffTpl() = default;
+  ~ObserverDataNumDiffTpl() override = default;
 
   template <class Model>
   void resize(Model* const model, const bool running_node = true) {

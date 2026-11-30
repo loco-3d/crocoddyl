@@ -120,7 +120,7 @@ class IntegratedActionModelAbstractTpl
       std::shared_ptr<ControlParametrizationModelAbstract> control = nullptr,
       std::shared_ptr<IntegratorTime> integrator_time = nullptr);
 
-  virtual ~IntegratedActionModelAbstractTpl() = default;
+  ~IntegratedActionModelAbstractTpl() override = default;
 
   using Base::createData;
   /** @brief Allocate data for the selected backend. */

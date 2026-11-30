@@ -41,7 +41,7 @@ class LQRParamsTpl : public ActionModelParamsAbstractTpl<_Scalar> {
 
   LQRParamsTpl(std::shared_ptr<StateAbstract> state, const std::size_t np);
   LQRParamsTpl(const std::size_t nx, const std::size_t np);
-  virtual ~LQRParamsTpl() = default;
+  ~LQRParamsTpl() override = default;
 
   virtual void update(const std::shared_ptr<ParamsDataAbstract>& data,
                       const Eigen::Ref<const VectorXs>& p) override;

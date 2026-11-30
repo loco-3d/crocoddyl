@@ -42,7 +42,7 @@ class JointDynamicsModelIdentityTpl
   JointDynamicsModelIdentityTpl(const pinocchio::JointIndex id,
                                 const std::size_t nq, const std::size_t nv)
       : Base(id, nq, nv, nv) {}
-  virtual ~JointDynamicsModelIdentityTpl() = default;
+  ~JointDynamicsModelIdentityTpl() override = default;
 
   /** @brief Compute \f$\tau_j=u_j\f$ with zero friction */
   virtual void calc(const std::shared_ptr<JointDynamicsDataAbstract>& data,

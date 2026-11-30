@@ -39,7 +39,7 @@ struct DataCollectorActuationParamsTpl : DataCollectorActuationTpl<Scalar>,
       ParameterDataManagerTpl<Scalar>* const parameter_data = nullptr)
       : DataCollectorActuationTpl<Scalar>(actuation),
         DataCollectorParamsTpl<Scalar>(params, parameter_data) {}
-  virtual ~DataCollectorActuationParamsTpl() {}
+  ~DataCollectorActuationParamsTpl() override {}
 };
 
 }  // namespace crocoddyl

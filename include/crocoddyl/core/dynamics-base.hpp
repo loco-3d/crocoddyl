@@ -110,7 +110,7 @@ class DynamicsModelAbstractTpl : public DynamicsModelBase {
       const DynamicsType dyn_type = DynamicsType::ContinuousControl,
       const std::size_t np = 0, const std::size_t nu = 0,
       const std::size_t ng = 0, const std::size_t nh = 0);
-  virtual ~DynamicsModelAbstractTpl() = default;
+  ~DynamicsModelAbstractTpl() override = default;
 
   /**
    * @brief Compute the system acceleration

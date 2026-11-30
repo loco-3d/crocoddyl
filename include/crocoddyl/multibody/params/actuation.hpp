@@ -51,7 +51,7 @@ class ActuationMultibodyParamsTpl : public DynamicsParamsAbstractTpl<_Scalar> {
    */
   explicit ActuationMultibodyParamsTpl(
       std::shared_ptr<ActuationModelMultibody> actuation);
-  virtual ~ActuationMultibodyParamsTpl() = default;
+  ~ActuationMultibodyParamsTpl() override = default;
 
   /**
    * @brief Update all joint models from an unconstrained parameter vector
@@ -146,7 +146,7 @@ struct ActuationMultibodyParamsDataTpl
         dgamma_dp(checkModel(model)->get_np(), checkModel(model)->get_np()) {
     setZero();
   }
-  virtual ~ActuationMultibodyParamsDataTpl() = default;
+  ~ActuationMultibodyParamsDataTpl() override = default;
 
   /**
    * @brief Resize the action/dynamics partition and specialized buffers

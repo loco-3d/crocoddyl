@@ -59,7 +59,7 @@ class ResidualModelPowerTpl : public ResidualModelAbstractTpl<_Scalar> {
                         const Scalar P_ref = Scalar(0),
                         const std::string& inertial_param_name = "",
                         const std::string& actuation_param_name = "");
-  virtual ~ResidualModelPowerTpl() = default;
+  ~ResidualModelPowerTpl() override = default;
 
   virtual void calc(const std::shared_ptr<ResidualDataAbstract>& data,
                     const Eigen::Ref<const VectorXs>& x,
@@ -196,7 +196,7 @@ struct ResidualDataPowerTpl : public ResidualDataAbstractTpl<_Scalar> {
     dUm_dq.setZero();
     dUp_dq.setZero();
   }
-  virtual ~ResidualDataPowerTpl() = default;
+  ~ResidualDataPowerTpl() override = default;
 
   using Base::r;
   using Base::Rp;

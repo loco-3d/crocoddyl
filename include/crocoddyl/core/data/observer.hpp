@@ -32,7 +32,7 @@ struct DataCollectorObserverTpl : virtual DataCollectorAbstractTpl<Scalar> {
         Ex(nullptr),
         Eu(nullptr),
         Ep(nullptr) {}
-  virtual ~DataCollectorObserverTpl() {}
+  ~DataCollectorObserverTpl() override {}
 
   template <class ObserverData>
   void shareObserverData(ObserverData* const data) {

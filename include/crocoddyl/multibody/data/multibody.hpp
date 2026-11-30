@@ -39,7 +39,7 @@ struct DataCollectorMultibodyParamsTpl : DataCollectorMultibodyTpl<Scalar>,
       ParameterDataManagerTpl<Scalar>* const parameter_data = nullptr)
       : DataCollectorMultibodyTpl<Scalar>(pinocchio),
         DataCollectorParamsTpl<Scalar>(params, parameter_data) {}
-  virtual ~DataCollectorMultibodyParamsTpl() {}
+  ~DataCollectorMultibodyParamsTpl() override {}
 };
 
 template <typename Scalar>
@@ -68,7 +68,7 @@ struct DataCollectorActMultibodyParamsTpl
       ParameterDataManagerTpl<Scalar>* const parameter_data = nullptr)
       : DataCollectorActMultibodyTpl<Scalar>(pinocchio, actuation),
         DataCollectorParamsTpl<Scalar>(params, parameter_data) {}
-  virtual ~DataCollectorActMultibodyParamsTpl() {}
+  ~DataCollectorActMultibodyParamsTpl() override {}
 };
 
 template <typename Scalar>
@@ -99,7 +99,7 @@ struct DataCollectorJointActMultibodyParamsTpl
       ParameterDataManagerTpl<Scalar>* const parameter_data = nullptr)
       : DataCollectorJointActMultibodyTpl<Scalar>(pinocchio, actuation, joint),
         DataCollectorParamsTpl<Scalar>(params, parameter_data) {}
-  virtual ~DataCollectorJointActMultibodyParamsTpl() {}
+  ~DataCollectorJointActMultibodyParamsTpl() override {}
 };
 
 }  // namespace crocoddyl

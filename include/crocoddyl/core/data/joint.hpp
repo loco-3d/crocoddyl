@@ -99,7 +99,7 @@ struct DataCollectorJointParamsTpl : DataCollectorJointTpl<Scalar>,
       ParameterDataManagerTpl<Scalar>* const parameter_data = nullptr)
       : DataCollectorJointTpl<Scalar>(joint),
         DataCollectorParamsTpl<Scalar>(params, parameter_data) {}
-  virtual ~DataCollectorJointParamsTpl() {}
+  ~DataCollectorJointParamsTpl() override {}
 };
 
 template <typename Scalar>
@@ -134,7 +134,7 @@ struct DataCollectorJointActuationParamsTpl
       ParameterDataManagerTpl<Scalar>* const parameter_data = nullptr)
       : DataCollectorJointActuationTpl<Scalar>(actuation, joint),
         DataCollectorParamsTpl<Scalar>(params, parameter_data) {}
-  virtual ~DataCollectorJointActuationParamsTpl() {}
+  ~DataCollectorJointActuationParamsTpl() override {}
 };
 
 }  // namespace crocoddyl

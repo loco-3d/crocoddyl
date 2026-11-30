@@ -78,7 +78,7 @@ class ResidualModelActuationParametersTpl
       const VectorXs& gamma_ref, const std::size_t nu, const std::size_t np,
       const std::string& param_name);
 
-  virtual ~ResidualModelActuationParametersTpl() = default;
+  ~ResidualModelActuationParametersTpl() override = default;
 
   /**
    * @brief Compute \f$\mathbf{r} = \boldsymbol{\gamma} -
@@ -187,7 +187,7 @@ struct ResidualDataActuationParametersTpl
       Model<Scalar>* const model, DataCollectorAbstractTpl<Scalar>* const data)
       : Base(model, data), np_offset(0) {}
 
-  virtual ~ResidualDataActuationParametersTpl() = default;
+  ~ResidualDataActuationParametersTpl() override = default;
 
   using Base::r;
   using Base::Rp;

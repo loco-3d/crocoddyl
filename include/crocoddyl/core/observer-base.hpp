@@ -68,7 +68,7 @@ class ObserverModelAbstractTpl : public ActionModelAbstractTpl<_Scalar> {
                            const std::size_t nh = 0, const std::size_t ng_T = 0,
                            const std::size_t nh_T = 0,
                            const std::size_t np = 0);
-  virtual ~ObserverModelAbstractTpl() = default;
+  ~ObserverModelAbstractTpl() override = default;
 
   /**
    * @brief Update the value of the observer parameters
@@ -157,7 +157,7 @@ struct ObserverDataAbstractTpl : public ActionDataAbstractTpl<_Scalar> {
         Ep(1, model->get_np()) {
     setZero();
   }
-  virtual ~ObserverDataAbstractTpl() = default;
+  ~ObserverDataAbstractTpl() override = default;
 
   template <class Model>
   void resize(Model* const model, const bool running_node = true) {

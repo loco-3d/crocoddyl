@@ -53,7 +53,7 @@ class ResidualModelPotentialEnergyTpl
       std::shared_ptr<typename Base::StateAbstract> state, const std::size_t nu,
       const std::size_t np, const Scalar U_ref = Scalar(0),
       const std::string& param_name = "");
-  virtual ~ResidualModelPotentialEnergyTpl() = default;
+  ~ResidualModelPotentialEnergyTpl() override = default;
 
   virtual void calc(const std::shared_ptr<ResidualDataAbstract>& data,
                     const Eigen::Ref<const VectorXs>& x,
@@ -140,7 +140,7 @@ struct ResidualDataPotentialEnergyTpl
           parameter_data, model->get_param_name());
     }
   }
-  virtual ~ResidualDataPotentialEnergyTpl() = default;
+  ~ResidualDataPotentialEnergyTpl() override = default;
 
   using Base::r;
   using Base::Rp;

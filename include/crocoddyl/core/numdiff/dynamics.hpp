@@ -47,7 +47,7 @@ class DynamicsModelNumDiffTpl : public DynamicsModelAbstractTpl<_Scalar> {
   /** @brief Construct from a dynamics model and active parameter manager. */
   DynamicsModelNumDiffTpl(std::shared_ptr<Base> model,
                           std::shared_ptr<ParameterManager> params);
-  virtual ~DynamicsModelNumDiffTpl() = default;
+  ~DynamicsModelNumDiffTpl() override = default;
 
   /** @copydoc Base::calc() */
   virtual void calc(const std::shared_ptr<DynamicsDataAbstract>& data,

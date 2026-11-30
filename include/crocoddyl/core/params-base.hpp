@@ -50,7 +50,7 @@ class ParamsAbstractTpl : public ParamsModelBase {
    */
   ParamsAbstractTpl(std::shared_ptr<StateAbstract> state,
                     const std::size_t np = 0);
-  virtual ~ParamsAbstractTpl() = default;
+  ~ParamsAbstractTpl() override = default;
 
   /**
    * @brief Update the parameter data with a parameter vector
@@ -167,7 +167,7 @@ class ActionModelParamsAbstractTpl : public ParamsAbstractTpl<_Scalar> {
    */
   ActionModelParamsAbstractTpl(std::shared_ptr<StateAbstract> state,
                                const std::size_t np = 0);
-  virtual ~ActionModelParamsAbstractTpl() = default;
+  ~ActionModelParamsAbstractTpl() override = default;
 
   /**
    * @brief Compute action sensitivity with respect to parameters
@@ -236,7 +236,7 @@ class DynamicsParamsAbstractTpl : public ParamsAbstractTpl<_Scalar> {
    */
   DynamicsParamsAbstractTpl(std::shared_ptr<StateAbstract> state,
                             const std::size_t np = 0);
-  virtual ~DynamicsParamsAbstractTpl() = default;
+  ~DynamicsParamsAbstractTpl() override = default;
 
   /**
    * @brief Compute the joint-torque regressor with respect to parameters

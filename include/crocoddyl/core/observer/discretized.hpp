@@ -72,7 +72,7 @@ class DiscretizedObserverModelTpl : public ObserverModelAbstractTpl<_Scalar> {
       std::shared_ptr<DynamicsModelAbstract> dynamics,
       std::shared_ptr<CostModelSum> costs, const std::size_t ntau,
       std::shared_ptr<ConstraintModelManager> constraints = nullptr);
-  virtual ~DiscretizedObserverModelTpl() = default;
+  ~DiscretizedObserverModelTpl() override = default;
 
   using Base::createData;
 
@@ -252,7 +252,7 @@ struct DiscretizedObserverDataTpl : public ObserverDataAbstractTpl<_Scalar> {
     }
     u_zero = VectorXs::Zero(model->get_dynamics()->get_nu());
   }
-  virtual ~DiscretizedObserverDataTpl() = default;
+  ~DiscretizedObserverDataTpl() override = default;
 
   std::shared_ptr<DynamicsDataAbstract> dynamics;
   std::shared_ptr<CostDataSum> costs;

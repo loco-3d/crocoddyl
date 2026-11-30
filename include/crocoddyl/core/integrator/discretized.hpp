@@ -74,7 +74,7 @@ class DiscretizedActionModelTpl : public ActionModelAbstractTpl<_Scalar> {
       std::shared_ptr<DynamicsModelAbstract> dynamics,
       std::shared_ptr<CostModelSum> costs,
       std::shared_ptr<ConstraintModelManager> constraints = nullptr);
-  virtual ~DiscretizedActionModelTpl() = default;
+  ~DiscretizedActionModelTpl() override = default;
 
   using Base::createData;
 
@@ -256,7 +256,7 @@ struct DiscretizedActionDataTpl : public ActionDataAbstractTpl<_Scalar> {
       constraints = model->get_constraints()->createData(dynamics->shared);
     }
   }
-  virtual ~DiscretizedActionDataTpl() = default;
+  ~DiscretizedActionDataTpl() override = default;
 
   std::shared_ptr<DynamicsDataAbstract> dynamics;      //!< Dynamics data
   std::shared_ptr<CostDataSum> costs;                  //!< Cost data

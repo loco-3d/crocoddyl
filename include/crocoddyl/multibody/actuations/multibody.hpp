@@ -50,7 +50,7 @@ struct ActuationDataMultibodyTpl : public ActuationDataAbstractTpl<_Scalar> {
       : Base(model), friction(model->get_state()->get_nv()) {
     friction.setZero();
   }
-  virtual ~ActuationDataMultibodyTpl() = default;
+  ~ActuationDataMultibodyTpl() override = default;
 
   using Base::dtau_du;
   using Base::dtau_dx;
@@ -110,7 +110,7 @@ class ActuationModelMultibodyTpl : public ActuationModelAbstractTpl<_Scalar> {
   ActuationModelMultibodyTpl(
       std::shared_ptr<StateMultibody> state,
       const std::vector<std::shared_ptr<JointDynamicsModelAbstract> >& joints);
-  virtual ~ActuationModelMultibodyTpl() = default;
+  ~ActuationModelMultibodyTpl() override = default;
 
   /** @brief Compute and accumulate joint torques and friction */
   virtual void calc(const std::shared_ptr<ActuationDataAbstract>& data,

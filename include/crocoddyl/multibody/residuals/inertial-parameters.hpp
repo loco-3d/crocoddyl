@@ -98,7 +98,7 @@ class ResidualModelInertialParametersTpl
         psi_ref_(psi_ref),
         param_name_(param_name) {}
 
-  virtual ~ResidualModelInertialParametersTpl() = default;
+  ~ResidualModelInertialParametersTpl() override = default;
 
   /**
    * @brief Compute \f$\mathbf{r} = \boldsymbol{\psi} - \boldsymbol{\psi}^*\f$
@@ -204,7 +204,7 @@ struct ResidualDataInertialParametersTpl
       Model<Scalar>* const model, DataCollectorAbstractTpl<Scalar>* const data)
       : Base(model, data), np_offset(0) {}
 
-  virtual ~ResidualDataInertialParametersTpl() = default;
+  ~ResidualDataInertialParametersTpl() override = default;
 
   std::size_t np_offset;  //!< D075 active offset in the global parameter vector
 };

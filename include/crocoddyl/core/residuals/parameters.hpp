@@ -51,7 +51,7 @@ class ResidualModelParametersTpl : public ResidualModelAbstractTpl<_Scalar> {
       std::shared_ptr<typename Base::StateAbstract> state, const VectorXs& pref,
       const std::size_t nu);
 
-  virtual ~ResidualModelParametersTpl() = default;
+  ~ResidualModelParametersTpl() override = default;
 
   /**
    * @brief Compute the parameter residual \f$\mathbf{r} = \mathbf{p} -

@@ -105,7 +105,7 @@ class ResidualModelSymmetryParametersTpl
       const std::size_t nu, const std::size_t np,
       const std::string& param_name);
 
-  virtual ~ResidualModelSymmetryParametersTpl() = default;
+  ~ResidualModelSymmetryParametersTpl() override = default;
 
   /**
    * @brief Compute \f$\mathbf{r} = \mathbf{S}\,\boldsymbol{\theta}\f$
@@ -221,7 +221,7 @@ struct ResidualDataSymmetryParametersTpl
         actuation_data(nullptr),
         inertial_data(nullptr) {}
 
-  virtual ~ResidualDataSymmetryParametersTpl() = default;
+  ~ResidualDataSymmetryParametersTpl() override = default;
 
   using Base::r;
   using Base::Rp;

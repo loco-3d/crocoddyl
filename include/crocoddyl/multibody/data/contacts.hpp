@@ -54,7 +54,7 @@ struct DataCollectorMultibodyInContactParamsTpl
       std::shared_ptr<ParamsDataAbstractTpl<Scalar> > params)
       : DataCollectorMultibodyInContactTpl<Scalar>(pinocchio, contacts),
         DataCollectorParamsTpl<Scalar>(params) {}
-  virtual ~DataCollectorMultibodyInContactParamsTpl() {}
+  ~DataCollectorMultibodyInContactParamsTpl() override {}
 };
 
 template <typename Scalar>
@@ -87,7 +87,7 @@ struct DataCollectorActMultibodyInContactParamsTpl
       : DataCollectorActMultibodyInContactTpl<Scalar>(pinocchio, actuation,
                                                       contacts),
         DataCollectorParamsTpl<Scalar>(params) {}
-  virtual ~DataCollectorActMultibodyInContactParamsTpl() {}
+  ~DataCollectorActMultibodyInContactParamsTpl() override {}
 };
 
 template <typename Scalar>
@@ -123,7 +123,7 @@ struct DataCollectorJointActMultibodyInContactParamsTpl
       : DataCollectorJointActMultibodyInContactTpl<Scalar>(pinocchio, actuation,
                                                            joint, contacts),
         DataCollectorParamsTpl<Scalar>(params) {}
-  virtual ~DataCollectorJointActMultibodyInContactParamsTpl() {}
+  ~DataCollectorJointActMultibodyInContactParamsTpl() override {}
 };
 
 }  // namespace crocoddyl

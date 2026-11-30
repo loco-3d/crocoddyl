@@ -82,7 +82,7 @@ class KinematicLoopModelTpl
                         const pinocchio::ReferenceFrame type,
                         const Vector2s& gains = Vector2s::Zero(),
                         const MaskArray& mask = DefaultMask());
-  virtual ~KinematicLoopModelTpl() = default;
+  ~KinematicLoopModelTpl() override = default;
 
   /**
    * @brief Compute the kinematic-loop Jacobian and acceleration drift
@@ -315,7 +315,7 @@ struct KinematicLoopDataTpl
     dvel_dq.setZero();
     dtau_dq_tmp.setZero();
   }
-  virtual ~KinematicLoopDataTpl() = default;
+  ~KinematicLoopDataTpl() override = default;
 
   using Base::a0;
   using Base::da0_dx;

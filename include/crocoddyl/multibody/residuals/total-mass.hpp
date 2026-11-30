@@ -77,7 +77,7 @@ class ResidualModelTotalMassTpl : public ResidualModelAbstractTpl<_Scalar> {
                             const std::size_t np,
                             const std::string& param_name);
 
-  virtual ~ResidualModelTotalMassTpl() = default;
+  ~ResidualModelTotalMassTpl() override = default;
 
   /**
    * @brief Compute the complete-model total-mass residual
@@ -182,7 +182,7 @@ struct ResidualDataTotalMassTpl : public ResidualDataAbstractTpl<_Scalar> {
                            DataCollectorAbstractTpl<Scalar>* const data)
       : Base(model, data), np_offset(0) {}
 
-  virtual ~ResidualDataTotalMassTpl() = default;
+  ~ResidualDataTotalMassTpl() override = default;
 
   using Base::r;
   using Base::Rp;
