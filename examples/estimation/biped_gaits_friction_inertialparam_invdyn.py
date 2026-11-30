@@ -45,7 +45,6 @@ solver.solve(
 
 p_est = solver.ps[0]
 print_inertial_estimation(
-    estimation["state"],
     estimation["parametrization"],
     estimation["param_scratch"],
     p_est[estimation["inertial_slice"]],

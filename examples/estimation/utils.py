@@ -1,18 +1,11 @@
 import importlib
 import os
 import sys
-from enum import Enum
 
 import numpy as np
 import pinocchio
 
 import crocoddyl
-
-
-class SymmetryAxis(Enum):
-    X = "x"
-    Y = "y"
-    Z = "z"
 
 
 def import_control_example(module_name):
@@ -50,90 +43,42 @@ def import_control_example(module_name):
                 os.environ["CROCODDYL_ESTIMATION_IMPORT"] = estimation_import_env
 
 
-def actuated_joint_ids(model):
-    first_joint = (
-        model.getJointId("root_joint") + 1 if model.existJointName("root_joint") else 1
-    )
-    return [
-        jid for jid in range(first_joint, model.njoints) if model.joints[jid].nv == 1
-    ]
-
-
 def create_friction_actuation(state, friction_parameters, friction_type):
+    model = state.pinocchio
     root_joint_id = (
-        state.pinocchio.getJointId("root_joint")
-        if state.pinocchio.existJointName("root_joint")
-        else 0
+        model.getJointId("root_joint") if model.existJointName("root_joint") else 0
     )
-    friction_joint_ids = set(actuated_joint_ids(state.pinocchio))
+    friction_joint_ids = []
     joint_dynamics = []
-    for jid in range(1, state.pinocchio.njoints):
-        joint = state.pinocchio.joints[jid]
-        if jid in friction_joint_ids:
+    for jid in range(1, model.njoints):
+        if jid == root_joint_id:
+            continue
+        joint = model.joints[jid]
+        if jid > root_joint_id and joint.nv == 1:
+            friction_joint_ids.append(jid)
             joint_dynamics.append(
                 crocoddyl.JointDynamicsModelFriction(
                     jid, joint.nq, friction_parameters, friction_type
                 )
             )
-        elif jid != root_joint_id:
+        else:
             joint_dynamics.append(
                 crocoddyl.JointDynamicsModelIdentity(jid, joint.nq, joint.nv)
             )
-    return crocoddyl.ActuationModelMultibody(state, joint_dynamics)
+    return crocoddyl.ActuationModelMultibody(state, joint_dynamics), friction_joint_ids
 
 
-def create_friction_parameter_vectors(model, friction_parameters, initial_scale=0.7):
-    joint_ids = actuated_joint_ids(model)
-    groundtruth = np.tile(friction_parameters, len(joint_ids))
-    initial = np.tile(
-        np.log(initial_scale * np.exp(friction_parameters)), len(joint_ids)
-    )
-    return joint_ids, groundtruth, initial
-
-
-def create_inertial_parameter_vectors(model, parametrization, initial_scale=0.9):
-    nbodies = model.nbodies - 1
-    nparams = nbodies * 10
-    groundtruth = np.ones(nparams)
-    initial = np.ones(nparams)
-    scratch = parametrization.createData()
-    for i in range(nbodies):
-        psi = model.inertias[i + 1].toDynamicParameters()
+def create_inertial_parameter_vectors(
+    model, parametrization, body_names, initial_scale
+):
+    groundtruth = np.empty(10 * len(body_names))
+    initial = np.empty_like(groundtruth)
+    for i, name in enumerate(body_names):
+        psi = model.inertias[model.getJointId(name)].toDynamicParameters()
         s = slice(i * 10, (i + 1) * 10)
         parametrization.toParametrization(groundtruth[s], psi)
         parametrization.toParametrization(initial[s], initial_scale * psi)
-    for i in range(nbodies):
-        psi = np.zeros(10)
-        s = slice(i * 10, (i + 1) * 10)
-        parametrization.fromParametrization(scratch, psi, initial[s])
-        model.inertias[i + 1] = pinocchio.Inertia.FromDynamicParameters(psi)
-    return nbodies, groundtruth, initial, scratch
-
-
-def make_total_mass_feasible_initial_inertial_parameters(
-    parametrization, scratch, initial_p, mass_ref, nbodies
-):
-    dynamic = np.zeros(nbodies * 10)
-    for i in range(nbodies):
-        s = slice(i * 10, (i + 1) * 10)
-        parametrization.fromParametrization(scratch, dynamic[s], initial_p[s])
-
-    mass_error = float(mass_ref - np.sum(dynamic[0::10]))
-    if abs(mass_error) <= 1e-12:
-        return np.array(initial_p, copy=True)
-
-    projected = np.array(initial_p, copy=True)
-    base = slice(0, 10)
-    base_mass = dynamic[0]
-    corrected_mass = base_mass + mass_error
-    if corrected_mass <= 0.0:
-        raise ValueError(
-            "Cannot make initial inertial parameters total-mass feasible "
-            "without creating a non-positive base mass."
-        )
-    dynamic[base] *= corrected_mass / base_mass
-    parametrization.toParametrization(projected[base], dynamic[base])
-    return projected
+    return groundtruth, initial
 
 
 def copy_contact_constraints(state, source_constraints, nu):
@@ -158,44 +103,34 @@ def copy_contact_constraints(state, source_constraints, nu):
     return constraints
 
 
-def gait_state_observation_activation(state):
+def create_gait_observation_cost(state, xref, nu, nparams, fwddyn, initial_p=None):
+    """Build a tracking cost, adding running regularization when given a prior."""
+    costs = crocoddyl.CostModelSum(state, nu, nparams)
+    if initial_p is not None:
+        p_residual = crocoddyl.ResidualModelParameters(state, initial_p, nu)
+        costs.addCost("pReg", crocoddyl.CostModelResidual(state, p_residual), 1e-4)
+
+        w_residual = crocoddyl.ResidualModelControl(state, nu)
+        if fwddyn:
+            w_cost = crocoddyl.CostModelResidual(state, w_residual)
+        else:
+            # Inverse dynamics appends dynamics commands after the process noise.
+            w_weights = np.zeros(nu)
+            w_weights[: state.ndx] = 1.0
+            w_activation = crocoddyl.ActivationModelWeightedQuad(w_weights)
+            w_cost = crocoddyl.CostModelResidual(state, w_activation, w_residual)
+        costs.addCost("wReg", w_cost, 1e2)
+
+    # Track joint positions, base angular velocity, and joint velocities.
     njoint = state.nv - 6
-    weights = np.array(
+    x_weights = np.array(
         [0.0] * 6 + [1.0] * njoint + [0.0] * 3 + [1.0] * 3 + [0.1] * njoint
     )
-    return crocoddyl.ActivationModelWeightedQuad(weights)
-
-
-def create_gait_observation_cost(state, xref, initial_p, nu, nparams, fwddyn):
-    costs = crocoddyl.CostModelSum(state, nu, nparams)
-    p_residual = crocoddyl.ResidualModelParameters(state, initial_p, nu)
-    costs.addCost("pReg", crocoddyl.CostModelResidual(state, p_residual), 1e-4)
-
-    w_residual = crocoddyl.ResidualModelControl(state, nu)
-    if fwddyn:
-        w_cost = crocoddyl.CostModelResidual(state, w_residual)
-    else:
-        w_activation = crocoddyl.ActivationModelWeightedQuad(
-            np.array([1.0] * state.ndx + [0.0] * (nu - state.ndx))
-        )
-        w_cost = crocoddyl.CostModelResidual(state, w_activation, w_residual)
-    costs.addCost("wReg", w_cost, 1e2)
-
+    x_activation = crocoddyl.ActivationModelWeightedQuad(x_weights)
     x_residual = crocoddyl.ResidualModelState(state, xref, nu)
-    x_cost = crocoddyl.CostModelResidual(
-        state, gait_state_observation_activation(state), x_residual
+    costs.addCost(
+        "xObs", crocoddyl.CostModelResidual(state, x_activation, x_residual), 1e1
     )
-    costs.addCost("xObs", x_cost, 1e1)
-    return costs
-
-
-def create_gait_terminal_cost(state, xref, nu, nparams):
-    costs = crocoddyl.CostModelSum(state, nu, nparams)
-    x_residual = crocoddyl.ResidualModelState(state, xref, nu)
-    x_cost = crocoddyl.CostModelResidual(
-        state, gait_state_observation_activation(state), x_residual
-    )
-    costs.addCost("xObs", x_cost, 1e1)
     return costs
 
 
@@ -211,114 +146,9 @@ def create_total_mass_parameter_constraint(state, mass_ref, nparams, nu):
     return constraints
 
 
-def build_inertial_symmetry_matrix(model, mirror_pairs, equal_pairs):
-    num_bodies = model.nbodies - 1
-    dim_p = 10 * num_bodies
-    matrix = np.zeros((dim_p, dim_p))
-    name_to_idx = {model.names[i]: i - 1 for i in range(1, model.nbodies)}
-
-    for left, right, axis in mirror_pairs:
-        if left not in name_to_idx or right not in name_to_idx:
-            continue
-        base_1 = 10 * name_to_idx[left]
-        base_2 = 10 * name_to_idx[right]
-        for i in range(10):
-            row = np.zeros(dim_p)
-            if i == 0:
-                row[base_1 + i] = 1.0
-                row[base_2 + i] = -1.0
-            elif i == 1:
-                row[base_1 + i] = -1.0 if axis == SymmetryAxis.X else 1.0
-                row[base_2 + i] = 1.0
-            elif i == 2:
-                row[base_1 + i] = -1.0 if axis == SymmetryAxis.Y else 1.0
-                row[base_2 + i] = 1.0
-            elif i == 3:
-                row[base_1 + i] = -1.0 if axis == SymmetryAxis.Z else 1.0
-                row[base_2 + i] = 1.0
-            elif i in (4, 5):
-                row[base_1 + i] = 1.0
-                row[base_2 + i] = 1.0 if axis == SymmetryAxis.Z else -1.0
-            elif i == 6:
-                row[base_1 + i] = 1.0
-                row[base_2 + i] = -1.0
-            else:
-                continue
-            matrix[base_1 + i, :] += row
-
-    for body_1, body_2 in equal_pairs:
-        if body_1 not in name_to_idx or body_2 not in name_to_idx:
-            continue
-        base_1 = 10 * name_to_idx[body_1]
-        base_2 = 10 * name_to_idx[body_2]
-        for i in range(7):
-            row = np.zeros(dim_p)
-            row[base_1 + i] = 1.0
-            row[base_2 + i] = -1.0
-            matrix[base_1 + i, :] += row
-    return matrix
-
-
-def build_friction_symmetry_matrix(model, joint_ids, equal_pairs, fdim):
-    joint_names = [model.names[jid] for jid in joint_ids]
-    name_to_idx = {name: i for i, name in enumerate(joint_names)}
-    dim_f = fdim * len(joint_names)
-    matrix = np.zeros((dim_f, dim_f))
-    for joint_1, joint_2 in equal_pairs:
-        if joint_1 not in name_to_idx or joint_2 not in name_to_idx:
-            continue
-        base_1 = fdim * name_to_idx[joint_1]
-        base_2 = fdim * name_to_idx[joint_2]
-        for i in range(fdim):
-            row = np.zeros(dim_f)
-            row[base_1 + i] = 1.0
-            row[base_2 + i] = -1.0
-            matrix[base_1 + i, :] += row
-    return matrix
-
-
-def create_parameter_constraint_manager(
-    state,
-    mass_ref,
-    nparams,
-    nu,
-    inertial_symmetry=None,
-    friction_symmetry=None,
-):
-    constraints = create_total_mass_parameter_constraint(state, mass_ref, nparams, nu)
-    if inertial_symmetry is not None and np.any(inertial_symmetry):
-        residual = crocoddyl.ResidualModelSymmetryParameters(
-            state, inertial_symmetry, nu, nparams, "inertial"
-        )
-        constraints.addConstraint(
-            "inertial_symmetry",
-            crocoddyl.ConstraintModelResidual(state, residual),
-        )
-    if friction_symmetry is not None and np.any(friction_symmetry):
-        residual = crocoddyl.ResidualModelSymmetryParameters(
-            state, friction_symmetry, nu, nparams, "actuation"
-        )
-        constraints.addConstraint(
-            "friction_symmetry",
-            crocoddyl.ConstraintModelResidual(state, residual),
-        )
-    return constraints
-
-
-def require_arrival_qp_parameter_constraints():
-    if not hasattr(crocoddyl, "AStateQP"):
-        raise RuntimeError(
-            "This example requires Crocoddyl bindings with AStateQP and "
-            "phase-level ObservationProblem parameter constraints. The "
-            "currently imported crocoddyl package does not expose AStateQP; "
-            "rebuild/install the updated C++/Python bindings with Odyn enabled."
-        )
-
-
 def parameter_constraint_violations(problem, state, p_vectors):
-    if not hasattr(problem, "paramsModel"):
-        return float("nan"), float("nan")
-
+    """Apply the supplied phase parameters and report the largest violations."""
+    x0 = state.zero()
     max_eq = 0.0
     max_ineq = 0.0
     for phase_idx, (phase_model, phase_data) in enumerate(
@@ -330,19 +160,17 @@ def parameter_constraint_violations(problem, state, p_vectors):
             continue
         if phase_idx < len(p_vectors):
             problem.update_p(np.asarray(p_vectors[phase_idx]), phase_idx=phase_idx)
-        x0 = state.zero()
         u0 = np.zeros(int(manager.nu))
         phase_model.calc(phase_data, x0, u0)
-        phase_model.calcDiff(phase_data, x0, u0)
 
-        h = np.array(data.h, copy=True)
+        h = np.asarray(data.h)
         if h.size:
             max_eq = max(max_eq, float(np.max(np.abs(h))))
 
-        g = np.array(data.g, copy=True)
+        g = np.asarray(data.g)
         if g.size:
-            lower = np.array(manager.g_lb, copy=True)
-            upper = np.array(manager.g_ub, copy=True)
+            lower = np.asarray(manager.g_lb)
+            upper = np.asarray(manager.g_ub)
             lower_violation = np.maximum(lower - g, 0.0)
             upper_violation = np.maximum(g - upper, 0.0)
             max_ineq = max(
@@ -353,81 +181,38 @@ def parameter_constraint_violations(problem, state, p_vectors):
 
 
 def create_gait_observer_model(
-    control_model, state, actuation, xref, initial_p, nparams, fwddyn
+    control_model, state, actuation, xref, nparams, fwddyn, initial_p=None
 ):
-    if isinstance(control_model.dynamics, crocoddyl.DynamicsModelImpulseForward):
-        nu = state.ndx
-        costs = create_gait_observation_cost(
-            state, xref, initial_p, nu, nparams, fwddyn
-        )
-        dynamics = crocoddyl.DynamicsModelImpulseForward(
-            state,
-            copy_contact_constraints(state, control_model.dynamics.constraints, 0),
-            nparams,
-        )
-        return crocoddyl.DiscretizedObserverModel(dynamics, costs, 0)
-
+    """Build a running observer with a prior, or a terminal observer without it."""
     source_constraints = control_model.dynamics.constraints
-    if fwddyn:
-        dynamics_nu = actuation.nu
-        observer_nu = state.ndx
-        dynamics_type = crocoddyl.DynamicsModelConstrainedForward
+    is_impulse = isinstance(
+        control_model.dynamics, crocoddyl.DynamicsModelImpulseForward
+    )
+    observer_nu = state.ndx
+    if is_impulse:
+        dynamics = crocoddyl.DynamicsModelImpulseForward(
+            state, copy_contact_constraints(state, source_constraints, 0), nparams
+        )
     else:
-        dynamics_nu = state.nv + source_constraints.nc
-        observer_nu = state.ndx + dynamics_nu
-        dynamics_type = crocoddyl.DynamicsModelConstrainedInverse
-
-    constraints = copy_contact_constraints(state, source_constraints, dynamics_nu)
+        if fwddyn:
+            dynamics_nu = actuation.nu
+            dynamics_type = crocoddyl.DynamicsModelConstrainedForward
+        else:
+            dynamics_nu = state.nv + source_constraints.nc
+            observer_nu += dynamics_nu
+            dynamics_type = crocoddyl.DynamicsModelConstrainedInverse
+        dynamics = dynamics_type(
+            state,
+            actuation,
+            copy_contact_constraints(state, source_constraints, dynamics_nu),
+            nparams,
+            crocoddyl.DynamicsType.ContinuousEstimation,
+        )
     costs = create_gait_observation_cost(
-        state, xref, initial_p, observer_nu, nparams, fwddyn
+        state, xref, observer_nu, nparams, fwddyn, initial_p
     )
-    dynamics = dynamics_type(
-        state,
-        actuation,
-        constraints,
-        nparams,
-        crocoddyl.DynamicsType.ContinuousEstimation,
-    )
-    return crocoddyl.IntegratedObserverModelEuler(
-        dynamics,
-        costs,
-        None,
-        control_model.integrator_time.timeStep,
-    )
-
-
-def create_gait_terminal_observer_model(
-    control_model, state, actuation, xref, nparams, fwddyn
-):
-    if isinstance(control_model.dynamics, crocoddyl.DynamicsModelImpulseForward):
-        nu = state.ndx
-        costs = create_gait_terminal_cost(state, xref, nu, nparams)
-        dynamics = crocoddyl.DynamicsModelImpulseForward(
-            state,
-            copy_contact_constraints(state, control_model.dynamics.constraints, 0),
-            nparams,
-        )
+    if is_impulse:
         return crocoddyl.DiscretizedObserverModel(dynamics, costs, 0)
-
-    source_constraints = control_model.dynamics.constraints
-    if fwddyn:
-        dynamics_nu = actuation.nu
-        observer_nu = state.ndx
-        dynamics_type = crocoddyl.DynamicsModelConstrainedForward
-    else:
-        dynamics_nu = state.nv + source_constraints.nc
-        observer_nu = state.ndx + dynamics_nu
-        dynamics_type = crocoddyl.DynamicsModelConstrainedInverse
-
-    constraints = copy_contact_constraints(state, source_constraints, dynamics_nu)
-    costs = create_gait_terminal_cost(state, xref, observer_nu, nparams)
-    dynamics = dynamics_type(
-        state,
-        actuation,
-        constraints,
-        nparams,
-        crocoddyl.DynamicsType.ContinuousEstimation,
-    )
     return crocoddyl.IntegratedObserverModelEuler(
         dynamics,
         costs,
@@ -464,19 +249,20 @@ def create_gait_estimation_problem(
     initial_friction_scale=0.7,
     enforce_total_mass_constraint=False,
 ):
-    if enforce_total_mass_constraint:
-        require_arrival_qp_parameter_constraints()
+    if enforce_total_mass_constraint and not hasattr(crocoddyl, "AStateQP"):
+        raise RuntimeError(
+            "The total-mass constraint requires Crocoddyl bindings with "
+            "AStateQP. Rebuild or install the bindings with Odyn enabled."
+        )
 
     estimation_model = model.copy()
-    original_total_mass = pinocchio.computeTotalMass(estimation_model)
     state = crocoddyl.StateMultibody(estimation_model)
     parametrization = parametrization or crocoddyl.ExpEigenValueParametrization()
     inertial_params = crocoddyl.MultibodyInertialParams(state, parametrization)
     param = inertial_params.parametrization
-    nbodies, groundtruth_inertial_p, initial_inertial_p, param_scratch = (
-        create_inertial_parameter_vectors(
-            estimation_model, param, initial_scale=initial_inertial_scale
-        )
+    body_names = inertial_params.body_names
+    groundtruth_inertial_p, initial_inertial_p = create_inertial_parameter_vectors(
+        estimation_model, param, body_names, initial_inertial_scale
     )
 
     if gait.friction_type != friction_type:
@@ -493,27 +279,20 @@ def create_gait_estimation_problem(
         raise ValueError(
             "The control and estimation problems must use the same friction parameters"
         )
-    actuation = create_friction_actuation(state, friction_parameters, friction_type)
-    joint_ids, groundtruth_actuation_p, initial_actuation_p = (
-        create_friction_parameter_vectors(
-            state.pinocchio,
-            friction_parameters,
-            initial_scale=initial_friction_scale,
-        )
+    actuation, joint_ids = create_friction_actuation(
+        state, friction_parameters, friction_type
     )
-
-    n_actuation = actuation.np
-    n_inertial = nbodies * 10
-    nparams = n_actuation + n_inertial
-    actuation_slice = slice(0, n_actuation)
-    inertial_slice = slice(n_actuation, nparams)
-    groundtruth_p = np.concatenate([groundtruth_actuation_p, groundtruth_inertial_p])
+    groundtruth_actuation_p = np.tile(friction_parameters, len(joint_ids))
+    initial_friction_parameters = np.log(
+        initial_friction_scale * np.exp(friction_parameters)
+    )
+    initial_actuation_p = np.tile(initial_friction_parameters, len(joint_ids))
     initial_p = np.concatenate([initial_actuation_p, initial_inertial_p])
 
     params = crocoddyl.ParameterManager(state)
     params.addParam("actuation", crocoddyl.ActuationMultibodyParams(actuation))
     params.addParam("inertial", inertial_params)
-    parameter_constraints = None
+    nparams = params.np
 
     running_models = [
         create_gait_observer_model(
@@ -521,13 +300,13 @@ def create_gait_estimation_problem(
             state,
             actuation,
             control_solver.xs[t],
-            initial_p,
             nparams,
             fwddyn,
+            initial_p=initial_p,
         )
         for t, control_model in enumerate(control_solver.problem.runningModels)
     ]
-    terminal_model = create_gait_terminal_observer_model(
+    terminal_model = create_gait_observer_model(
         control_solver.problem.terminalModel,
         state,
         actuation,
@@ -535,52 +314,40 @@ def create_gait_estimation_problem(
         nparams,
         fwddyn,
     )
+    parameter_constraints = None
     if enforce_total_mass_constraint:
         parameter_constraints = create_total_mass_parameter_constraint(
-            state, original_total_mass, nparams, running_models[0].nu
+            state, pinocchio.computeTotalMass(model), nparams, running_models[0].nu
         )
     tau_meas = gait_measured_torques(control_solver, fwddyn)
-    try:
-        phase_params = crocoddyl.ParameterPhaseModel(params, parameter_constraints)
-        problem = crocoddyl.ObservationProblem(
-            control_solver.xs[0],
-            tau_meas,
-            running_models,
-            terminal_model,
-            phase_params,
-        )
-    except Exception as exc:
-        if parameter_constraints is not None:
-            raise RuntimeError(
-                "The imported crocoddyl bindings do not accept phase-level "
-                "parameter constraints in ObservationProblem. Rebuild/install "
-                "the updated bindings before running the constrained "
-                "quadruped examples."
-            ) from exc
-        raise
+    phase_params = crocoddyl.ParameterPhaseModel(params, parameter_constraints)
+    problem = crocoddyl.ObservationProblem(
+        control_solver.xs[0],
+        tau_meas,
+        running_models,
+        terminal_model,
+        phase_params,
+    )
     problem.update_p(initial_p, phase_idx=0)
 
     return {
         "problem": problem,
         "state": state,
         "parametrization": param,
-        "param_scratch": param_scratch,
-        "nbodies": nbodies,
+        "param_scratch": param.createData(),
+        "nbodies": len(body_names),
         "joint_ids": joint_ids,
         "friction_parameters": friction_parameters,
         "friction_type": friction_type,
-        "groundtruth_p": groundtruth_p,
         "initial_p": initial_p,
-        "actuation_slice": actuation_slice,
-        "inertial_slice": inertial_slice,
-        "original_total_mass": original_total_mass,
-        "parameter_constraints": parameter_constraints,
+        "actuation_slice": slice(0, actuation.np),
+        "inertial_slice": slice(actuation.np, nparams),
         "groundtruth_actuation_p": groundtruth_actuation_p,
         "groundtruth_inertial_p": groundtruth_inertial_p,
     }
 
 
-def print_inertial_estimation(state, parametrization, scratch, p_est, p_gt, nbodies):
+def print_inertial_estimation(parametrization, scratch, p_est, p_gt, nbodies):
     print("\nEstimated vs. ground-truth inertial parameters:")
     for i in range(nbodies):
         s = slice(i * 10, (i + 1) * 10)
@@ -591,8 +358,11 @@ def print_inertial_estimation(state, parametrization, scratch, p_est, p_gt, nbod
 
 
 def print_friction_estimation(state, joint_ids, friction_parameters, p_est, p_gt):
-    print("\nEstimated vs. ground-truth friction parameters:")
+    """Report the three coefficients of the gait's Coulomb-viscous model."""
     nfriction = len(friction_parameters)
+    if nfriction != 3:
+        raise ValueError("Expected three Coulomb-viscous parameters per joint.")
+    print("\nEstimated vs. ground-truth friction parameters:")
     for i, jid in enumerate(joint_ids):
         s = slice(i * nfriction, (i + 1) * nfriction)
         gamma_est = np.exp(p_est[s])
