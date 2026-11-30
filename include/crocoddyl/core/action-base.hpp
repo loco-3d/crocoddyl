@@ -504,13 +504,23 @@ struct ActionDataAbstractTpl {
     Lpp.conservativeResize(np, np);
     Lpx.conservativeResize(np, ndx);
     Lpu.conservativeResize(np, nu);
+    resizeConstraints(ng, nh, ndx, np);
+    Gu.conservativeResize(ng, nu);
+    Hu.conservativeResize(nh, nu);
+  }
+
+  /**
+   * @brief Resize constraint values and their state and parameter Jacobians
+   *
+   * Existing coefficients are preserved where dimensions overlap.
+   */
+  void resizeConstraints(const std::size_t ng, const std::size_t nh,
+                         const std::size_t ndx, const std::size_t np) {
     g.conservativeResize(ng);
     Gx.conservativeResize(ng, ndx);
-    Gu.conservativeResize(ng, nu);
     Gp.conservativeResize(ng, np);
     h.conservativeResize(nh);
     Hx.conservativeResize(nh, ndx);
-    Hu.conservativeResize(nh, nu);
     Hp.conservativeResize(nh, np);
   }
 

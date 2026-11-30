@@ -205,12 +205,8 @@ void IntegratedActionModelRKTpl<Scalar>::calc(
   if (dynamics_ != nullptr) {
     this->nr_ = costs_->get_nr();
     d->r.conservativeResize(this->nr_);
-    d->g.conservativeResize(this->get_ng_T());
-    d->Gx.conservativeResize(this->get_ng_T(), this->state_->get_ndx());
-    d->Gp.conservativeResize(this->get_ng_T(), this->np_);
-    d->h.conservativeResize(this->get_nh_T());
-    d->Hx.conservativeResize(this->get_nh_T(), this->state_->get_ndx());
-    d->Hp.conservativeResize(this->get_nh_T(), this->np_);
+    d->resizeConstraints(this->get_ng_T(), this->get_nh_T(), state_->get_ndx(),
+                         this->np_);
   }
 
   d->dx.setZero();

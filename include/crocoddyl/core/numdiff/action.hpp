@@ -303,14 +303,9 @@ struct ActionDataNumDiffTpl : public ActionDataAbstractTpl<_Scalar> {
     if (running_node) {
       Base::resize(model, true);
     } else {
-      const std::size_t ng_T = model->get_model()->get_ng_T();
-      const std::size_t nh_T = model->get_model()->get_nh_T();
-      this->g.conservativeResize(ng_T);
-      this->Gx.conservativeResize(ng_T, model->get_state()->get_ndx());
-      this->Gp.conservativeResize(ng_T, model->get_np());
-      this->h.conservativeResize(nh_T);
-      this->Hx.conservativeResize(nh_T, model->get_state()->get_ndx());
-      this->Hp.conservativeResize(nh_T, model->get_np());
+      this->resizeConstraints(model->get_model()->get_ng_T(),
+                              model->get_model()->get_nh_T(),
+                              model->get_state()->get_ndx(), model->get_np());
     }
     const std::size_t ndx = model->get_model()->get_state()->get_ndx();
     const std::size_t nu = model->get_model()->get_nu();

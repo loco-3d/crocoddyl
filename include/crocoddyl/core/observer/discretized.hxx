@@ -145,12 +145,7 @@ void DiscretizedObserverModelTpl<Scalar>::calc(
       constraints_ != nullptr ? constraints_->get_ng_T() : 0;
   const std::size_t nh_T =
       constraints_ != nullptr ? constraints_->get_nh_T() : 0;
-  d->g.conservativeResize(ng_T);
-  d->Gx.conservativeResize(ng_T, state_->get_ndx());
-  d->Gp.conservativeResize(ng_T, np_);
-  d->h.conservativeResize(nh_T);
-  d->Hx.conservativeResize(nh_T, state_->get_ndx());
-  d->Hp.conservativeResize(nh_T, np_);
+  d->resizeConstraints(ng_T, nh_T, state_->get_ndx(), np_);
 
   dynamics_->calc(d->dynamics, x);
   d->xnext = x;

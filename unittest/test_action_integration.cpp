@@ -791,12 +791,16 @@ void test_live_constraint_activation() {
   BOOST_CHECK(euler->get_g_ub()
                   .segment(euler_ng_d, euler_constraints->get_ng())
                   .isApprox(euler_constraints->get_ub()));
+  BOOST_REQUIRE_NE(euler->get_ng(), euler->get_ng_T());
+  BOOST_REQUIRE_NE(euler->get_nh(), euler->get_nh_T());
   euler->calc(euler_data, x);
   euler->calcDiff(euler_data, x);
   BOOST_CHECK(euler_data->g.isApprox(euler_data->constraints->g));
   BOOST_CHECK(euler_data->h.isApprox(euler_data->constraints->h));
   BOOST_CHECK(euler_data->Gx.isApprox(euler_data->constraints->Gx));
   BOOST_CHECK(euler_data->Hx.isApprox(euler_data->constraints->Hx));
+  BOOST_CHECK_EQUAL(euler_data->Gu.rows(), euler->get_ng());
+  BOOST_CHECK_EQUAL(euler_data->Hu.rows(), euler->get_nh());
 
   const crocoddyl::RKType types[] = {crocoddyl::two, crocoddyl::three,
                                      crocoddyl::four};
@@ -895,6 +899,8 @@ void test_live_constraint_activation() {
 
   euler->calc(euler_data, x, u);
   euler->calcDiff(euler_data, x, u);
+  BOOST_CHECK_EQUAL(euler_data->g.size(), euler->get_ng());
+  BOOST_CHECK_EQUAL(euler_data->h.size(), euler->get_nh());
   for (std::size_t i = 0; i < rks.size(); ++i) {
     rks[i]->calc(rk_data[i], x, u);
     rks[i]->calcDiff(rk_data[i], x, u);

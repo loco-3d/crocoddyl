@@ -90,12 +90,8 @@ void IntegratedObserverModelEulerTpl<Scalar>::calc(
   }
 
   const std::shared_ptr<Data> d = cast_data(data);
-  d->g.conservativeResize(this->get_ng_T());
-  d->Gx.conservativeResize(this->get_ng_T(), state_->get_ndx());
-  d->Gp.conservativeResize(this->get_ng_T(), np_);
-  d->h.conservativeResize(this->get_nh_T());
-  d->Hx.conservativeResize(this->get_nh_T(), state_->get_ndx());
-  d->Hp.conservativeResize(this->get_nh_T(), np_);
+  d->resizeConstraints(this->get_ng_T(), this->get_nh_T(), state_->get_ndx(),
+                       np_);
 
   dynamics_->calc(d->dynamics, x);
   costs_->calc(d->costs, x);
