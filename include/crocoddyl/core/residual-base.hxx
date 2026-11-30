@@ -12,20 +12,6 @@ template <typename Scalar>
 ResidualModelAbstractTpl<Scalar>::ResidualModelAbstractTpl(
     std::shared_ptr<StateAbstract> state, const std::size_t nr,
     const std::size_t nu, const bool q_dependent, const bool v_dependent,
-    const bool u_dependent)
-    : state_(state),
-      nr_(nr),
-      nu_(nu),
-      np_(0),
-      unone_(VectorXs::Zero(nu)),
-      q_dependent_(q_dependent),
-      v_dependent_(v_dependent),
-      u_dependent_(u_dependent) {}
-
-template <typename Scalar>
-ResidualModelAbstractTpl<Scalar>::ResidualModelAbstractTpl(
-    std::shared_ptr<StateAbstract> state, const std::size_t nr,
-    const std::size_t nu, const bool q_dependent, const bool v_dependent,
     const bool u_dependent, const std::size_t np)
     : state_(state),
       nr_(nr),
@@ -40,14 +26,8 @@ template <typename Scalar>
 ResidualModelAbstractTpl<Scalar>::ResidualModelAbstractTpl(
     std::shared_ptr<StateAbstract> state, const std::size_t nr,
     const bool q_dependent, const bool v_dependent, const bool u_dependent)
-    : state_(state),
-      nr_(nr),
-      nu_(state->get_nv()),
-      np_(0),
-      unone_(VectorXs::Zero(state->get_nv())),
-      q_dependent_(q_dependent),
-      v_dependent_(v_dependent),
-      u_dependent_(u_dependent) {}
+    : ResidualModelAbstractTpl(state, nr, state->get_nv(), q_dependent,
+                               v_dependent, u_dependent) {}
 
 template <typename Scalar>
 void ResidualModelAbstractTpl<Scalar>::calc(

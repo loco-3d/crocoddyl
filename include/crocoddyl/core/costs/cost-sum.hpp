@@ -102,18 +102,10 @@ class CostModelSumTpl {
    *
    * @param[in] state  State description
    * @param[in] nu     Dimension of control vector
-   */
-  CostModelSumTpl(std::shared_ptr<StateAbstract> state, const std::size_t nu);
-
-  /**
-   * @brief Initialize the parameterized cost-sum model
-   *
-   * @param[in] state  State description
-   * @param[in] nu     Dimension of control vector
-   * @param[in] np     Dimension of parameter vector
+   * @param[in] np     Dimension of parameter vector (default 0)
    */
   CostModelSumTpl(std::shared_ptr<StateAbstract> state, const std::size_t nu,
-                  const std::size_t np);
+                  const std::size_t np = 0);
 
   /**
    * @brief Initialize the cost-sum model

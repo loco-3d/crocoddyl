@@ -116,19 +116,10 @@ class ConstraintModelManagerTpl {
    *
    * @param[in] state  State of the multibody system
    * @param[in] nu     Dimension of control vector
+   * @param[in] np     Dimension of parameter vector (default 0)
    */
   ConstraintModelManagerTpl(std::shared_ptr<StateAbstract> state,
-                            const std::size_t nu);
-
-  /**
-   * @brief Initialize the parameterized constraint-manager model
-   *
-   * @param[in] state  State of the multibody system
-   * @param[in] nu     Dimension of control vector
-   * @param[in] np     Dimension of parameter vector
-   */
-  ConstraintModelManagerTpl(std::shared_ptr<StateAbstract> state,
-                            const std::size_t nu, const std::size_t np);
+                            const std::size_t nu, const std::size_t np = 0);
 
   /**
    * @brief Initialize the constraint-manager model

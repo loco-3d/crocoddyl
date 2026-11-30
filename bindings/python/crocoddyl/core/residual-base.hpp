@@ -45,16 +45,8 @@ class ResidualModelAbstractTpl_wrap
                                 const std::size_t nr, const std::size_t nu,
                                 const bool q_dependent = true,
                                 const bool v_dependent = true,
-                                const bool u_dependent = true)
-      : ResidualModel(state, nr, nu, q_dependent, v_dependent, u_dependent),
-        bp::wrapper<ResidualModel>() {
-    unone_ = VectorXs::Constant(nu_, Scalar(NAN));
-  }
-
-  ResidualModelAbstractTpl_wrap(std::shared_ptr<State> state,
-                                const std::size_t nr, const std::size_t nu,
-                                const bool q_dependent, const bool v_dependent,
-                                const bool u_dependent, const std::size_t np)
+                                const bool u_dependent = true,
+                                const std::size_t np = 0)
       : ResidualModel(state, nr, nu, q_dependent, v_dependent, u_dependent, np),
         bp::wrapper<ResidualModel>() {
     unone_ = VectorXs::Constant(nu_, Scalar(NAN));
@@ -65,10 +57,8 @@ class ResidualModelAbstractTpl_wrap
                                 const bool q_dependent = true,
                                 const bool v_dependent = true,
                                 const bool u_dependent = true)
-      : ResidualModel(state, nr, q_dependent, v_dependent, u_dependent),
-        bp::wrapper<ResidualModel>() {
-    unone_ = VectorXs::Constant(nu_, Scalar(NAN));
-  }
+      : ResidualModelAbstractTpl_wrap(state, nr, state->get_nv(), q_dependent,
+                                      v_dependent, u_dependent) {}
 
   void calc(const std::shared_ptr<ResidualData>& data,
             const Eigen::Ref<const VectorXs>& x,

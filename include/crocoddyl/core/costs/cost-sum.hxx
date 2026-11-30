@@ -11,18 +11,13 @@ namespace crocoddyl {
 
 template <typename Scalar>
 CostModelSumTpl<Scalar>::CostModelSumTpl(std::shared_ptr<StateAbstract> state,
-                                         const std::size_t nu)
-    : state_(state), nu_(nu), np_(0), nr_(0), nr_total_(0) {}
-
-template <typename Scalar>
-CostModelSumTpl<Scalar>::CostModelSumTpl(std::shared_ptr<StateAbstract> state,
                                          const std::size_t nu,
                                          const std::size_t np)
     : state_(state), nu_(nu), np_(np), nr_(0), nr_total_(0) {}
 
 template <typename Scalar>
 CostModelSumTpl<Scalar>::CostModelSumTpl(std::shared_ptr<StateAbstract> state)
-    : state_(state), nu_(state->get_nv()), np_(0), nr_(0), nr_total_(0) {}
+    : CostModelSumTpl(state, state->get_nv()) {}
 
 template <typename Scalar>
 CostModelSumTpl<Scalar>::~CostModelSumTpl() {}

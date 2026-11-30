@@ -10,19 +10,6 @@ namespace crocoddyl {
 
 template <typename Scalar>
 ConstraintModelManagerTpl<Scalar>::ConstraintModelManagerTpl(
-    std::shared_ptr<StateAbstract> state, const std::size_t nu)
-    : state_(state),
-      lb_(0),
-      ub_(0),
-      nu_(nu),
-      np_(0),
-      ng_(0),
-      nh_(0),
-      ng_T_(0),
-      nh_T_(0) {}
-
-template <typename Scalar>
-ConstraintModelManagerTpl<Scalar>::ConstraintModelManagerTpl(
     std::shared_ptr<StateAbstract> state, const std::size_t nu,
     const std::size_t np)
     : state_(state),
@@ -38,15 +25,7 @@ ConstraintModelManagerTpl<Scalar>::ConstraintModelManagerTpl(
 template <typename Scalar>
 ConstraintModelManagerTpl<Scalar>::ConstraintModelManagerTpl(
     std::shared_ptr<StateAbstract> state)
-    : state_(state),
-      lb_(0),
-      ub_(0),
-      nu_(state->get_nv()),
-      np_(0),
-      ng_(0),
-      nh_(0),
-      ng_T_(0),
-      nh_T_(0) {}
+    : ConstraintModelManagerTpl(state, state->get_nv()) {}
 
 template <typename Scalar>
 ConstraintModelManagerTpl<Scalar>::~ConstraintModelManagerTpl() {}
