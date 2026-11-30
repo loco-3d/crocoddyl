@@ -14,6 +14,7 @@
 #include <sstream>
 #include <type_traits>
 
+#include "crocoddyl/core/actions/diff-lqr.hpp"
 #include "crocoddyl/core/actions/lqr.hpp"
 #include "crocoddyl/core/constraints/residual.hpp"
 #include "crocoddyl/core/controls/poly-one.hpp"
@@ -22,6 +23,7 @@
 #include "crocoddyl/core/integrator/euler.hpp"
 #include "crocoddyl/core/integrator/rk.hpp"
 #include "crocoddyl/core/numdiff/action.hpp"
+#include "crocoddyl/core/numdiff/diff-action.hpp"
 #include "crocoddyl/core/params/integrator-timeopt.hpp"
 #include "crocoddyl/core/params/parameter-manager.hpp"
 #include "crocoddyl/core/residuals/control.hpp"
@@ -1247,7 +1249,142 @@ void test_rk_dynamics_residual_behavior() {
       data->r.setConstant(Scalar(-1));
       model->calc(data, dynamics_x);
       BOOST_CHECK(data->r.isZero(derivative_tolerance<Scalar>()));
+
+      const crocoddyl::ActionModelAbstractTpl<Scalar>& action = *model;
+      fixture.costs->changeCostStatus("control", false);
+      BOOST_CHECK_EQUAL(action.get_nr(), 0);
+      model->calc(data, dynamics_x, dynamics_u);
+      BOOST_CHECK_EQUAL(data->r.size(), 0);
+      fixture.costs->changeCostStatus("control", true);
+      model->calc(data, dynamics_x);
+      BOOST_CHECK_EQUAL(data->r.size(), fixture.costs->get_nr());
     }
+  }
+}
+
+// These models are evaluated at p = 0.2, with both the acceleration and
+// the cost residual depending linearly on p.
+class RKLinearDynamics : public crocoddyl::DynamicsModelAbstract {
+ public:
+  CROCODDYL_BASE_DERIVED_CAST(crocoddyl::DynamicsModelBase, RKLinearDynamics)
+
+  explicit RKLinearDynamics(const std::shared_ptr<StateAbstract>& state)
+      : crocoddyl::DynamicsModelAbstract(
+            state, crocoddyl::DynamicsType::ContinuousControl, 1, 1) {}
+
+  void calc(const std::shared_ptr<DynamicsDataAbstract>& data,
+            const Eigen::Ref<const VectorXs>& x,
+            const Eigen::Ref<const VectorXs>& u) override {
+    data->vdot[0] = -2. * x[0] + 0.7 * x[1] + u[0] + 0.2;
+  }
+
+  void calcDiff_xu(const std::shared_ptr<DynamicsDataAbstract>& data,
+                   const Eigen::Ref<const VectorXs>&,
+                   const Eigen::Ref<const VectorXs>&) override {
+    data->Fx << -2., 0.7;
+    data->Fu << 1.;
+  }
+
+  void calcDiff_p(const std::shared_ptr<DynamicsDataAbstract>& data,
+                  const Eigen::Ref<const VectorXs>&,
+                  const Eigen::Ref<const VectorXs>&) override {
+    data->Fp << 1.;
+  }
+};
+
+class RKLinearResidual : public crocoddyl::ResidualModelAbstract {
+ public:
+  explicit RKLinearResidual(const std::shared_ptr<StateAbstract>& state)
+      : crocoddyl::ResidualModelAbstract(state, 1, 1, false, true, true, 1) {}
+
+  void calc(const std::shared_ptr<ResidualDataAbstract>& data,
+            const Eigen::Ref<const VectorXs>& x,
+            const Eigen::Ref<const VectorXs>& u) override {
+    data->r[0] = x[1] + u[0] + 0.2;
+  }
+
+  void calcDiff(const std::shared_ptr<ResidualDataAbstract>& data,
+                const Eigen::Ref<const VectorXs>&,
+                const Eigen::Ref<const VectorXs>&) override {
+    data->Rx << 0., 1.;
+    data->Ru << 1.;
+    data->Rp << 1.;
+  }
+};
+
+void test_rk_linear_derivatives() {
+  const auto state = std::make_shared<crocoddyl::StateVector>(2);
+  const auto dynamics = std::make_shared<RKLinearDynamics>(state);
+  const auto costs = std::make_shared<crocoddyl::CostModelSum>(state, 1, 1);
+  const auto residual = std::make_shared<RKLinearResidual>(state);
+  costs->addCost(
+      "quadratic",
+      std::make_shared<crocoddyl::CostModelResidual>(state, residual), 1.);
+  const auto control =
+      std::make_shared<crocoddyl::ControlParametrizationModelPolyOne>(1);
+  const auto time = std::make_shared<crocoddyl::IntegratorTime>(0.25);
+  const Eigen::Vector2d x(0.4, -0.3);
+  const Eigen::Vector2d u(0.8, 0.6);
+  const double step = 1e-6;
+  const double tolerance = 1e-8;
+  for (const auto type : {crocoddyl::two, crocoddyl::three, crocoddyl::four}) {
+    crocoddyl::IntegratedActionModelRK rk(dynamics, costs, nullptr, control,
+                                          time, type);
+    const auto data = rk.createData();
+    const auto plus = rk.createData();
+    const auto minus = rk.createData();
+    BOOST_TEST_CONTEXT("RK" << rk.get_ni()) {
+      BOOST_REQUIRE(rk.checkData(data));
+      rk.calc(data, x, u);
+      rk.calcDiff(data, x, u);
+      for (Eigen::Index i = 0; i < x.size(); ++i) {
+        const Eigen::Vector2d dx = step * Eigen::Vector2d::Unit(i);
+        rk.calc(plus, x + dx, u);
+        rk.calcDiff(plus, x + dx, u);
+        rk.calc(minus, x - dx, u);
+        rk.calcDiff(minus, x - dx, u);
+        BOOST_CHECK(data->Fx.col(i).isApprox(
+            (plus->xnext - minus->xnext) / (2. * step), tolerance));
+        BOOST_CHECK_SMALL(
+            data->Lpx(0, i) - (plus->Lp[0] - minus->Lp[0]) / (2. * step),
+            tolerance);
+      }
+      for (Eigen::Index i = 0; i < u.size(); ++i) {
+        const Eigen::Vector2d du = step * Eigen::Vector2d::Unit(i);
+        rk.calc(plus, x, u + du);
+        rk.calcDiff(plus, x, u + du);
+        rk.calc(minus, x, u - du);
+        rk.calcDiff(minus, x, u - du);
+        BOOST_CHECK_SMALL(
+            data->Lpu(0, i) - (plus->Lp[0] - minus->Lp[0]) / (2. * step),
+            tolerance);
+      }
+    }
+  }
+}
+
+void test_rk_differential_numdiff() {
+  const auto lqr =
+      std::make_shared<crocoddyl::DifferentialActionModelLQR>(1, 1);
+  const auto differential =
+      std::make_shared<crocoddyl::DifferentialActionModelNumDiff>(lqr);
+  crocoddyl::IntegratedActionModelRK rk(differential, crocoddyl::three, 0.25);
+  const auto data = rk.createData();
+  const auto plus = rk.createData();
+  const auto minus = rk.createData();
+  const Eigen::Vector2d x(0.4, -0.3);
+  const Eigen::VectorXd u = Eigen::VectorXd::Constant(1, 0.8);
+  const double step = 1e-6;
+
+  BOOST_REQUIRE(rk.checkData(data));
+  rk.calc(data, x, u);
+  rk.calcDiff(data, x, u);
+  for (Eigen::Index i = 0; i < x.size(); ++i) {
+    const Eigen::Vector2d dx = step * Eigen::Vector2d::Unit(i);
+    rk.calc(plus, x + dx, u);
+    rk.calc(minus, x - dx, u);
+    BOOST_CHECK(data->Fx.col(i).isApprox(
+        (plus->xnext - minus->xnext) / (2. * step), 1e-7));
   }
 }
 
@@ -1680,6 +1817,8 @@ bool init_function() {
   ts->add(BOOST_TEST_CASE(&test_euler_and_rk_dynamics_backends<float>));
   ts->add(BOOST_TEST_CASE(&test_rk_dynamics_residual_behavior<double>));
   ts->add(BOOST_TEST_CASE(&test_rk_dynamics_residual_behavior<float>));
+  ts->add(BOOST_TEST_CASE(&test_rk_linear_derivatives));
+  ts->add(BOOST_TEST_CASE(&test_rk_differential_numdiff));
   ts->add(BOOST_TEST_CASE(&test_discretized_dynamics_backend<double>));
   ts->add(BOOST_TEST_CASE(&test_discretized_dynamics_backend<float>));
   ts->add(BOOST_TEST_CASE(&test_control_parametrization_chain_rules<double>));

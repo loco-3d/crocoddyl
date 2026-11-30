@@ -301,7 +301,7 @@ class ActionModelAbstractTpl : public ActionModelBase {
   /**
    * @brief Return the dimension of the cost-residual vector
    */
-  std::size_t get_nr() const;
+  virtual std::size_t get_nr() const;
 
   /**
    * @brief Return the dimension of the parameter vector

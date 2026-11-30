@@ -112,6 +112,9 @@ class IntegratedActionModelRKTpl
    *
    * Null control and time arguments select a zero-order control
    * parametrization and a private default integration time, respectively.
+   * Individual cost residuals are stored in the stage cost data. The action
+   * residual vector is zero, so residual-based numerical differentiation
+   * cannot recover the cost Hessian.
    */
   IntegratedActionModelRKTpl(
       std::shared_ptr<DynamicsModelAbstract> dynamics,
@@ -235,6 +238,9 @@ class IntegratedActionModelRKTpl
   virtual void update_p(const std::shared_ptr<ActionDataAbstract>& data,
                         const Eigen::Ref<const VectorXs>& p) override;
 
+  /** @brief Return the current cost-residual dimension */
+  std::size_t get_nr() const override;
+
   /**
    * @brief Return the number of nodes of the integrator
    */
@@ -258,10 +264,7 @@ class IntegratedActionModelRKTpl
   using Base::nh_;               //!< Number of equality constraints
   using Base::nu_;               //!< Dimension of the control
   using Base::params_;
-  using Base::refresh_integrator_time;
-  using Base::state_;       //!< Model of the state
-  using Base::time_step2_;  //!< Square of the time step used for integration
-  using Base::time_step_;   //!< Time step used for integration
+  using Base::state_;               //!< Model of the state
   using Base::with_cost_residual_;  //!< Flag indicating whether a cost residual
                                     //!< is used
 
@@ -379,6 +382,7 @@ struct IntegratedActionDataRKTpl
     }
 
     if (model->get_dynamics() != nullptr) {
+      backend_ = model->get_dynamics();
       dynamics.reserve(model->get_ni());
       costs.reserve(model->get_ni());
       for (std::size_t i = 0; i < model->get_ni(); ++i) {
@@ -391,6 +395,7 @@ struct IntegratedActionDataRKTpl
         constraints = model->get_constraints()->createData(dynamics[0]->shared);
       }
     } else {
+      backend_ = model->get_differential();
       differential.reserve(model->get_ni());
       for (std::size_t i = 0; i < model->get_ni(); ++i) {
         differential.push_back(model->get_differential()->createData());
@@ -618,6 +623,10 @@ struct IntegratedActionDataRKTpl
   using Base::Lxx;
   using Base::r;
   using Base::xnext;
+
+ private:
+  friend class IntegratedActionModelRKTpl<Scalar>;
+  std::weak_ptr<const void> backend_;  //!< Backend that created the stage data
 };
 
 }  // namespace crocoddyl

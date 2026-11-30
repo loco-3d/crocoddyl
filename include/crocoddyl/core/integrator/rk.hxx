@@ -55,11 +55,10 @@ void IntegratedActionModelRKTpl<Scalar>::calc(
   if (!checkData(data)) {
     throw_pretty("Invalid argument: data is incompatible with this RK model");
   }
-  refresh_integrator_time();
+  const Scalar time_step = integrator_time_->get_time_step();
   const std::size_t nv = state_->get_nv();
   Data* d = static_cast<Data*>(data.get());
   if (dynamics_ != nullptr) {
-    this->nr_ = costs_->get_nr();
     static_cast<ActionDataAbstractTpl<Scalar>*>(d)->resize(this, true);
   }
 
@@ -86,7 +85,7 @@ void IntegratedActionModelRKTpl<Scalar>::calc(
       const std::shared_ptr<CostDataSum>& ci_data = d->costs[i];
       const std::shared_ptr<ControlParametrizationDataAbstract>& ui_data =
           d->control[i];
-      d->dx_rk[i].noalias() = time_step_ * rk_c_[i] * d->ki[i - 1];
+      d->dx_rk[i].noalias() = time_step * rk_c_[i] * d->ki[i - 1];
       state_->integrate(x, d->dx_rk[i], d->y[i]);
       control_->calc(ui_data, rk_c_[i], u);
       d->ws[i] = ui_data->w;
@@ -98,19 +97,19 @@ void IntegratedActionModelRKTpl<Scalar>::calc(
     }
 
     if (ni_ == 2) {
-      d->dx = d->ki[1] * time_step_;
-      d->cost = d->integral[1] * time_step_;
+      d->dx = d->ki[1] * time_step;
+      d->cost = d->integral[1] * time_step;
     } else if (ni_ == 3) {
-      d->dx = (d->ki[0] + Scalar(3.) * d->ki[2]) * time_step_ / Scalar(4.);
-      d->cost = (d->integral[0] + Scalar(3.) * d->integral[2]) * time_step_ /
+      d->dx = (d->ki[0] + Scalar(3.) * d->ki[2]) * time_step / Scalar(4.);
+      d->cost = (d->integral[0] + Scalar(3.) * d->integral[2]) * time_step /
                 Scalar(4.);
     } else {
       d->dx = (d->ki[0] + Scalar(2.) * d->ki[1] + Scalar(2.) * d->ki[2] +
                d->ki[3]) *
-              time_step_ / Scalar(6.);
+              time_step / Scalar(6.);
       d->cost = (d->integral[0] + Scalar(2.) * d->integral[1] +
                  Scalar(2.) * d->integral[2] + d->integral[3]) *
-                time_step_ / Scalar(6.);
+                time_step / Scalar(6.);
     }
     state_->integrate(x, d->dx, d->xnext);
     d->g.setZero();
@@ -153,7 +152,7 @@ void IntegratedActionModelRKTpl<Scalar>::calc(
         d->differential[i];
     const std::shared_ptr<ControlParametrizationDataAbstract>& ui_data =
         d->control[i];
-    d->dx_rk[i].noalias() = time_step_ * rk_c_[i] * d->ki[i - 1];
+    d->dx_rk[i].noalias() = time_step * rk_c_[i] * d->ki[i - 1];
     state_->integrate(x, d->dx_rk[i], d->y[i]);
     control_->calc(ui_data, rk_c_[i], u);
     d->ws[i] = ui_data->w;
@@ -164,19 +163,19 @@ void IntegratedActionModelRKTpl<Scalar>::calc(
   }
 
   if (ni_ == 2) {
-    d->dx = d->ki[1] * time_step_;
-    d->cost = d->integral[1] * time_step_;
+    d->dx = d->ki[1] * time_step;
+    d->cost = d->integral[1] * time_step;
   } else if (ni_ == 3) {
-    d->dx = (d->ki[0] + Scalar(3.) * d->ki[2]) * time_step_ / Scalar(4.);
-    d->cost = (d->integral[0] + Scalar(3.) * d->integral[2]) * time_step_ /
-              Scalar(4.);
+    d->dx = (d->ki[0] + Scalar(3.) * d->ki[2]) * time_step / Scalar(4.);
+    d->cost =
+        (d->integral[0] + Scalar(3.) * d->integral[2]) * time_step / Scalar(4.);
   } else {
     d->dx =
         (d->ki[0] + Scalar(2.) * d->ki[1] + Scalar(2.) * d->ki[2] + d->ki[3]) *
-        time_step_ / Scalar(6.);
+        time_step / Scalar(6.);
     d->cost = (d->integral[0] + Scalar(2.) * d->integral[1] +
                Scalar(2.) * d->integral[2] + d->integral[3]) *
-              time_step_ / Scalar(6.);
+              time_step / Scalar(6.);
   }
   state_->integrate(x, d->dx, d->xnext);
   d->g = k0_data->g;
@@ -198,11 +197,9 @@ void IntegratedActionModelRKTpl<Scalar>::calc(
   if (!checkData(data)) {
     throw_pretty("Invalid argument: data is incompatible with this RK model");
   }
-  refresh_integrator_time();
   Data* d = static_cast<Data*>(data.get());
   if (dynamics_ != nullptr) {
-    this->nr_ = costs_->get_nr();
-    d->r.conservativeResize(this->nr_);
+    d->r.conservativeResize(get_nr());
     d->resizeConstraints(this->get_ng_T(), this->get_nh_T(), state_->get_ndx(),
                          this->np_);
   }
@@ -266,12 +263,11 @@ void IntegratedActionModelRKTpl<Scalar>::calcDiff(
   if (!checkData(data)) {
     throw_pretty("Invalid argument: data is incompatible with this RK model");
   }
-  refresh_integrator_time();
+  const Scalar time_step = integrator_time_->get_time_step();
   const std::size_t nv = state_->get_nv();
   const std::size_t nu = control_->get_nu();
   Data* d = static_cast<Data*>(data.get());
   if (dynamics_ != nullptr) {
-    this->nr_ = costs_->get_nr();
     static_cast<ActionDataAbstractTpl<Scalar>*>(d)->resize(this, true);
   }
   assert_pretty(
@@ -351,15 +347,15 @@ void IntegratedActionModelRKTpl<Scalar>::calcDiff(
       const std::shared_ptr<CostDataSum>& ci_data = d->costs[i];
       const std::shared_ptr<ControlParametrizationDataAbstract>& ui_data =
           d->control[i];
-      d->dyi_dx[i].noalias() = d->dki_dx[i - 1] * rk_c_[i] * time_step_;
-      d->dyi_du[i].noalias() = d->dki_du[i - 1] * rk_c_[i] * time_step_;
-      d->dyi_dp[i].noalias() = d->dki_dp[i - 1] * rk_c_[i] * time_step_;
+      d->dyi_dx[i].noalias() = d->dki_dx[i - 1] * rk_c_[i] * time_step;
+      d->dyi_du[i].noalias() = d->dki_du[i - 1] * rk_c_[i] * time_step;
+      d->dyi_dp[i].noalias() = d->dki_dp[i - 1] * rk_c_[i] * time_step;
       if (integrator_time_->get_timeopt()) {
         for (std::vector<std::size_t>::const_iterator it =
                  d->timeopt_param_cols.begin();
              it != d->timeopt_param_cols.end(); ++it) {
           d->dyi_dp[i].col(static_cast<Eigen::Index>(*it)).noalias() +=
-              d->ki[i - 1] * (rk_c_[i] * time_step_);
+              d->ki[i - 1] * (rk_c_[i] * time_step);
         }
       }
       state_->JintegrateTransport(x, d->dx_rk[i], d->dyi_dx[i], second);
@@ -388,11 +384,7 @@ void IntegratedActionModelRKTpl<Scalar>::calcDiff(
 
       d->dki_dx[i].topRows(nv) = d->dyi_dx[i].bottomRows(nv);
       dkvi_dq.noalias() = dki_dqi * dqi_dq;
-      if (i == 1) {
-        dkvi_dv = time_step_ / Scalar(2.) * dki_dqi;
-      } else {
-        dkvi_dv.noalias() = dki_dqi * dqi_dv;
-      }
+      dkvi_dv.noalias() = dki_dqi * dqi_dv;
       dkvi_dq.noalias() += dki_dvi * dvi_dq;
       dkvi_dv.noalias() += dki_dvi * dvi_dv;
 
@@ -446,90 +438,92 @@ void IntegratedActionModelRKTpl<Scalar>::calcDiff(
           d->ddli_ddp[i] = ci_data->Lpp;
           d->ddli_ddp[i] += d->Lpp_partialx[i].transpose();
           d->ddli_ddp[i] += d->Lpp_partialx[i];
-          d->ddli_dpdx[i] = ci_data->Lpx;
+          d->ddli_dpdx[i].noalias() = ci_data->Lpx * d->dyi_dx[i];
           control_->multiplyByJacobian(ui_data, ci_data->Lpu, d->ddli_dpdu[i]);
+          d->ddli_dpdu[i].noalias() += ci_data->Lpx * d->dyi_du[i];
         }
         d->ddli_ddp[i].noalias() += d->dyi_dp[i].transpose() * d->tmp_ndx_np;
         d->ddli_dpdx[i].noalias() +=
             d->dyi_dp[i].transpose() * d->Lxx_partialx[i];
         d->ddli_dpdu[i].noalias() +=
             d->dyi_dp[i].transpose() * d->Lxx_partialu[i];
+        d->ddli_dpdu[i].noalias() += d->dyi_dp[i].transpose() * d->Lxu_i[i];
       }
     }
 
     if (ni_ == 2) {
-      d->Fx.noalias() = time_step_ * d->dki_dx[1];
-      d->Fu.noalias() = time_step_ * d->dki_du[1];
-      d->Lx.noalias() = time_step_ * d->dli_dx[1];
-      d->Lu.noalias() = time_step_ * d->dli_du[1];
-      d->Lxx.noalias() = time_step_ * d->ddli_ddx[1];
-      d->Luu.noalias() = time_step_ * d->ddli_ddu[1];
-      d->Lxu.noalias() = time_step_ * d->ddli_dxdu[1];
-      d->Fp.noalias() = time_step_ * d->dki_dp[1];
-      d->Lp.noalias() = time_step_ * d->dli_dp[1];
-      d->Lpp.noalias() = time_step_ * d->ddli_ddp[1];
-      d->Lpx.noalias() = time_step_ * d->ddli_dpdx[1];
-      d->Lpu.noalias() = time_step_ * d->ddli_dpdu[1];
+      d->Fx.noalias() = time_step * d->dki_dx[1];
+      d->Fu.noalias() = time_step * d->dki_du[1];
+      d->Lx.noalias() = time_step * d->dli_dx[1];
+      d->Lu.noalias() = time_step * d->dli_du[1];
+      d->Lxx.noalias() = time_step * d->ddli_ddx[1];
+      d->Luu.noalias() = time_step * d->ddli_ddu[1];
+      d->Lxu.noalias() = time_step * d->ddli_dxdu[1];
+      d->Fp.noalias() = time_step * d->dki_dp[1];
+      d->Lp.noalias() = time_step * d->dli_dp[1];
+      d->Lpp.noalias() = time_step * d->ddli_ddp[1];
+      d->Lpx.noalias() = time_step * d->ddli_dpdx[1];
+      d->Lpu.noalias() = time_step * d->ddli_dpdu[1];
     } else if (ni_ == 3) {
       d->Fx.noalias() =
-          time_step_ / Scalar(4.) * (d->dki_dx[0] + Scalar(3.) * d->dki_dx[2]);
+          time_step / Scalar(4.) * (d->dki_dx[0] + Scalar(3.) * d->dki_dx[2]);
       d->Fu.noalias() =
-          time_step_ / Scalar(4.) * (d->dki_du[0] + Scalar(3.) * d->dki_du[2]);
+          time_step / Scalar(4.) * (d->dki_du[0] + Scalar(3.) * d->dki_du[2]);
       d->Lx.noalias() =
-          time_step_ / Scalar(4.) * (d->dli_dx[0] + Scalar(3.) * d->dli_dx[2]);
+          time_step / Scalar(4.) * (d->dli_dx[0] + Scalar(3.) * d->dli_dx[2]);
       d->Lu.noalias() =
-          time_step_ / Scalar(4.) * (d->dli_du[0] + Scalar(3.) * d->dli_du[2]);
-      d->Lxx.noalias() = time_step_ / Scalar(4.) *
+          time_step / Scalar(4.) * (d->dli_du[0] + Scalar(3.) * d->dli_du[2]);
+      d->Lxx.noalias() = time_step / Scalar(4.) *
                          (d->ddli_ddx[0] + Scalar(3.) * d->ddli_ddx[2]);
-      d->Luu.noalias() = time_step_ / Scalar(4.) *
+      d->Luu.noalias() = time_step / Scalar(4.) *
                          (d->ddli_ddu[0] + Scalar(3.) * d->ddli_ddu[2]);
-      d->Lxu.noalias() = time_step_ / Scalar(4.) *
+      d->Lxu.noalias() = time_step / Scalar(4.) *
                          (d->ddli_dxdu[0] + Scalar(3.) * d->ddli_dxdu[2]);
       d->Fp.noalias() =
-          time_step_ / Scalar(4.) * (d->dki_dp[0] + Scalar(3.) * d->dki_dp[2]);
+          time_step / Scalar(4.) * (d->dki_dp[0] + Scalar(3.) * d->dki_dp[2]);
       d->Lp.noalias() =
-          time_step_ / Scalar(4.) * (d->dli_dp[0] + Scalar(3.) * d->dli_dp[2]);
-      d->Lpp.noalias() = time_step_ / Scalar(4.) *
+          time_step / Scalar(4.) * (d->dli_dp[0] + Scalar(3.) * d->dli_dp[2]);
+      d->Lpp.noalias() = time_step / Scalar(4.) *
                          (d->ddli_ddp[0] + Scalar(3.) * d->ddli_ddp[2]);
-      d->Lpx.noalias() = time_step_ / Scalar(4.) *
+      d->Lpx.noalias() = time_step / Scalar(4.) *
                          (d->ddli_dpdx[0] + Scalar(3.) * d->ddli_dpdx[2]);
-      d->Lpu.noalias() = time_step_ / Scalar(4.) *
+      d->Lpu.noalias() = time_step / Scalar(4.) *
                          (d->ddli_dpdu[0] + Scalar(3.) * d->ddli_dpdu[2]);
     } else {
-      d->Fx.noalias() = time_step_ / Scalar(6.) *
+      d->Fx.noalias() = time_step / Scalar(6.) *
                         (d->dki_dx[0] + Scalar(2.) * d->dki_dx[1] +
                          Scalar(2.) * d->dki_dx[2] + d->dki_dx[3]);
-      d->Fu.noalias() = time_step_ / Scalar(6.) *
+      d->Fu.noalias() = time_step / Scalar(6.) *
                         (d->dki_du[0] + Scalar(2.) * d->dki_du[1] +
                          Scalar(2.) * d->dki_du[2] + d->dki_du[3]);
-      d->Lx.noalias() = time_step_ / Scalar(6.) *
+      d->Lx.noalias() = time_step / Scalar(6.) *
                         (d->dli_dx[0] + Scalar(2.) * d->dli_dx[1] +
                          Scalar(2.) * d->dli_dx[2] + d->dli_dx[3]);
-      d->Lu.noalias() = time_step_ / Scalar(6.) *
+      d->Lu.noalias() = time_step / Scalar(6.) *
                         (d->dli_du[0] + Scalar(2.) * d->dli_du[1] +
                          Scalar(2.) * d->dli_du[2] + d->dli_du[3]);
-      d->Lxx.noalias() = time_step_ / Scalar(6.) *
+      d->Lxx.noalias() = time_step / Scalar(6.) *
                          (d->ddli_ddx[0] + Scalar(2.) * d->ddli_ddx[1] +
                           Scalar(2.) * d->ddli_ddx[2] + d->ddli_ddx[3]);
-      d->Luu.noalias() = time_step_ / Scalar(6.) *
+      d->Luu.noalias() = time_step / Scalar(6.) *
                          (d->ddli_ddu[0] + Scalar(2.) * d->ddli_ddu[1] +
                           Scalar(2.) * d->ddli_ddu[2] + d->ddli_ddu[3]);
-      d->Lxu.noalias() = time_step_ / Scalar(6.) *
+      d->Lxu.noalias() = time_step / Scalar(6.) *
                          (d->ddli_dxdu[0] + Scalar(2.) * d->ddli_dxdu[1] +
                           Scalar(2.) * d->ddli_dxdu[2] + d->ddli_dxdu[3]);
-      d->Fp.noalias() = time_step_ / Scalar(6.) *
+      d->Fp.noalias() = time_step / Scalar(6.) *
                         (d->dki_dp[0] + Scalar(2.) * d->dki_dp[1] +
                          Scalar(2.) * d->dki_dp[2] + d->dki_dp[3]);
-      d->Lp.noalias() = time_step_ / Scalar(6.) *
+      d->Lp.noalias() = time_step / Scalar(6.) *
                         (d->dli_dp[0] + Scalar(2.) * d->dli_dp[1] +
                          Scalar(2.) * d->dli_dp[2] + d->dli_dp[3]);
-      d->Lpp.noalias() = time_step_ / Scalar(6.) *
+      d->Lpp.noalias() = time_step / Scalar(6.) *
                          (d->ddli_ddp[0] + Scalar(2.) * d->ddli_ddp[1] +
                           Scalar(2.) * d->ddli_ddp[2] + d->ddli_ddp[3]);
-      d->Lpx.noalias() = time_step_ / Scalar(6.) *
+      d->Lpx.noalias() = time_step / Scalar(6.) *
                          (d->ddli_dpdx[0] + Scalar(2.) * d->ddli_dpdx[1] +
                           Scalar(2.) * d->ddli_dpdx[2] + d->ddli_dpdx[3]);
-      d->Lpu.noalias() = time_step_ / Scalar(6.) *
+      d->Lpu.noalias() = time_step / Scalar(6.) *
                          (d->ddli_dpdu[0] + Scalar(2.) * d->ddli_dpdu[1] +
                           Scalar(2.) * d->ddli_dpdu[2] + d->ddli_dpdu[3]);
     }
@@ -634,8 +628,8 @@ void IntegratedActionModelRKTpl<Scalar>::calcDiff(
         d->differential[i];
     const std::shared_ptr<ControlParametrizationDataAbstract>& ui_data =
         d->control[i];
-    d->dyi_dx[i].noalias() = d->dki_dx[i - 1] * rk_c_[i] * time_step_;
-    d->dyi_du[i].noalias() = d->dki_du[i - 1] * rk_c_[i] * time_step_;
+    d->dyi_dx[i].noalias() = d->dki_dx[i - 1] * rk_c_[i] * time_step;
+    d->dyi_du[i].noalias() = d->dki_du[i - 1] * rk_c_[i] * time_step;
     state_->JintegrateTransport(x, d->dx_rk[i], d->dyi_dx[i], second);
     state_->Jintegrate(x, d->dx_rk[i], d->dyi_dx[i], d->dyi_dx[i], first,
                        addto);
@@ -661,11 +655,7 @@ void IntegratedActionModelRKTpl<Scalar>::calcDiff(
     //   is ki_data.Fx
     d->dki_dx[i].topRows(nv) = d->dyi_dx[i].bottomRows(nv);
     dkvi_dq.noalias() = dki_dqi * dqi_dq;
-    if (i == 1) {
-      dkvi_dv = time_step_ / Scalar(2.) * dki_dqi;
-    } else {
-      dkvi_dv.noalias() = dki_dqi * dqi_dv;
-    }
+    dkvi_dv.noalias() = dki_dqi * dqi_dv;
     dkvi_dq.noalias() += dki_dvi * dvi_dq;
     dkvi_dv.noalias() += dki_dvi * dvi_dv;
     //  ii. d->dki_du[i].noalias() = d->dki_dy[i] * d->dyi_du[i], where dki_dy
@@ -708,48 +698,48 @@ void IntegratedActionModelRKTpl<Scalar>::calcDiff(
   }
 
   if (ni_ == 2) {
-    d->Fx.noalias() = time_step_ * d->dki_dx[1];
-    d->Fu.noalias() = time_step_ * d->dki_du[1];
-    d->Lx.noalias() = time_step_ * d->dli_dx[1];
-    d->Lu.noalias() = time_step_ * d->dli_du[1];
-    d->Lxx.noalias() = time_step_ * d->ddli_ddx[1];
-    d->Luu.noalias() = time_step_ * d->ddli_ddu[1];
-    d->Lxu.noalias() = time_step_ * d->ddli_dxdu[1];
+    d->Fx.noalias() = time_step * d->dki_dx[1];
+    d->Fu.noalias() = time_step * d->dki_du[1];
+    d->Lx.noalias() = time_step * d->dli_dx[1];
+    d->Lu.noalias() = time_step * d->dli_du[1];
+    d->Lxx.noalias() = time_step * d->ddli_ddx[1];
+    d->Luu.noalias() = time_step * d->ddli_ddu[1];
+    d->Lxu.noalias() = time_step * d->ddli_dxdu[1];
   } else if (ni_ == 3) {
     d->Fx.noalias() =
-        time_step_ / Scalar(4.) * (d->dki_dx[0] + Scalar(3.) * d->dki_dx[2]);
+        time_step / Scalar(4.) * (d->dki_dx[0] + Scalar(3.) * d->dki_dx[2]);
     d->Fu.noalias() =
-        time_step_ / Scalar(4.) * (d->dki_du[0] + Scalar(3.) * d->dki_du[2]);
+        time_step / Scalar(4.) * (d->dki_du[0] + Scalar(3.) * d->dki_du[2]);
     d->Lx.noalias() =
-        time_step_ / Scalar(4.) * (d->dli_dx[0] + Scalar(3.) * d->dli_dx[2]);
+        time_step / Scalar(4.) * (d->dli_dx[0] + Scalar(3.) * d->dli_dx[2]);
     d->Lu.noalias() =
-        time_step_ / Scalar(4.) * (d->dli_du[0] + Scalar(3.) * d->dli_du[2]);
-    d->Lxx.noalias() = time_step_ / Scalar(4.) *
-                       (d->ddli_ddx[0] + Scalar(3.) * d->ddli_ddx[2]);
-    d->Luu.noalias() = time_step_ / Scalar(4.) *
-                       (d->ddli_ddu[0] + Scalar(3.) * d->ddli_ddu[2]);
-    d->Lxu.noalias() = time_step_ / Scalar(4.) *
+        time_step / Scalar(4.) * (d->dli_du[0] + Scalar(3.) * d->dli_du[2]);
+    d->Lxx.noalias() =
+        time_step / Scalar(4.) * (d->ddli_ddx[0] + Scalar(3.) * d->ddli_ddx[2]);
+    d->Luu.noalias() =
+        time_step / Scalar(4.) * (d->ddli_ddu[0] + Scalar(3.) * d->ddli_ddu[2]);
+    d->Lxu.noalias() = time_step / Scalar(4.) *
                        (d->ddli_dxdu[0] + Scalar(3.) * d->ddli_dxdu[2]);
   } else {
-    d->Fx.noalias() = time_step_ / Scalar(6.) *
+    d->Fx.noalias() = time_step / Scalar(6.) *
                       (d->dki_dx[0] + Scalar(2.) * d->dki_dx[1] +
                        Scalar(2.) * d->dki_dx[2] + d->dki_dx[3]);
-    d->Fu.noalias() = time_step_ / Scalar(6.) *
+    d->Fu.noalias() = time_step / Scalar(6.) *
                       (d->dki_du[0] + Scalar(2.) * d->dki_du[1] +
                        Scalar(2.) * d->dki_du[2] + d->dki_du[3]);
-    d->Lx.noalias() = time_step_ / Scalar(6.) *
+    d->Lx.noalias() = time_step / Scalar(6.) *
                       (d->dli_dx[0] + Scalar(2.) * d->dli_dx[1] +
                        Scalar(2.) * d->dli_dx[2] + d->dli_dx[3]);
-    d->Lu.noalias() = time_step_ / Scalar(6.) *
+    d->Lu.noalias() = time_step / Scalar(6.) *
                       (d->dli_du[0] + Scalar(2.) * d->dli_du[1] +
                        Scalar(2.) * d->dli_du[2] + d->dli_du[3]);
-    d->Lxx.noalias() = time_step_ / Scalar(6.) *
+    d->Lxx.noalias() = time_step / Scalar(6.) *
                        (d->ddli_ddx[0] + Scalar(2.) * d->ddli_ddx[1] +
                         Scalar(2.) * d->ddli_ddx[2] + d->ddli_ddx[3]);
-    d->Luu.noalias() = time_step_ / Scalar(6.) *
+    d->Luu.noalias() = time_step / Scalar(6.) *
                        (d->ddli_ddu[0] + Scalar(2.) * d->ddli_ddu[1] +
                         Scalar(2.) * d->ddli_ddu[2] + d->ddli_ddu[3]);
-    d->Lxu.noalias() = time_step_ / Scalar(6.) *
+    d->Lxu.noalias() = time_step / Scalar(6.) *
                        (d->ddli_dxdu[0] + Scalar(2.) * d->ddli_dxdu[1] +
                         Scalar(2.) * d->ddli_dxdu[2] + d->ddli_dxdu[3]);
   }
@@ -777,12 +767,7 @@ void IntegratedActionModelRKTpl<Scalar>::calcDiff(
   if (!checkData(data)) {
     throw_pretty("Invalid argument: data is incompatible with this RK model");
   }
-  refresh_integrator_time();
   Data* d = static_cast<Data*>(data.get());
-  if (dynamics_ != nullptr) {
-    this->nr_ = costs_->get_nr();
-  }
-
   if (dynamics_ != nullptr) {
     const std::size_t ng_T =
         constraints_ != NULL ? constraints_->get_ng_T() : 0;
@@ -1089,14 +1074,16 @@ bool IntegratedActionModelRKTpl<Scalar>::checkData(
       return false;
     }
   }
+  // Accept data created by the backend even when it uses the default validator.
   if (dynamics_ != nullptr) {
     if (d->dynamics.size() != ni_ || d->costs.size() != ni_ ||
         (constraints_ != nullptr && d->constraints == nullptr)) {
       return false;
     }
+    const bool same_backend = d->backend_.lock() == dynamics_;
     for (std::size_t i = 0; i < ni_; ++i) {
       if (d->dynamics[i] == nullptr || d->costs[i] == nullptr ||
-          !dynamics_->checkData(d->dynamics[i])) {
+          (!same_backend && !dynamics_->checkData(d->dynamics[i]))) {
         return false;
       }
     }
@@ -1105,9 +1092,10 @@ bool IntegratedActionModelRKTpl<Scalar>::checkData(
   if (d->differential.size() != ni_) {
     return false;
   }
+  const bool same_backend = d->backend_.lock() == differential_;
   for (std::size_t i = 0; i < ni_; ++i) {
     if (d->differential[i] == nullptr ||
-        !differential_->checkData(d->differential[i])) {
+        (!same_backend && !differential_->checkData(d->differential[i]))) {
       return false;
     }
   }
@@ -1144,6 +1132,11 @@ void IntegratedActionModelRKTpl<Scalar>::quasiStatic(
   }
   control_->params(u0_data, Scalar(0.), u0_data->w);
   u = u0_data->u;
+}
+
+template <typename Scalar>
+std::size_t IntegratedActionModelRKTpl<Scalar>::get_nr() const {
+  return dynamics_ != nullptr ? costs_->get_nr() : Base::get_nr();
 }
 
 template <typename Scalar>
