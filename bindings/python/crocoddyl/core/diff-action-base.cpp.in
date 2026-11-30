@@ -77,14 +77,14 @@ struct DifferentialActionModelAbstractVisitor
         .def("quasiStatic", &Model::quasiStatic_x,
              DifferentialActionModel_quasiStatic_wraps(
                  bp::args("self", "data", "x", "maxiter", "tol"),
-                 "Compute the quasic-static control given a state.\n\n"
+                 "Compute the quasi-static control given a state.\n\n"
                  "It runs an iterative Newton step in order to compute the "
-                 "quasic-static regime given a state configuration.\n"
+                 "quasi-static regime given a state configuration.\n"
                  ":param data: action data\n"
                  ":param x: discrete-time state vector\n"
                  ":param maxiter: maximum allowed number of iterations\n"
                  ":param tol: stopping tolerance criteria (default 1e-9)\n"
-                 ":return u: quasic-static control"))
+                 ":return u: quasi-static control"))
         .def("quasiStatic", &Model::quasiStatic, &Model::default_quasiStatic,
              bp::args("self", "data", "u", "x", "maxiter", "tol"))
         .add_property("nu", bp::make_function(&Model::get_nu),

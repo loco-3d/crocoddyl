@@ -105,7 +105,7 @@ class ActionModelCodeGenTpl : public ActionModelAbstractTpl<_Scalar> {
       const std::string& compile_options = "-O3 -ffast-math -march=native");
 
   /**
-   * @brief Initialize the code generated action model from an pre-compiled
+   * @brief Initialize the code-generated action model from a precompiled
    * library
    *
    * @param lib_fname  Name of the code generated library
@@ -115,11 +115,11 @@ class ActionModelCodeGenTpl : public ActionModelAbstractTpl<_Scalar> {
                         std::shared_ptr<Base> model);
 
   /**
-   * @brief Initialize the code generated action model from an pre-compiled
+   * @brief Initialize the code-generated action model from a precompiled
    * library
    *
    * @param lib_fname  Name of the code generated library
-   * @param model      Action model which we want to code generate
+   * @param ad_model   Action model which we want to code generate
    */
   ActionModelCodeGenTpl(const std::string& lib_fname,
                         std::shared_ptr<ADBase> ad_model);
@@ -228,14 +228,14 @@ class ActionModelCodeGenTpl : public ActionModelAbstractTpl<_Scalar> {
       const std::shared_ptr<ActionDataAbstract>& data) override;
 
   /**
-   * @brief Computes the quasic static commands
+   * @brief Computes the quasi-static commands
    *
-   * The quasic static commands are the ones produced for a the reference
+   * The quasi-static commands are the ones produced for the reference
    * posture as an equilibrium point, i.e. for
    * \f$\mathbf{f^q_x}\delta\mathbf{q}+\mathbf{f_u}\delta\mathbf{u}=\mathbf{0}\f$
    *
    * @param[in] data    Action data
-   * @param[out] u      Quasic static commands
+   * @param[out] u      Quasi-static commands
    * @param[in] x       State point (velocity has to be zero)
    * @param[in] maxiter Maximum allowed number of iterations (default 100)
    * @param[in] tol     Tolerance (default 1e-9)

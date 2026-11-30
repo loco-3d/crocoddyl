@@ -144,7 +144,7 @@ class DiscretizedActionModelTpl : public ActionModelAbstractTpl<_Scalar> {
       const std::shared_ptr<ActionDataAbstract>& data) override;
 
   /**
-   * @brief Computes the quasic static commands
+   * @brief Computes the quasi-static commands
    *
    * @param[in] data    Discretized action data
    * @param[out] u      Quasi-static commands

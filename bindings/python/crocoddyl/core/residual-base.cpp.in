@@ -230,10 +230,9 @@ struct ResidualDataAbstractVisitor
   bp::class_<Data>(                                                            \
       "ResidualDataAbstract",                                                  \
       "Abstract class for residual data.\n\n"                                  \
-      "In Crocoddyl, a residual data contains all the required information "   \
-      "for processing an user-defined residual models. The residual data "     \
-      "typically is allocated once and containts the residual vector and its " \
-      "Jacobians.",                                                            \
+      "Residual data stores the information needed to evaluate a user-defined " \
+      "residual model. It is typically allocated once and contains the "        \
+      "residual vector and its Jacobians.",                                     \
       bp::init<Model*, DataCollector*>(                                        \
           bp::args("self", "model", "data"),                                   \
           "Create common data shared between residual models.\n\n"             \

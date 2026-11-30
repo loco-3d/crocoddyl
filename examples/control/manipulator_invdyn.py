@@ -19,7 +19,7 @@ signal.signal(signal.SIGINT, signal.SIG_DFL)
 # In this example test, we will solve the reaching-goal task with the Kinova arm.
 # For that, we use the inverse dynamics (with its analytical derivatives) developed
 # inside crocoddyl; it is described inside DynamicsModelConstrainedInverse class.
-# Finally, we use an Euler sympletic integration scheme.
+# Finally, we use an Euler symplectic integration scheme.
 
 # Loading the Kinova manipulator robot
 kinova = example_robot_data.load("kinova")

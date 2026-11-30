@@ -109,7 +109,6 @@ class DynamicsModelImpulseForwardTpl
    *
    * @param[in] data  Impulse forward dynamics data
    * @param[in] x     State \f$\mathbf{x} = [\mathbf{q}, \mathbf{v}]\f$
-   * @param[in] u     Unused (nu = 0)
    */
   virtual void calcDiff_xu(const std::shared_ptr<DynamicsDataAbstract>& data,
                            const Eigen::Ref<const VectorXs>& x) override;

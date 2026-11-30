@@ -136,7 +136,6 @@ class ConstraintModelManagerTpl {
    *
    * @param[in] name        Constraint name
    * @param[in] constraint  Constraint model
-   * @param[in] weight      Constraint weight
    * @param[in] active      True if the constraint is activated (default true)
    */
   void addConstraint(const std::string& name,

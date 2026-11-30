@@ -178,8 +178,8 @@ class ActionModelLQRTpl : public ActionModelAbstractTpl<_Scalar> {
    *
    * @param[in] nx         Dimension of state vector
    * @param[in] nu         Dimension of control vector
-   * @param[in] drif_free  Enable / disable the bias term of the linear dynamics
-   * (default true)
+   * @param[in] drift_free Enable or disable the bias term of the linear
+   * dynamics (default true)
    */
   ActionModelLQRTpl(const std::size_t nx, const std::size_t nu,
                     const bool drift_free = true);

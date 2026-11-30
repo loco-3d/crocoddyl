@@ -272,10 +272,11 @@ class StateAbstractTpl : public StateBase {
                        const Eigen::Ref<const VectorXs>& dx);
 
   /**
-   * @copybrief jdiff()
+   * @copybrief Jdiff()
    *
    * @param[in]  x0     Previous state point (size `nx`)
    * @param[in]  x1     Current state point (size `nx`)
+   * @param[in]  firstsecond  Jacobians to compute (default `both`)
    * @return  Jacobians
    */
   std::vector<MatrixXs> Jdiff_Js(const Eigen::Ref<const VectorXs>& x0,

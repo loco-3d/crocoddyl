@@ -150,7 +150,6 @@ class CostModelAbstractTpl : public CostModelBase {
    *
    * @param[in] state  State of the dynamical system
    * @param[in] nr     Dimension of residual vector
-   * @param[in] nu     Dimension of control vector
    */
   CostModelAbstractTpl(std::shared_ptr<StateAbstract> state,
                        const std::size_t nr);

@@ -56,7 +56,7 @@ struct StateNumDiffVisitor
              Jdiffs(bp::args("self", "x0", "x1", "firstsecond"),
                     "Compute the partial derivatives of arithmetic "
                     "substraction.\n\n"
-                    "Both Jacobian matrices are represented throught an "
+                    "Both Jacobian matrices are represented through an "
                     "identity matrix, with the exception that the first "
                     "partial derivatives (w.r.t. x0) has negative signed. By "
                     "default, this function returns the derivatives of the "
@@ -72,7 +72,7 @@ struct StateNumDiffVisitor
              Jintegrates(
                  bp::args("self", "x", "dx", "firstsecond"),
                  "Compute the partial derivatives of arithmetic addition.\n\n"
-                 "Both Jacobian matrices are represented throught an identity "
+                 "Both Jacobian matrices are represented through an identity "
                  "matrix. By default, this function returns the derivatives of "
                  "the first and second argument (i.e., firstsecond='both'). "
                  "However we ask for a specific partial derivative by setting "

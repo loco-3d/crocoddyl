@@ -162,7 +162,7 @@ class CostModelSumTpl {
             const Eigen::Ref<const VectorXs>& u);
 
   /**
-   * @brief Compute the total cost value for nodes that depends only on the
+   * @brief Compute the total cost value for nodes that depend only on the
    * state
    *
    * It updates the total cost based on the state only. This function is used in
@@ -187,7 +187,7 @@ class CostModelSumTpl {
 
   /**
    * @brief Compute the Jacobian and Hessian of the total cost for nodes that
-   * depends on the state only
+   * depend on the state only
    *
    * It updates the Jacobian and Hessian of the total cost based on the state
    * only. This function is used in the terminal nodes of an optimal control
@@ -195,7 +195,6 @@ class CostModelSumTpl {
    *
    * @param[in] data  Cost data
    * @param[in] x     State point \f$\mathbf{x}\in\mathbb{R}^{ndx}\f$
-   * @param[in] u     Control input \f$\mathbf{u}\in\mathbb{R}^{nu}\f$
    */
   void calcDiff(const std::shared_ptr<CostDataSum>& data,
                 const Eigen::Ref<const VectorXs>& x);

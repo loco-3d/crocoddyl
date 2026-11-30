@@ -127,8 +127,8 @@ class SolverAbstractTpl : public SolverBase {
    * @param[in] maxiter      maximum allowed number of iterations (default 100)
    * @param[in] is_feasible  true if the \p init_xs are obtained from
    * integrating the \p init_us (rollout) (default false)
-   * @param[in] init_reg     initial guess for the regularization value. Very
-   * low values are typical used with very good guess points (default 1e-9).
+   * @param[in] reg_init     initial regularization value (NaN uses the solver's
+   * minimum regularization)
    * @return A boolean that describes if convergence was reached.
    */
   bool solve(
@@ -149,11 +149,12 @@ class SolverAbstractTpl : public SolverBase {
    * elements
    * @param[in] init_us      initial guess for control trajectory with \f$T\f$
    * elements
-   * @param[in] init_ps       initial parameter vectors, one per phase
+   * @param[in] init_ps      initial parameter vectors, one per phase
    * @param[in] maxiter      maximum allowed number of iterations (default 100)
    * @param[in] is_feasible  true if the \p init_xs are obtained from
    * integrating the \p init_us (rollout) (default false)
-   * @param[in] init_reg     initial guess for the regularization value
+   * @param[in] reg_init     initial regularization value (NaN uses the solver's
+   * minimum regularization)
    * @return A boolean that describes if convergence was reached.
    */
   virtual bool solve(
@@ -282,7 +283,7 @@ class SolverAbstractTpl : public SolverBase {
    * @brief Set the solver candidate trajectories
    * \f$(\mathbf{x}_s,\mathbf{u}_s)\f$
    *
-   * The solver candidates are defined as a state and control trajectories
+   * The solver candidates are defined as state and control trajectories
    * \f$(\mathbf{x}_s,\mathbf{u}_s)\f$ of \f$T+1\f$ and \f$T\f$ elements,
    * respectively. Additionally, we need to define the dynamic feasibility of
    * the \f$(\mathbf{x}_s,\mathbf{u}_s)\f$ pair. Note that the trajectories are
@@ -291,10 +292,10 @@ class SolverAbstractTpl : public SolverBase {
    * any previously computed linearization; the next call to
    * `computeDirection()` will therefore refresh the derivatives on demand.
    *
-   * @param[in] xs          state trajectory of \f$T+1\f$ elements (default [])
-   * @param[in] us          control trajectory of \f$T\f$ elements (default [])
-   * @param[in] isFeasible  true if the \p xs are obtained from integrating the
-   * \p us (rollout)
+   * @param[in] xs_warm     state trajectory of \f$T+1\f$ elements (default [])
+   * @param[in] us_warm     control trajectory of \f$T\f$ elements (default [])
+   * @param[in] is_feasible true if \p xs_warm results from rolling out
+   * \p us_warm
    */
   virtual void setCandidate(
       const std::vector<VectorXs>& xs_warm = DefaultVector<Scalar>::value,

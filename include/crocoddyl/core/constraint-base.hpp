@@ -78,7 +78,7 @@ class ConstraintModelAbstractTpl : public ConstraintModelBase {
                              const std::size_t ng, const std::size_t nh);
 
   /**
-   * @copybrief Initialize the constraint model
+   * @brief Initialize the constraint model
    *
    * @param[in] state    State of the multibody system
    * @param[in] nu       Dimension of control vector

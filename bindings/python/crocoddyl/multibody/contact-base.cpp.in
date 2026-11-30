@@ -23,16 +23,16 @@ struct ContactModelAbstractVisitor
   void visit(PyClass& cl) const {
     cl.def("calc", pure_virtual(&Model::calc), bp::args("self", "data", "x"),
            "Compute the contact Jacobian and drift.\n\n"
-           "The rigid contact model throught acceleration-base holonomic "
-           "constraint of the contact frame placement.\n"
+           "The rigid contact model uses an acceleration-level holonomic "
+           "constraint on the contact frame placement.\n"
            ":param data: contact data\n"
            ":param x: state point (dim. state.nx)")
         .def("calcDiff", pure_virtual(&Model::calcDiff),
              bp::args("self", "data", "x"),
              "Compute the derivatives of contact holonomic constraint.\n\n"
-             "The rigid contact model throught acceleration-base holonomic "
-             "constraint of the contact frame placement. It assumes that calc "
-             "has been run first.\n"
+             "The rigid contact model uses an acceleration-level holonomic "
+             "constraint on the contact frame placement.\n"
+             "Call calc before computing the derivatives.\n"
              ":param data: contact data\n"
              ":param x: state point (dim. state.nx)")
         .def("updateForce", pure_virtual(&Model::updateForce),

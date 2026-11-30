@@ -260,14 +260,14 @@ class ActionModelAbstractTpl : public ActionModelBase {
   virtual bool checkData(const std::shared_ptr<ActionDataAbstract>& data);
 
   /**
-   * @brief Computes the quasic static commands
+   * @brief Computes the quasi-static commands
    *
-   * The quasic static commands are the ones produced for a the reference
+   * The quasi-static commands are the ones produced for the reference
    * posture as an equilibrium point, i.e. for
    * \f$\mathbf{f^q_x}\delta\mathbf{q}+\mathbf{f_u}\delta\mathbf{u}=\mathbf{0}\f$
    *
    * @param[in] data    Action data
-   * @param[out] u      Quasic static commands
+   * @param[out] u      Quasi-static commands
    * @param[in] x       State point (velocity has to be zero)
    * @param[in] maxiter Maximum allowed number of iterations
    * @param[in] tol     Tolerance
@@ -279,15 +279,15 @@ class ActionModelAbstractTpl : public ActionModelBase {
                            const Scalar tol = Scalar(1e-9));
 
   /**
-   * @copybrief quasicStatic()
+   * @copybrief quasiStatic()
    *
-   * @copydetails quasicStatic()
+   * Calls `quasiStatic()` and returns the computed commands.
    *
    * @param[in] data    Action data
    * @param[in] x       State point (velocity has to be zero)
    * @param[in] maxiter Maximum allowed number of iterations
    * @param[in] tol     Tolerance
-   * @return Quasic static commands
+   * @return Quasi-static commands
    */
   VectorXs quasiStatic_x(const std::shared_ptr<ActionDataAbstract>& data,
                          const VectorXs& x, const std::size_t maxiter = 100,

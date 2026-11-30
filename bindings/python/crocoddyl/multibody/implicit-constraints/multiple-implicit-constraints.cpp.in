@@ -64,18 +64,13 @@ struct ImplicitConstraintModelMultipleVisitor
              ":param active: constraint status (true for active and false for "
              "inactive)")
         .def("calc", &Model::calc, bp::args("self", "data", "x"),
-               "Compute the implicit-constraint Jacobian and implicit-constraint acceleration.\n\n"
-               "The rigid implicit-constraint model throught acceleration-base holonomic "
-               "constraint\n"
-               "of the reference frame placement.\n"
+             "Compute the Jacobian and acceleration drift of the active "
+             "implicit constraints.\n\n"
              ":param data: implicit-constraint data\n"
              ":param x: state point (dim. state.nx)")
         .def("calcDiff", &Model::calcDiff, bp::args("self", "data", "x"),
              "Compute the derivatives of the implicit constraints.\n\n"
-               "The rigid implicit-constraint model throught acceleration-base holonomic "
-               "constraint\n"
-               "of the reference frame placement.\n"
-             "It assumes that calc has been run first.\n"
+             "Call calc before computing the derivatives.\n"
              ":param data: implicit-constraint data\n"
              ":param x: state point (dim. state.nx)")
         .def("updateVelocity", &Model::updateVelocity,
@@ -116,7 +111,7 @@ struct ImplicitConstraintModelMultipleVisitor
              "(dimension nc*nu)")
         .def("updateRneaDiff", &Model::updateRneaDiff,
              bp::args("self", "data", "pinocchio"),
-               "Update the RNEA derivative dtau_dq by by adding the skew term "
+               "Update the RNEA derivative dtau_dq by adding the skew term "
                "(necessary for constraints expressed in\n"
                "LOCAL_WORLD_ALIGNED / WORLD).\n\n"
              ":param data: implicit-constraint data\n"

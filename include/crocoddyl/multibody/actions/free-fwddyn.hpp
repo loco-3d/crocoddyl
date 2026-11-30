@@ -35,9 +35,9 @@ namespace crocoddyl {
  * \f$\mathbf{h}(\mathbf{q},\mathbf{v})\f$ are the Coriolis effect and gravity
  * field.
  *
- * The derivatives of the system acceleration is computed efficiently based on
- * the analytical derivatives of Articulate Body Algorithm (ABA) as described in
- * \cite carpentier-rss18.
+ * The derivatives of the system acceleration are computed efficiently using
+ * the analytical derivatives of the Articulated Body Algorithm (ABA) described
+ * in \cite carpentier-rss18.
  *
  * The stack of cost functions is implemented in `CostModelSumTpl`. The
  * computation of the free forward dynamics and its derivatives are carrying out

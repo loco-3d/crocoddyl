@@ -38,16 +38,16 @@ struct ContactModel6DVisitor
                "Deprecated. Use ContactModel with the full spatial mask.")])
         .def("calc", &Model::calc, bp::args("self", "data", "x"),
              "Compute the 6D contact Jacobian and drift.\n\n"
-             "The rigid contact model throught acceleration-base holonomic "
-             "constraint of the contact frame placement.\n"
+             "The rigid contact model uses an acceleration-level holonomic "
+             "constraint on the contact frame placement.\n"
              ":param data: contact data\n"
              ":param x: state point (dim. state.nx)")
         .def("calcDiff", &Model::calcDiff, bp::args("self", "data", "x"),
              "Compute the derivatives of the 6D contact holonomic "
              "constraint.\n\n"
-             "The rigid contact model throught acceleration-base holonomic "
-             "constraint of the contact frame placement. It assumes that calc "
-             "has been run first.\n"
+             "The rigid contact model uses an acceleration-level holonomic "
+             "constraint on the contact frame placement.\n"
+             "Call calc before computing the derivatives.\n"
              ":param data: cost data\n"
              ":param x: state point (dim. state.nx)")
         .def("updateForce", &Model::updateForce,

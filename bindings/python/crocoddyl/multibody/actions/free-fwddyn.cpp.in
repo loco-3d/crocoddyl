@@ -139,8 +139,8 @@ struct DifferentialActionDataFreeFwdDynamicsVisitor
       "DifferentialActionModelFreeFwdDynamics",                               \
       "Differential action model for free forward dynamics in multibody "     \
       "systems.\n\n"                                                          \
-      "This class implements a the dynamics using Articulate Body Algorithm " \
-      "(ABA), or a custom implementation in case of system with armatures. "  \
+      "This class implements the dynamics using the Articulated Body "        \
+      "Algorithm (ABA), or a custom implementation for systems with armatures. " \
       "If you want to include the armature, you need to use set_armature(). " \
       "On the other hand, the stack of cost functions are implemented in "    \
       "CostModelSum().",                                                      \

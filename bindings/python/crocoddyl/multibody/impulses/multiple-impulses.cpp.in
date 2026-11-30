@@ -58,15 +58,15 @@ struct ImpulseModelMultipleVisitor
              "inactive)")
         .def("calc", &Model::calc, bp::args("self", "data", "x"),
              "Compute the impulse Jacobian and drift.\n\n"
-             "The rigid impulse model throught acceleration-base holonomic "
-             "constraint of the impulse frame placement.\n"
+             "The rigid impulse model uses a holonomic constraint on the "
+             "impulse frame placement.\n"
              ":param data: impulse data\n"
              ":param x: state point (dim. state.nx)")
         .def("calcDiff", &Model::calcDiff, bp::args("self", "data", "x"),
              "Compute the derivatives of the impulse holonomic constraint.\n\n"
-             "The rigid impulse model throught acceleration-base holonomic "
-             "constraint of the impulse frame placement. It assumes that calc "
-             "has been run first.\n"
+             "The rigid impulse model uses a holonomic constraint on the "
+             "impulse frame placement.\n"
+             "Call calc before computing the derivatives.\n"
              ":param data: impulse data\n"
              ":param x: state point (dim. state.nx)")
         .def("updateVelocity", &Model::updateVelocity,
@@ -93,7 +93,7 @@ struct ImpulseModelMultipleVisitor
              ":param df_dx: Jacobian of the impulse force (dimension ni*ndx)")
         .def("updateRneaDiff", &Model::updateRneaDiff,
              bp::args("self", "data", "pinocchio"),
-             "Update the RNEA derivative dtau_dq by by adding the skew term "
+             "Update the RNEA derivative dtau_dq by adding the skew term "
              "(necessary for impulses expressed in LOCAL_WORLD_ALIGNED / "
              "WORLD).\n\n"
              ":param data: impulse data\n"

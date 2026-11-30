@@ -161,7 +161,7 @@ class ShootingProblemTpl : public ProblemAbstractTpl<_Scalar> {
                        std::vector<VectorXs>& xs) override;
 
   /**
-   * @brief Compute the quasic static commands given a state trajectory
+   * @brief Compute the quasi-static commands given a state trajectory
    *
    * @param[out] us  time-discrete control sequence \f$\mathbf{u_{s}}\f$ (size
    * \f$T\f$)
@@ -175,7 +175,7 @@ class ShootingProblemTpl : public ProblemAbstractTpl<_Scalar> {
    *
    * @param[in] xs  time-discrete state trajectory \f$\mathbf{x_{s}}\f$ (size
    * \f$T+1\f$)
-   * @return the time-discrete quasic static commands \f$\mathbf{u_{s}}\f$ (size
+   * @return the time-discrete quasi-static commands \f$\mathbf{u_{s}}\f$ (size
    * \f$T\f$)
    */
   std::vector<VectorXs> quasiStatic_xs(const std::vector<VectorXs>& xs);

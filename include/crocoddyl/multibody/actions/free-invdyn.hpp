@@ -166,14 +166,14 @@ class DifferentialActionModelFreeInvDynamicsTpl
       const std::shared_ptr<DifferentialActionDataAbstract>& data) override;
 
   /**
-   * @brief Computes the quasic static commands
+   * @brief Computes the quasi-static commands
    *
-   * The quasic static commands are the ones produced for a reference posture as
+   * The quasi-static commands are the ones produced for a reference posture as
    * an equilibrium point with zero acceleration, i.e., for
    * \f$\mathbf{f^q_x}\delta\mathbf{q}+\mathbf{f_u}\delta\mathbf{u}=\mathbf{0}\f$
    *
    * @param[in] data     Free inverse-dynamics data
-   * @param[out] u       Quasic-static commands
+   * @param[out] u       Quasi-static commands
    * @param[in] x        State point (velocity has to be zero)
    * @param[in] maxiter  Maximum allowed number of iterations (default 100)
    * @param[in] tol      Tolerance (default 1e-9)

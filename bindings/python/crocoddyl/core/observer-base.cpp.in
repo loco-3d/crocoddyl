@@ -70,7 +70,7 @@ struct ObserverModelAbstractVisitor
                  ":param x: state vector\n"
                  ":param maxiter: maximum number of iterations\n"
                  ":param tol: stopping tolerance (default 1e-9)\n"
-                 ":return u: quasi-static observer control"))
+                 ":return: quasi-static observer process noise"))
         .def("quasiStatic", &Model::quasiStatic, &Model::default_quasiStatic,
              bp::args("self", "data", "u", "x", "maxiter", "tol"))
         .def("get_ng", &Model::get_ng, &Model::default_get_ng,

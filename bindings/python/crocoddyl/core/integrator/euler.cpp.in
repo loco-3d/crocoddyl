@@ -119,13 +119,13 @@ struct IntegratedActionDataEulerVisitor
   bp::register_ptr_to_python<std::shared_ptr<Model>>();                      \
   bp::class_<Model, bp::bases<ModelBase>>(                                   \
       "IntegratedActionModelEuler",                                          \
-      "Sympletic Euler integrator for differential or dynamics backends.\n\n"\
-      "This class implements a sympletic Euler integrator (a.k.a "           \
+      "Symplectic Euler integrator for differential or dynamics backends.\n\n"\
+      "This class implements a symplectic Euler integrator (a.k.a "           \
       "semi-implicit integrator), i.e.:\n"                                   \
       "  [q+, v+] = State.integrate([q, v], [v + a * dt, a * dt] * dt).",    \
       bp::init<std::shared_ptr<DiffActionBase>, bp::optional<Scalar, bool>>( \
           bp::args("self", "diffModel", "stepTime", "withCostResidual"),     \
-          "Initialize the sympletic Euler integrator.\n\n"                   \
+          "Initialize the symplectic Euler integrator.\n\n"                   \
           ":param diffModel: differential action model\n"                    \
           ":param stepTime: step time (default 1e-3)\n"                      \
           ":param withCostResidual: includes the cost residuals and "        \
@@ -143,10 +143,10 @@ struct IntegratedActionDataEulerVisitor
   typedef IntegratedActionModelEulerTpl<Scalar> Model;                    \
   bp::register_ptr_to_python<std::shared_ptr<Data>>();                    \
   bp::class_<Data, bp::bases<DataBase>>(                                  \
-      "IntegratedActionDataEuler", "Sympletic Euler integrator data.",    \
+      "IntegratedActionDataEuler", "Symplectic Euler integrator data.",    \
       bp::init<Model*>(bp::args("self", "model"),                         \
-                       "Create sympletic Euler integrator data.\n\n"      \
-                       ":param model: sympletic Euler integrator model")) \
+                       "Create symplectic Euler integrator data.\n\n"      \
+                       ":param model: symplectic Euler integrator model")) \
       .def(IntegratedActionDataAbstractVisitor<Data>())                   \
       .def(IntegratedActionDataEulerVisitor<Data>())                      \
       .def(CopyableVisitor<Data>());

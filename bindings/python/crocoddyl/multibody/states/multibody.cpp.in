@@ -77,7 +77,7 @@ struct StateMultibodyVisitor
         .def("Jdiff", &State::Jdiff_Js,
              Jdiffs(bp::args("self", "x0", "x1", "firstsecond"),
                     "Compute the partial derivatives of the diff operator.\n\n"
-                    "Both Jacobian matrices are represented throught an "
+                    "Both Jacobian matrices are represented through an "
                     "identity matrix, with the exception that the robot's root "
                     "is defined as free-flying joint (SE(3)). By default, this "
                     "function returns the derivatives of the first and second "
@@ -93,7 +93,7 @@ struct StateMultibodyVisitor
              Jintegrates(
                  bp::args("self", "x", "dx", "firstsecond"),
                  "Compute the partial derivatives of arithmetic addition.\n\n"
-                 "Both Jacobian matrices are represented throught an identity "
+                 "Both Jacobian matrices are represented through an identity "
                  "matrix. with the exception that the robot's root is defined "
                  "as free-flying joint (SE(3)). By default, this function "
                  "returns the derivatives of the first and second argument "

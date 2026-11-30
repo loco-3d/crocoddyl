@@ -50,13 +50,13 @@ struct ActionModelCodeGenVisitor
             "-ffast-math -march=native')"))
         .def(bp::init<std::string, std::shared_ptr<ModelBase>>(
             bp::args("self", "lib_fname", "model"),
-            "Initialize the code generated action model from an pre-compiled "
+            "Initialize the code-generated action model from a precompiled "
             "library.\n\n"
             ":param lib_fname: name of the code generated library\n"
             ":param model: action model which we want to code generate"))
         .def(bp::init<std::string, std::shared_ptr<ADModel>>(
             bp::args("self", "lib_fname", "ad_model"),
-            "Initialize the code generated action model from an pre-compiled "
+            "Initialize the code-generated action model from a precompiled "
             "library.\n\n"
             ":param lib_fname: name of the code generated library\n"
             ":param ad_model: action model used to code generate"))
@@ -160,7 +160,7 @@ struct ActionDataCodeGeneVisitor
             "dependent variables used by the calc function")
         .add_property(
             "J1", bp::make_getter(&Data::J1, bp::return_internal_reference<>()),
-            "autodiff Jacobian of the the calc function")
+            "autodiff Jacobian of the calc function")
         .add_property(
             "H1", bp::make_getter(&Data::H1, bp::return_internal_reference<>()),
             "legacy autodiff Hessian buffer of the calc function")
@@ -171,7 +171,7 @@ struct ActionDataCodeGeneVisitor
         .add_property(
             "J1_T",
             bp::make_getter(&Data::J1_T, bp::return_internal_reference<>()),
-            "autodiff Jacobian of the the calc function in terminal nodes")
+            "autodiff Jacobian of the calc function in terminal nodes")
         .add_property(
             "H1_T",
             bp::make_getter(&Data::H1_T, bp::return_internal_reference<>()),

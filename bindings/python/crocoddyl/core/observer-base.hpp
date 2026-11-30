@@ -172,7 +172,7 @@ class ObserverModelAbstractTpl_wrap
   }
 
   /**
-   * @brief Compute quasic-static commands
+   * @brief Compute quasi-static commands
    */
   void quasiStatic(const std::shared_ptr<ActionData>& data,
                    Eigen::Ref<VectorXs> u, const Eigen::Ref<const VectorXs>& x,

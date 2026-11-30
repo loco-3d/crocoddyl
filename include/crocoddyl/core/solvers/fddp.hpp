@@ -205,7 +205,7 @@ class SolverFDDPTpl : public SolverAbstractTpl<_Scalar> {
   /**
    * @brief Update the dual and slack variables with a predefined step length
    *
-   * @param[in] steplength  applied step length (\f$0\leq\alpha\leq1\f$)
+   * @param[in] stepLength applied step length (\f$0\leq\alpha\leq1\f$)
    */
   virtual void updateDualsAndSlacks(const Scalar stepLength = Scalar(1.));
 

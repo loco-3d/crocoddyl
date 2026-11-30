@@ -47,14 +47,13 @@ struct ConstraintModelManagerVisitor
                     bp::optional<std::size_t>>(
                bp::args("self", "state", "nu", "np"),
                "Initialize the total constraint model.\n\n"
-               "For this case the default nu is equals to model.nv.\n"
                ":param state: state description\n"
                ":param nu: dimension of control vector\n"
                ":param np: dimension of parameter vector (default 0)"))
         .def(bp::init<std::shared_ptr<State>>(
             bp::args("self", "state"),
             "Initialize the total constraint model.\n\n"
-            "For this case the default nu is equals to model.nv.\n"
+            "The default control dimension nu is state.nv.\n"
             ":param state: state description"))
         .def("addConstraint", &Model::addConstraint,
              ConstraintModelManager_addConstraint_wrap(

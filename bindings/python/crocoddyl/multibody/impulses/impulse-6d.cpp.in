@@ -23,17 +23,15 @@ struct ImpulseModel6DVisitor
   void visit(PyClass& cl) const {
     cl.def("calc", &Model::calc, bp::args("self", "data", "x"),
            "Compute the 6D impulse Jacobian and drift.\n\n"
-           "The rigid impulse model throught acceleration-base holonomic "
-           "constraint\n"
-           "of the impulse frame placement.\n"
+           "The rigid impulse model uses a holonomic constraint on the "
+           "impulse frame placement.\n"
            ":param data: impulse data\n"
            ":param x: state point (dim. state.nx)")
         .def("calcDiff", &Model::calcDiff, bp::args("self", "data", "x"),
              "Compute the derivatives of the 6D impulse holonomic "
              "constraint.\n\n"
-             "The rigid impulse model throught acceleration-base holonomic "
-             "constraint\n"
-             "of the impulse frame placement.\n"
+             "The rigid impulse model uses a holonomic constraint on the "
+             "impulse frame placement.\n"
              "It assumes that calc has been run first.\n"
              ":param data: cost data\n"
              ":param x: state point (dim. state.nx)")

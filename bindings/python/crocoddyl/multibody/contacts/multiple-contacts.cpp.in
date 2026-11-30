@@ -58,16 +58,14 @@ struct ContactModelMultipleVisitor
              "inactive)")
         .def("calc", &Model::calc, bp::args("self", "data", "x"),
              "Compute the contact Jacobian and contact acceleration.\n\n"
-             "The rigid contact model throught acceleration-base holonomic "
-             "constraint\n"
-             "of the contact frame placement.\n"
+             "The rigid contact model uses an acceleration-level holonomic "
+             "constraint on the contact frame placement.\n"
              ":param data: contact data\n"
              ":param x: state point (dim. state.nx)")
         .def("calcDiff", &Model::calcDiff, bp::args("self", "data", "x"),
              "Compute the derivatives of the contact holonomic constraint.\n\n"
-             "The rigid contact model throught acceleration-base holonomic "
-             "constraint\n"
-             "of the contact frame placement.\n"
+             "The rigid contact model uses an acceleration-level holonomic "
+             "constraint on the contact frame placement.\n"
              "It assumes that calc has been run first.\n"
              ":param data: contact data\n"
              ":param x: state point (dim. state.nx)")
@@ -99,7 +97,7 @@ struct ContactModelMultipleVisitor
              "(dimension nc*nu)")
         .def("updateRneaDiff", &Model::updateRneaDiff,
              bp::args("self", "data", "pinocchio"),
-             "Update the RNEA derivative dtau_dq by by adding the skew term "
+             "Update the RNEA derivative dtau_dq by adding the skew term "
              "(necessary for contacts expressed in\n"
              "LOCAL_WORLD_ALIGNED / WORLD).\n\n"
              ":param data: contact data\n"
