@@ -246,7 +246,7 @@ struct DiscretizedActionDataTpl : public ActionDataAbstractTpl<_Scalar> {
       Model<Scalar>* const model,
       const std::shared_ptr<ParameterDataManager>& params_data =
           std::shared_ptr<ParameterDataManager>())
-      : Base(detail::check_integrated_action_data_model(model)) {
+      : Base(internal::checkIntegratedActionDataModel(model)) {
     dynamics = params_data != nullptr
                    ? model->get_dynamics()->createData(params_data)
                    : model->get_dynamics()->createData();

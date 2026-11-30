@@ -12,10 +12,10 @@
 #include "crocoddyl/core/action-base.hpp"
 
 namespace crocoddyl {
-namespace detail {
+namespace internal {
 
 template <typename Model>
-const std::shared_ptr<Model>& check_observer_model(
+const std::shared_ptr<Model>& checkObserverModel(
     const std::shared_ptr<Model>& model) {
   if (model == nullptr) {
     throw_pretty("Invalid argument: model is null");
@@ -24,14 +24,14 @@ const std::shared_ptr<Model>& check_observer_model(
 }
 
 template <typename Model>
-Model* check_observer_data_model(Model* const model) {
+Model* checkObserverDataModel(Model* const model) {
   if (model == nullptr) {
     throw_pretty("Invalid argument: model is null");
   }
   return model;
 }
 
-}  // namespace detail
+}  // namespace internal
 
 /**
  * @brief Abstract class for observer models
@@ -150,7 +150,7 @@ struct ObserverDataAbstractTpl : public ActionDataAbstractTpl<_Scalar> {
 
   template <template <typename Scalar> class Model>
   explicit ObserverDataAbstractTpl(Model<Scalar>* const model)
-      : Base(detail::check_observer_data_model(model)),
+      : Base(internal::checkObserverDataModel(model)),
         dissipative_E(1),
         Ex(1, model->get_state()->get_ndx()),
         Eu(1, model->get_nu()),

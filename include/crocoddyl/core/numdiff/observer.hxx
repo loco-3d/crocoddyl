@@ -16,15 +16,15 @@ namespace crocoddyl {
 template <typename Scalar>
 ObserverModelNumDiffTpl<Scalar>::ObserverModelNumDiffTpl(
     std::shared_ptr<Base> model, bool with_gauss_approx)
-    : Base(detail::check_observer_model(model)->get_state(),
-           detail::check_observer_model(model)->get_ntau(),
-           detail::check_observer_model(model)->get_nu(), 0,
-           detail::check_observer_model(model)->get_ng(),
-           detail::check_observer_model(model)->get_nh(),
-           detail::check_observer_model(model)->get_ng_T(),
-           detail::check_observer_model(model)->get_nh_T(),
-           detail::check_observer_model(model)->get_np()),
-      model_(detail::check_observer_model(model)),
+    : Base(internal::checkObserverModel(model)->get_state(),
+           internal::checkObserverModel(model)->get_ntau(),
+           internal::checkObserverModel(model)->get_nu(), 0,
+           internal::checkObserverModel(model)->get_ng(),
+           internal::checkObserverModel(model)->get_nh(),
+           internal::checkObserverModel(model)->get_ng_T(),
+           internal::checkObserverModel(model)->get_nh_T(),
+           internal::checkObserverModel(model)->get_np()),
+      model_(internal::checkObserverModel(model)),
       params_(nullptr),
       e_jac_(sqrt(Scalar(2.0) * std::numeric_limits<Scalar>::epsilon())),
       with_gauss_approx_(with_gauss_approx) {
@@ -37,16 +37,16 @@ template <typename Scalar>
 ObserverModelNumDiffTpl<Scalar>::ObserverModelNumDiffTpl(
     std::shared_ptr<Base> model, std::shared_ptr<ParameterManager> params,
     bool with_gauss_approx)
-    : Base(detail::check_observer_model(model)->get_state(),
-           detail::check_observer_model(model)->get_ntau(),
-           detail::check_observer_model(model)->get_nu(), 0,
-           detail::check_observer_model(model)->get_ng(),
-           detail::check_observer_model(model)->get_nh(),
-           detail::check_observer_model(model)->get_ng_T(),
-           detail::check_observer_model(model)->get_nh_T(),
+    : Base(internal::checkObserverModel(model)->get_state(),
+           internal::checkObserverModel(model)->get_ntau(),
+           internal::checkObserverModel(model)->get_nu(), 0,
+           internal::checkObserverModel(model)->get_ng(),
+           internal::checkObserverModel(model)->get_nh(),
+           internal::checkObserverModel(model)->get_ng_T(),
+           internal::checkObserverModel(model)->get_nh_T(),
            params != nullptr ? params->get_np()
-                             : detail::check_observer_model(model)->get_np()),
-      model_(detail::check_observer_model(model)),
+                             : internal::checkObserverModel(model)->get_np()),
+      model_(internal::checkObserverModel(model)),
       params_(params),
       e_jac_(sqrt(Scalar(2.0) * std::numeric_limits<Scalar>::epsilon())),
       with_gauss_approx_(with_gauss_approx) {

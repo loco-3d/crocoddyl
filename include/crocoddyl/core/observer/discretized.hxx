@@ -20,17 +20,17 @@ DiscretizedObserverModelTpl<Scalar>::DiscretizedObserverModelTpl(
     std::shared_ptr<CostModelSum> costs, const std::size_t ntau,
     std::shared_ptr<ConstraintModelManager> constraints)
     : Base(
-          detail::check_observer_model(dynamics)->get_state(), ntau,
-          /*nu=*/detail::check_observer_model(dynamics)->get_state()->get_ndx(),
+          internal::checkObserverModel(dynamics)->get_state(), ntau,
+          /*nu=*/internal::checkObserverModel(dynamics)->get_state()->get_ndx(),
           /*nr=*/0,
-          /*ng=*/detail::check_observer_model(dynamics)->get_ng() +
+          /*ng=*/internal::checkObserverModel(dynamics)->get_ng() +
               (constraints != nullptr ? constraints->get_ng() : 0),
-          /*nh=*/detail::check_observer_model(dynamics)->get_nh() +
+          /*nh=*/internal::checkObserverModel(dynamics)->get_nh() +
               (constraints != nullptr ? constraints->get_nh() : 0),
           /*ng_T=*/constraints != nullptr ? constraints->get_ng_T() : 0,
           /*nh_T=*/constraints != nullptr ? constraints->get_nh_T() : 0,
-          /*np=*/detail::check_observer_model(dynamics)->get_np()),
-      dynamics_(detail::check_observer_model(dynamics)),
+          /*np=*/internal::checkObserverModel(dynamics)->get_np()),
+      dynamics_(internal::checkObserverModel(dynamics)),
       costs_(costs),
       constraints_(constraints),
       params_(nullptr) {

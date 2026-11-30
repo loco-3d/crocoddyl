@@ -20,17 +20,17 @@
 #include "crocoddyl/core/utils/deprecate.hpp"
 
 namespace crocoddyl {
-namespace detail {
+namespace internal {
 
 template <typename Model>
-Model* check_integrated_action_data_model(Model* const model) {
+Model* checkIntegratedActionDataModel(Model* const model) {
   if (model == nullptr) {
     throw_pretty("Invalid argument: model is null");
   }
   return model;
 }
 
-}  // namespace detail
+}  // namespace internal
 
 /**
  * @brief Abstract class for an integrated action model
@@ -249,7 +249,7 @@ struct IntegratedActionDataAbstractTpl : public ActionDataAbstractTpl<_Scalar> {
 
   template <template <typename Scalar> class Model>
   explicit IntegratedActionDataAbstractTpl(Model<Scalar>* const model)
-      : Base(detail::check_integrated_action_data_model(model)) {}
+      : Base(internal::checkIntegratedActionDataModel(model)) {}
   virtual ~IntegratedActionDataAbstractTpl() = default;
 
   using Base::cost;
