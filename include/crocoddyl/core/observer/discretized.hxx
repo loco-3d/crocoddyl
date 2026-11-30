@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <limits>
 
-#include "crocoddyl/core/integrator/dynamics-parameter-access.hxx"
 #include "crocoddyl/core/observer/discretized.hpp"
 #include "crocoddyl/core/utils/exception.hpp"
 
@@ -342,8 +341,7 @@ DiscretizedObserverModelTpl<Scalar>::cast() const {
                  Base::ntau_, constraints);
   ret.update_tau(tau_meas_.template cast<NewScalar>());
   if (params_ != nullptr) {
-    std::shared_ptr<ParameterManagerNew> params =
-        internal::getDynamicsParameters(dynamics);
+    std::shared_ptr<ParameterManagerNew> params = dynamics->get_params();
     if (params == nullptr) {
       params = std::make_shared<ParameterManagerNew>(
           params_->template cast<NewScalar>());

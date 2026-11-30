@@ -9,7 +9,7 @@
 #ifndef CROCODDYL_CORE_INTEGRATOR_PARAMETER_CAST_HXX_
 #define CROCODDYL_CORE_INTEGRATOR_PARAMETER_CAST_HXX_
 
-#include "crocoddyl/core/integrator/dynamics-parameter-access.hxx"
+#include "crocoddyl/core/dynamics-base.hpp"
 #include "crocoddyl/core/params/parameter-manager.hpp"
 
 namespace crocoddyl {
@@ -27,8 +27,8 @@ std::shared_ptr<ParameterManagerTpl<NewScalar> > cast_integrated_action_params(
   typedef IntegratorTimeoptParamsTpl<Scalar> TimeParams;
   typedef IntegratorTimeoptParamsTpl<NewScalar> TimeParamsNew;
 
-  const std::shared_ptr<ParameterManagerNew> dynamics_params =
-      internal::getDynamicsParameters(dynamics);
+  const std::shared_ptr<ParameterManagerNew>& dynamics_params =
+      dynamics->get_params();
   const std::shared_ptr<StateAbstractTpl<NewScalar> >& state =
       dynamics->get_state();
   const std::shared_ptr<ParameterManagerNew> ret =

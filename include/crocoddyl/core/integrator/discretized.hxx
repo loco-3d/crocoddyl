@@ -10,7 +10,6 @@
 #include <limits>
 
 #include "crocoddyl/core/integrator/discretized.hpp"
-#include "crocoddyl/core/integrator/parameter-cast.hxx"
 #include "crocoddyl/core/utils/exception.hpp"
 
 namespace crocoddyl {
@@ -324,7 +323,7 @@ void DiscretizedActionModelTpl<Scalar>::calcDiff(
 }
 
 template <typename Scalar>
-std::shared_ptr<ActionDataAbstractTpl<Scalar> >
+std::shared_ptr<ActionDataAbstractTpl<Scalar>>
 DiscretizedActionModelTpl<Scalar>::createData() {
   if (params_ == nullptr) {
     return createData(std::shared_ptr<ParameterDataManager>());
@@ -335,7 +334,7 @@ DiscretizedActionModelTpl<Scalar>::createData() {
 }
 
 template <typename Scalar>
-std::shared_ptr<ActionDataAbstractTpl<Scalar> >
+std::shared_ptr<ActionDataAbstractTpl<Scalar>>
 DiscretizedActionModelTpl<Scalar>::createData(
     const std::shared_ptr<ParameterDataManager>& params_data) {
   const std::shared_ptr<ActionDataAbstract> data = std::allocate_shared<Data>(
@@ -353,7 +352,7 @@ DiscretizedActionModelTpl<NewScalar> DiscretizedActionModelTpl<Scalar>::cast()
   typedef DiscretizedActionModelTpl<NewScalar> ReturnType;
   typedef CostModelSumTpl<NewScalar> CostType;
   typedef ConstraintModelManagerTpl<NewScalar> ConstraintType;
-  const std::shared_ptr<DynamicsModelAbstractTpl<NewScalar> > dynamics =
+  const std::shared_ptr<DynamicsModelAbstractTpl<NewScalar>> dynamics =
       dynamics_->template cast<NewScalar>();
   ReturnType ret(
       dynamics, std::make_shared<CostType>(costs_->template cast<NewScalar>()),
@@ -361,12 +360,12 @@ DiscretizedActionModelTpl<NewScalar> DiscretizedActionModelTpl<Scalar>::cast()
                                     constraints_->template cast<NewScalar>())
                               : nullptr);
   if (params_ != nullptr) {
-    const std::shared_ptr<ParameterManagerTpl<NewScalar> > casted_params =
-        internal::getDynamicsParameters(dynamics);
-    const std::shared_ptr<ParameterManagerTpl<NewScalar> > params =
+    const std::shared_ptr<ParameterManagerTpl<NewScalar>>& casted_params =
+        dynamics->get_params();
+    const std::shared_ptr<ParameterManagerTpl<NewScalar>> params =
         casted_params != nullptr
             ? casted_params
-            : std::make_shared<ParameterManagerTpl<NewScalar> >(
+            : std::make_shared<ParameterManagerTpl<NewScalar>>(
                   params_->template cast<NewScalar>());
     ret.set_params(ret.createData(params->createData()), params);
   }
@@ -530,25 +529,25 @@ void DiscretizedActionModelTpl<Scalar>::refresh_constraint_bounds() const {
 }
 
 template <typename Scalar>
-const std::shared_ptr<DynamicsModelAbstractTpl<Scalar> >&
+const std::shared_ptr<DynamicsModelAbstractTpl<Scalar>>&
 DiscretizedActionModelTpl<Scalar>::get_dynamics() const {
   return dynamics_;
 }
 
 template <typename Scalar>
-const std::shared_ptr<CostModelSumTpl<Scalar> >&
+const std::shared_ptr<CostModelSumTpl<Scalar>>&
 DiscretizedActionModelTpl<Scalar>::get_costs() const {
   return costs_;
 }
 
 template <typename Scalar>
-const std::shared_ptr<ConstraintModelManagerTpl<Scalar> >&
+const std::shared_ptr<ConstraintModelManagerTpl<Scalar>>&
 DiscretizedActionModelTpl<Scalar>::get_constraints() const {
   return constraints_;
 }
 
 template <typename Scalar>
-const std::shared_ptr<ParameterManagerTpl<Scalar> >&
+const std::shared_ptr<ParameterManagerTpl<Scalar>>&
 DiscretizedActionModelTpl<Scalar>::get_params() const {
   return params_;
 }

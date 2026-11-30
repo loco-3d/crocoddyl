@@ -226,6 +226,11 @@ class DynamicsModelAbstractTpl : public DynamicsModelBase {
                           std::shared_ptr<ParameterManager> params);
 
   /**
+   * @brief Return the attached parameter manager, or null when unset
+   */
+  virtual const std::shared_ptr<ParameterManager>& get_params() const;
+
+  /**
    * @brief Update the active parameter vector inside the given dynamics data
    *
    * Parameterized dynamics models override this hook when they support

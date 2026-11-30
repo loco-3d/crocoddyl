@@ -146,7 +146,7 @@ class DynamicsModelConstrainedForwardTpl
       const;
 
   /** @brief Return the shared parameter manager, or null when unset */
-  const std::shared_ptr<ParameterManager>& get_params() const;
+  const std::shared_ptr<ParameterManager>& get_params() const override;
 
   /** @brief Return the Pinocchio model owned by the state */
   pinocchio::ModelTpl<Scalar>& get_pinocchio() const;

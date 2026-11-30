@@ -105,6 +105,13 @@ void DynamicsModelAbstractTpl<Scalar>::set_params(
 }
 
 template <typename Scalar>
+const std::shared_ptr<ParameterManagerTpl<Scalar>>&
+DynamicsModelAbstractTpl<Scalar>::get_params() const {
+  static const std::shared_ptr<ParameterManager> empty;
+  return empty;
+}
+
+template <typename Scalar>
 void DynamicsModelAbstractTpl<Scalar>::update_p(
     const std::shared_ptr<DynamicsDataAbstract>&,
     const Eigen::Ref<const VectorXs>&) {

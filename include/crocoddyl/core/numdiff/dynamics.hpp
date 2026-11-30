@@ -96,7 +96,7 @@ class DynamicsModelNumDiffTpl : public DynamicsModelAbstractTpl<_Scalar> {
   const std::shared_ptr<Base>& get_model() const;
 
   /** @brief Return the optional active parameter manager. */
-  const std::shared_ptr<ParameterManager>& get_params() const;
+  const std::shared_ptr<ParameterManager>& get_params() const override;
 
   /** @brief Return the finite-difference disturbance. */
   const Scalar get_disturbance() const;

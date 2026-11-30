@@ -6,8 +6,6 @@
 // All rights reserved.
 ///////////////////////////////////////////////////////////////////////////////
 
-#include "crocoddyl/core/integrator/dynamics-parameter-access.hxx"
-
 namespace crocoddyl {
 
 template <typename Scalar>
@@ -698,8 +696,7 @@ IntegratedObserverModelRKTpl<Scalar>::cast() const {
     ret.update_tau(this->get_tau_meas().template cast<NewScalar>());
   }
   if (params_ != nullptr) {
-    std::shared_ptr<ParameterManagerNew> params =
-        internal::getDynamicsParameters(dynamics);
+    std::shared_ptr<ParameterManagerNew> params = dynamics->get_params();
     if (params == nullptr) {
       params = std::make_shared<ParameterManagerNew>(
           params_->template cast<NewScalar>());
