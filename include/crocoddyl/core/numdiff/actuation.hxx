@@ -8,26 +8,8 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "crocoddyl/core/numdiff/actuation.hpp"
-#include "crocoddyl/multibody/actuations/multibody.hpp"
 
 namespace crocoddyl {
-namespace internal {
-
-template <typename Scalar>
-void extractActuationFriction(
-    const std::shared_ptr<ActuationDataAbstractTpl<Scalar> >& data,
-    Eigen::Ref<typename MathBaseTpl<Scalar>::VectorXs> friction) {
-  typedef ActuationDataMultibodyTpl<Scalar> ActuationDataMultibody;
-  const std::shared_ptr<ActuationDataMultibody> multibody_data =
-      std::dynamic_pointer_cast<ActuationDataMultibody>(data);
-  if (multibody_data == nullptr) {
-    friction.setZero();
-  } else {
-    friction = multibody_data->friction;
-  }
-}
-
-}  // namespace internal
 
 template <typename Scalar>
 ActuationModelNumDiffTpl<Scalar>::ActuationModelNumDiffTpl(
@@ -119,11 +101,8 @@ void ActuationModelNumDiffTpl<Scalar>::calcDiff(
     d->dp.setZero();
   });
   const VectorXs& tau0 = d->data_0->tau;
-  internal::extractActuationFriction<Scalar>(d->data_0, d->friction_0);
   d->du.setZero();
   d->dp.setZero();
-  d->dfriction_dx.setZero();
-  d->dfriction_dp.setZero();
   d->dtau_dp.setZero();
 
   // Computing the d actuation(x,u) / dx
@@ -136,8 +115,6 @@ void ActuationModelNumDiffTpl<Scalar>::calcDiff(
     model_->get_state()->integrate(x, d->dx, d->xp);
     model_->calc(d->data_x[ix], d->xp, u);
     d->dtau_dx.col(ix) = (d->data_x[ix]->tau - tau0) / d->xh_jac;
-    internal::extractActuationFriction<Scalar>(d->data_x[ix], d->friction_p);
-    d->dfriction_dx.col(ix) = (d->friction_p - d->friction_0) / d->xh_jac;
     d->dx(ix) = Scalar(0.);
   }
 
@@ -161,8 +138,6 @@ void ActuationModelNumDiffTpl<Scalar>::calcDiff(
       params_->update(d->parameter_data, d->pp);
       model_->calc(d->data_p[ip], x, u);
       d->dtau_dp.col(ip) = (d->data_p[ip]->tau - tau0) / d->ph_jac;
-      internal::extractActuationFriction<Scalar>(d->data_p[ip], d->friction_p);
-      d->dfriction_dp.col(ip) = (d->friction_p - d->friction_0) / d->ph_jac;
       d->dp(ip) = Scalar(0.);
       params_->update(d->parameter_data, d->p);
       perturbed_ip = np;
@@ -185,9 +160,6 @@ void ActuationModelNumDiffTpl<Scalar>::calcDiff(
   const VectorXs& tau0 = d->data_0->tau;
   d->dx.setZero();
   d->dtau_dp.setZero();
-  d->dfriction_dx.setZero();
-  d->dfriction_dp.setZero();
-  internal::extractActuationFriction<Scalar>(d->data_0, d->friction_0);
 
   // Computing the d actuation(x,u) / dx
   model_->get_state()->diff(model_->get_state()->zero(), x, d->dx);
@@ -199,8 +171,6 @@ void ActuationModelNumDiffTpl<Scalar>::calcDiff(
     model_->get_state()->integrate(x, d->dx, d->xp);
     model_->calc(d->data_x[ix], d->xp);
     d->dtau_dx.col(ix) = (d->data_x[ix]->tau - tau0) / d->xh_jac;
-    internal::extractActuationFriction<Scalar>(d->data_x[ix], d->friction_p);
-    d->dfriction_dx.col(ix) = (d->friction_p - d->friction_0) / d->xh_jac;
     d->dx(ix) = Scalar(0.);
   }
   restore.restore();

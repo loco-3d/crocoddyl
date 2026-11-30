@@ -21,15 +21,14 @@ namespace crocoddyl {
  * @brief This class computes the numerical differentiation of an actuation
  * model.
  *
- * It computes the Jacobian of the residual model via numerical differentiation,
+ * It computes the generalized torque Jacobians via numerical differentiation,
  * i.e., \f$\frac{\partial\boldsymbol{\tau}}{\partial\mathbf{x}}\f$ and
  * \f$\frac{\partial\boldsymbol{\tau}}{\partial\mathbf{u}}\f$ which denote the
  * Jacobians of the actuation function
  * \f$\boldsymbol{\tau}(\mathbf{x},\mathbf{u},\mathbf{p})\f$. With a
- * dynamics-parameter manager it also computes \f$d\tau/dp\f$ and friction
- * derivatives in the manager's active D075 layout. calc() establishes the
- * nominal point required by calcDiff(); terminal overloads retain the native
- * actuation lifecycle.
+ * dynamics-parameter manager it also computes \f$d\tau/dp\f$ in the manager's
+ * active parameter ordering. Call `calc()` at the nominal point before
+ * `calcDiff()`.
  *
  * \sa `ActuationModelAbstractTpl()`, `calcDiff()`
  */
@@ -50,7 +49,7 @@ class ActuationModelNumDiffTpl : public ActuationModelAbstractTpl<_Scalar> {
   typedef typename MathBase::MatrixXs MatrixXs;
 
   /**
-   * @brief Initialize the numdiff residual model
+   * @brief Initialize the numdiff actuation model
    *
    * @param model  Actuation model that we want to apply the numerical
    * differentiation
@@ -206,12 +205,6 @@ struct ActuationDataNumDiffTpl : public ActuationDataAbstractTpl<_Scalar> {
         p(model->get_np()),
         pp(model->get_np()),
         xp(model->get_model()->get_state()->get_nx()),
-        friction_0(model->get_model()->get_state()->get_nv()),
-        friction_p(model->get_model()->get_state()->get_nv()),
-        dfriction_dx(model->get_model()->get_state()->get_nv(),
-                     model->get_model()->get_state()->get_ndx()),
-        dfriction_dp(model->get_model()->get_state()->get_nv(),
-                     model->get_np()),
         dtau_dp(model->get_model()->get_state()->get_nv(), model->get_np()),
         parameter_data(parameter_data != nullptr
                            ? parameter_data
@@ -223,10 +216,6 @@ struct ActuationDataNumDiffTpl : public ActuationDataAbstractTpl<_Scalar> {
     p.setZero();
     pp.setZero();
     xp.setZero();
-    friction_0.setZero();
-    friction_p.setZero();
-    dfriction_dx.setZero();
-    dfriction_dp.setZero();
     dtau_dp.setZero();
     if (this->parameter_data == nullptr ||
         this->parameter_data->parameter_data != this->parameter_data.get() ||
@@ -266,14 +255,8 @@ struct ActuationDataNumDiffTpl : public ActuationDataAbstractTpl<_Scalar> {
   VectorXs pp;  //!< Perturbed parameter vector
   VectorXs xp;  //!< The integrated state from the disturbance on one DoF "\f$
                 //!< \int x dx_i \f$"
-  VectorXs friction_0;    //!< Friction term at the nominal point
-  VectorXs friction_p;    //!< Friction term at the disturbed point
-  MatrixXs dfriction_dx;  //!< Partial derivatives of the friction term w.r.t.
-                          //!< the state point
-  MatrixXs dfriction_dp;  //!< Partial derivatives of the friction term w.r.t.
-                          //!< the dynamics parameters
-  MatrixXs dtau_dp;       //!< Partial derivatives of the actuation model w.r.t.
-                          //!< the dynamics parameters
+  MatrixXs dtau_dp;  //!< Partial derivatives of the actuation model w.r.t.
+                     //!< the dynamics parameters
   std::shared_ptr<ParameterDataManager>
       parameter_data;            //!< Shared parameter-manager data
   std::shared_ptr<Base> data_0;  //!< The data that contains the final results

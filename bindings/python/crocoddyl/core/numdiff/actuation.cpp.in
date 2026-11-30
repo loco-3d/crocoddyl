@@ -102,17 +102,6 @@ struct ActuationDataNumDiffVisitor
             "dp", bp::make_getter(&Data::dp, bp::return_internal_reference<>()),
             "parameter disturbance.")
         .add_property(
-            "dfriction_dx",
-            bp::make_getter(&Data::dfriction_dx,
-                            bp::return_internal_reference<>()),
-            "partial derivatives of the friction term w.r.t. the state point.")
-        .add_property(
-            "dfriction_dp",
-            bp::make_getter(&Data::dfriction_dp,
-                            bp::return_internal_reference<>()),
-            "partial derivatives of the friction term w.r.t. the dynamics "
-            "parameters.")
-        .add_property(
             "dtau_dp",
             bp::make_getter(&Data::dtau_dp, bp::return_internal_reference<>()),
             "partial derivatives of the actuation model w.r.t. the dynamics "
