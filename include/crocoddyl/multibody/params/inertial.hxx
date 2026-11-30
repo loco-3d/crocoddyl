@@ -50,7 +50,7 @@ template <typename Scalar>
 std::vector<pinocchio::JointIndex>
 MultibodyInertialParamsTpl<Scalar>::resolveBodyIds(
     const std::vector<std::string>& body_names) const {
-  const std::shared_ptr<pinocchio::ModelTpl<Scalar> >& pin_model =
+  const std::shared_ptr<pinocchio::ModelTpl<Scalar>>& pin_model =
       state_multibody_->get_pinocchio();
   std::vector<pinocchio::JointIndex> ids;
   ids.reserve(body_names.size());
@@ -232,7 +232,7 @@ MultibodyInertialParamsTpl<Scalar>::rand() const {
 template <typename Scalar>
 void MultibodyInertialParamsTpl<Scalar>::changeBodyStatus(
     const std::string& body_name, const bool active) {
-  const std::shared_ptr<pinocchio::ModelTpl<Scalar> >& pin_model =
+  const std::shared_ptr<pinocchio::ModelTpl<Scalar>>& pin_model =
       state_multibody_->get_pinocchio();
   pinocchio::JointIndex joint_id = 0;
   if (pin_model->existJointName(body_name)) {
@@ -327,12 +327,16 @@ template <typename Scalar>
 template <typename NewScalar>
 MultibodyInertialParamsTpl<NewScalar> MultibodyInertialParamsTpl<Scalar>::cast()
     const {
-  typedef MultibodyInertialParamsTpl<NewScalar> ReturnType;
-  typedef StateMultibodyTpl<NewScalar> StateMultibodyNew;
-  ReturnType ret(std::make_shared<StateMultibodyNew>(
-                     state_multibody_->template cast<NewScalar>()),
-                 parametrization_->template cast<NewScalar>(),
-                 get_body_names());
+  return cast(std::make_shared<StateMultibodyTpl<NewScalar>>(
+      state_multibody_->template cast<NewScalar>()));
+}
+
+template <typename Scalar>
+template <typename NewScalar>
+MultibodyInertialParamsTpl<NewScalar> MultibodyInertialParamsTpl<Scalar>::cast(
+    const std::shared_ptr<StateMultibodyTpl<NewScalar>>& state) const {
+  MultibodyInertialParamsTpl<NewScalar> ret(
+      state, parametrization_->template cast<NewScalar>(), get_body_names());
   typename MathBaseTpl<NewScalar>::VectorXs lb =
       this->lb_.template cast<NewScalar>();
   typename MathBaseTpl<NewScalar>::VectorXs ub =

@@ -93,6 +93,12 @@ class ActuationMultibodyParamsTpl : public DynamicsParamsAbstractTpl<_Scalar> {
   template <typename NewScalar>
   ActuationMultibodyParamsTpl<NewScalar> cast() const;
 
+  /** @brief Cast the parameters using an already cast actuation model. */
+  template <typename NewScalar>
+  ActuationMultibodyParamsTpl<NewScalar> cast(
+      const std::shared_ptr<ActuationModelMultibodyTpl<NewScalar>>& actuation)
+      const;
+
   /** @brief Print the multibody-actuation parameter model */
   virtual void print(std::ostream& os) const override;
 

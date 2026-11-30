@@ -125,6 +125,11 @@ class MultibodyInertialParamsTpl : public DynamicsParamsAbstractTpl<_Scalar> {
   template <typename NewScalar>
   MultibodyInertialParamsTpl<NewScalar> cast() const;
 
+  /** @brief Cast the parameters using an already cast multibody state. */
+  template <typename NewScalar>
+  MultibodyInertialParamsTpl<NewScalar> cast(
+      const std::shared_ptr<StateMultibodyTpl<NewScalar>>& state) const;
+
   /** @brief Print dimensions, selection count and parametrization. */
   virtual void print(std::ostream& os) const override;
 
@@ -170,9 +175,9 @@ struct MultibodyInertialParamsDataTpl
       InertialParametrizationDataAbstract;
   typedef Eigen::Matrix<Scalar, 10, 1> Vector10s;
   typedef Eigen::Matrix<Scalar, 10, 10> Matrix10s;
-  typedef std::vector<Vector10s, Eigen::aligned_allocator<Vector10s> >
+  typedef std::vector<Vector10s, Eigen::aligned_allocator<Vector10s>>
       Vector10Vector;
-  typedef std::vector<Matrix10s, Eigen::aligned_allocator<Matrix10s> >
+  typedef std::vector<Matrix10s, Eigen::aligned_allocator<Matrix10s>>
       Matrix10Vector;
 
   static_assert(Vector10s::RowsAtCompileTime == 10 &&

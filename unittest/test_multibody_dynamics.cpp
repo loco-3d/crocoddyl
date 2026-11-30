@@ -522,7 +522,12 @@ void test_parameterized_control_and_estimation_modes() {
       Fixture::friction_actuation(state);
   const std::shared_ptr<ParameterManager> params =
       std::make_shared<ParameterManager>(state);
-  params->addParam("actuation", std::make_shared<ActuationParams>(actuation));
+  const auto actuation_params = std::make_shared<ActuationParams>(actuation);
+  actuation_params->set_lb(
+      VectorXs::Constant(actuation->get_np(), Scalar(-4.5)));
+  actuation_params->set_ub(
+      VectorXs::Constant(actuation->get_np(), Scalar(5.5)));
+  params->addParam("actuation", actuation_params);
   VectorXs p = params->zero();
   p.array() += Scalar(0.07);
   VectorXs x = state->zero();
@@ -604,6 +609,8 @@ void test_parameterized_control_and_estimation_modes() {
     BOOST_REQUIRE(casted_actuation != nullptr);
     BOOST_REQUIRE(casted_actuation_params != nullptr);
     BOOST_CHECK(casted_actuation_params->get_actuation() == casted_actuation);
+    BOOST_CHECK(casted_actuation_params->get_lb().isConstant(NewScalar(-4.5)));
+    BOOST_CHECK(casted_actuation_params->get_ub().isConstant(NewScalar(5.5)));
 #endif
 
     const std::shared_ptr<Constraints> inverse_constraints =
@@ -681,6 +688,8 @@ void test_parameterized_control_and_estimation_modes() {
     BOOST_REQUIRE(casted_inverse_params != nullptr);
     BOOST_CHECK(casted_inverse_params->get_actuation() ==
                 casted_inverse_actuation);
+    BOOST_CHECK(casted_inverse_params->get_lb().isConstant(NewScalar(-4.5)));
+    BOOST_CHECK(casted_inverse_params->get_ub().isConstant(NewScalar(5.5)));
 #endif
   }
 }

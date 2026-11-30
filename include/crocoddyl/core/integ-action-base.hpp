@@ -211,6 +211,11 @@ class IntegratedActionModelAbstractTpl
   void refresh_integrator_time();
   void refresh_constraint_bounds() const;
 
+  /** @brief Attach scalar-cast parameters to the target integrator. */
+  template <typename NewScalar>
+  void castParametersTo(
+      IntegratedActionModelAbstractTpl<NewScalar>& target) const;
+
   std::shared_ptr<DifferentialActionModelAbstract> differential_;
   std::shared_ptr<DynamicsModelAbstract> dynamics_;
   std::shared_ptr<CostModelSum> costs_;

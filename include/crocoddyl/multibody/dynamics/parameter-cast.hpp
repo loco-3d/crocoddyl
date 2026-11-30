@@ -63,23 +63,11 @@ std::shared_ptr<ParameterManagerTpl<NewScalar> > castDynamicsParameters(
             "Invalid call: multibody actuation parameters require a "
             "multibody actuation model");
       }
-      const ActuationParamsNew standalone =
-          actuation_param->template cast<NewScalar>();
-      const std::shared_ptr<ActuationParamsNew> coherent =
-          std::make_shared<ActuationParamsNew>(multibody_actuation);
-      coherent->set_lb(standalone.get_lb());
-      coherent->set_ub(standalone.get_ub());
-      casted_param = coherent;
+      casted_param = std::make_shared<ActuationParamsNew>(
+          actuation_param->cast(multibody_actuation));
     } else if (inertial_param != nullptr) {
-      const InertialParamsNew standalone =
-          inertial_param->template cast<NewScalar>();
-      const std::shared_ptr<InertialParamsNew> coherent =
-          std::make_shared<InertialParamsNew>(state,
-                                              standalone.get_parametrization(),
-                                              standalone.get_body_names());
-      coherent->set_lb(standalone.get_lb());
-      coherent->set_ub(standalone.get_ub());
-      casted_param = coherent;
+      casted_param =
+          std::make_shared<InertialParamsNew>(inertial_param->cast(state));
     } else {
       casted_param = std::dynamic_pointer_cast<DynamicsParamsNew>(
           it->second->get_param()->template cast<NewScalar>());

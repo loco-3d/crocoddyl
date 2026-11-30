@@ -87,10 +87,17 @@ template <typename Scalar>
 template <typename NewScalar>
 ActuationMultibodyParamsTpl<NewScalar>
 ActuationMultibodyParamsTpl<Scalar>::cast() const {
-  typedef ActuationMultibodyParamsTpl<NewScalar> ReturnType;
-  typedef ActuationModelMultibodyTpl<NewScalar> ActuationModelMultibodyNew;
-  ReturnType ret(std::make_shared<ActuationModelMultibodyNew>(
+  return cast(std::make_shared<ActuationModelMultibodyTpl<NewScalar>>(
       actuation_->template cast<NewScalar>()));
+}
+
+template <typename Scalar>
+template <typename NewScalar>
+ActuationMultibodyParamsTpl<NewScalar>
+ActuationMultibodyParamsTpl<Scalar>::cast(
+    const std::shared_ptr<ActuationModelMultibodyTpl<NewScalar>>& actuation)
+    const {
+  ActuationMultibodyParamsTpl<NewScalar> ret(actuation);
   ret.set_lb(this->lb_.template cast<NewScalar>());
   ret.set_ub(this->ub_.template cast<NewScalar>());
   return ret;

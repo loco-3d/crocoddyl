@@ -8,8 +8,6 @@
 // All rights reserved.
 ///////////////////////////////////////////////////////////////////////////////
 
-#include "crocoddyl/core/integrator/parameter-cast.hxx"
-
 namespace crocoddyl {
 
 template <typename Scalar>
@@ -604,15 +602,7 @@ IntegratedActionModelEulerTpl<Scalar>::cast() const {
                                       constraints_->template cast<NewScalar>())
                                 : nullptr,
         control_->template cast<NewScalar>(), casted_time);
-    if (params_ != nullptr) {
-      const std::shared_ptr<ParameterManagerTpl<NewScalar> > casted_params =
-          detail::cast_integrated_action_params<Scalar, NewScalar>(
-              params_, integrator_time_, casted_time, dynamics);
-      ret.set_params(ret.createData(casted_params->createData()),
-                     casted_params);
-      casted_time->set_time_step(
-          scalar_cast<NewScalar>(integrator_time_->get_time_step()));
-    }
+    this->template castParametersTo<NewScalar>(ret);
     return ret;
   } else if (control_) {
     ReturnType ret(differential_->template cast<NewScalar>(),
