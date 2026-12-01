@@ -368,7 +368,7 @@ class SolverFDDPTpl : public SolverAbstractTpl<_Scalar> {
   // Parameter estimation
 
   /**
-   * @brief Run the parametrized backward pass
+   * @brief Propagate parameter derivatives backward through each phase
    *
    * Computes Vp, Vpx and Vpp (value-function parameter derivatives) backward
    * within each phase. Direct parameter derivatives are restarted at phase
@@ -378,7 +378,7 @@ class SolverFDDPTpl : public SolverAbstractTpl<_Scalar> {
    *
    * Must be called after `backwardPass()` (it reuses K_, k_, Vx_, Vxx_).
    */
-  virtual void parametrizedBackwardPass();
+  virtual void phaseBackwardPass();
 
   /**
    * @brief Compute the parameter action-value terms Qp, Qpx, Qpp, Qpu

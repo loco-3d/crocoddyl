@@ -63,9 +63,9 @@ void SolverFDDPTpl<Scalar>::computeDirection(const bool recalc) {
   // Update the search direction associated with the batch's internal
   // constraints
   backwardPass();
-  // Parameter backward pass (only when problem has phases)
+  // Propagate parameter derivatives within each phase.
   if (n_phases_ > 0) {
-    parametrizedBackwardPass();
+    phaseBackwardPass();
     // Multi-phase needs dxs at phase boundaries before paramsPass
     if (n_phases_ > 1) {
       linearRollout();
@@ -1726,10 +1726,10 @@ bool SolverFDDPTpl<Scalar>::solve(const std::vector<VectorXs>& init_xs,
                                maxiter, is_feasible, reg_init);
 }
 
-// Parametrized backward pass
+// Phase backward pass
 
 template <typename Scalar>
-void SolverFDDPTpl<Scalar>::parametrizedBackwardPass() {
+void SolverFDDPTpl<Scalar>::phaseBackwardPass() {
   const std::shared_ptr<ActionDataAbstract>& d_T = problem_->get_terminalData();
   const std::size_t terminal_np = d_T->Lp.size();
   Vp_.back() = d_T->Lp;
