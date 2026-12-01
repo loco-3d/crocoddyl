@@ -301,9 +301,8 @@ class SolverIntroTpl : public SolverFDDPTpl<_Scalar> {
       Qxz_;  //!< Hessian of the reduced Hamiltonian \f$\mathbf{Q_{xz}}\f$
   std::vector<MatrixXs>
       Quz_;  //!< Hessian of the reduced Hamiltonian \f$\mathbf{Q_{uz}}\f$
-  std::vector<MatrixXs> QzzinvQzu_;
   std::vector<MatrixXs> Qpz_;
-  std::vector<MatrixXs> Qzx_;
+  MatrixXs Qzx_;  //!< State-feedback workspace for the sequential backward pass
   std::vector<MatrixXs> Pn_;
   std::vector<MatrixXs> QuuP_2Qpu_;
   std::vector<VectorXs>
