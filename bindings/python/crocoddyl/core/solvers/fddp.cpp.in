@@ -597,15 +597,14 @@ struct SolverFDDPVisitor : public bp::def_visitor<SolverFDDPVisitor<Model>> {
       "computes descent direction, and the forward-pass rollouts this new "    \
       "policy by integrating the system dynamics along a tuple of optimized "  \
       "control commands U*.\n"                                                 \
-      ":param shootingProblem: shooting problem (list of action models along " \
-      "trajectory.)",                                                          \
+      ":param problem: shooting or observation problem",                      \
       bp::init<std::shared_ptr<ProblemAbstract>,                               \
                bp::optional<DynamicsSolverType, EqualitySolverType,           \
                             ArrivalStateSolverType>>(                          \
           bp::args("self", "problem", "dyn_solver", "term_solver",            \
                    "astate_solver"),                                           \
           "Initialize the FDDP solver.\n\n"                                   \
-          ":param problem: shooting problem.\n"                                \
+          ":param problem: shooting or observation problem.\n"                 \
           ":param dyn_solver: type of dynamic solver (default FeasShoot)\n"   \
           ":param term_solver: type of terminal solver (default LuNull)\n"    \
           ":param astate_solver: type of arrival-state solver for parameter " \

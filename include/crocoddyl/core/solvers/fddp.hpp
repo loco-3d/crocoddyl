@@ -121,18 +121,7 @@ class SolverFDDPTpl : public SolverAbstractTpl<_Scalar> {
   /**
    * @brief Initialize the FDDP solver
    *
-   * @param[in] problem      Shooting problem
-   * @param[in] dyn_solver   Type of dynamic solver
-   * @param[in] term_solver  Type of terminal solver
-   */
-  explicit SolverFDDPTpl(std::shared_ptr<ShootingProblem> problem,
-                         const DynamicsSolverType dyn_solver = FeasShoot,
-                         const EqualitySolverType term_solver = LuNull);
-
-  /**
-   * @brief Initialize the FDDP solver for an abstract optimal-control problem
-   *
-   * @param[in] problem        Optimal control / estimation problem
+   * @param[in] problem        Shooting or observation problem
    * @param[in] dyn_solver     Type of dynamic solver
    * @param[in] term_solver    Type of terminal solver
    * @param[in] astate_solver  Type of arrival-state solver

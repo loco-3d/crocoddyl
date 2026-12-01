@@ -10,13 +10,6 @@
 namespace crocoddyl {
 
 template <typename Scalar>
-SolverFDDPTpl<Scalar>::SolverFDDPTpl(std::shared_ptr<ShootingProblem> problem,
-                                     const DynamicsSolverType dyn_solver,
-                                     const EqualitySolverType term_solver)
-    : SolverFDDPTpl(std::static_pointer_cast<ProblemAbstract>(problem),
-                    dyn_solver, term_solver, AStateNone) {}
-
-template <typename Scalar>
 SolverFDDPTpl<Scalar>::SolverFDDPTpl(std::shared_ptr<ProblemAbstract> problem,
                                      const DynamicsSolverType dyn_solver,
                                      const EqualitySolverType term_solver,
@@ -1057,10 +1050,8 @@ SolverFDDPTpl<NewScalar> SolverFDDPTpl<Scalar>::cast() const {
         "Invalid operation: parameterized problems cannot be cast by "
         "SolverFDDP.");
   }
-  ReturnType ret(
-      std::static_pointer_cast<ProblemAbstractTpl<NewScalar>>(
-          std::make_shared<ProblemType>(sp->template cast<NewScalar>())),
-      dyn_solver_, term_solver_, astate_solver_);
+  ReturnType ret(std::make_shared<ProblemType>(sp->template cast<NewScalar>()),
+                 dyn_solver_, term_solver_, astate_solver_);
   if (dyn_solver_ == HybridShoot && Ts_.size() > 1) {
     ret.set_dynamics_solver(dyn_solver_, Ts_[1] - Ts_[0]);
   }
