@@ -10,6 +10,8 @@
 #define BOOST_TEST_ALTERNATIVE_INIT_API
 
 #include <cmath>
+#include <cstring>
+#include <stdexcept>
 #include <type_traits>
 
 #include "crocoddyl/core/actions/lqr.hpp"
@@ -370,6 +372,99 @@ void check_parameterized_fddp() {
       solver.solve(fixture.xs, fixture.us, wrong_dimension, 0, true),
       crocoddyl::Exception);
 }
+
+#ifdef CROCODDYL_WITH_MULTITHREADING
+template <typename Solver>
+class PhaseBackwardProbe : public Solver {
+ public:
+  using Solver::Solver;
+
+  void parametrizedPolicy(const std::size_t t) override {
+    if (t == 0) workers = omp_get_num_threads();
+    if (fail) throw std::runtime_error(t < 2 ? "first phase" : "final phase");
+    Solver::parametrizedPolicy(t);
+  }
+
+  int workers = 1;
+  bool fail = false;
+};
+
+template <typename Matrix>
+void check_same_coefficients(const std::vector<Matrix>& serial,
+                             const std::vector<Matrix>& parallel) {
+  BOOST_REQUIRE_EQUAL(serial.size(), parallel.size());
+  for (std::size_t i = 0; i < serial.size(); ++i) {
+    BOOST_REQUIRE_EQUAL(serial[i].rows(), parallel[i].rows());
+    BOOST_REQUIRE_EQUAL(serial[i].cols(), parallel[i].cols());
+    if (serial[i].size() > 0) {
+      const std::size_t bytes = static_cast<std::size_t>(serial[i].size()) *
+                                sizeof(typename Matrix::Scalar);
+      BOOST_CHECK_EQUAL(
+          std::memcmp(serial[i].data(), parallel[i].data(), bytes), 0);
+    }
+  }
+}
+
+template <typename Scalar, typename Solver>
+void check_phase_backward_results(ParameterizedSolverFixture<Scalar>& fixture,
+                                  Solver& serial, Solver& parallel) {
+  typedef typename ParameterizedSolverFixture<Scalar>::VectorXs VectorXs;
+  std::vector<VectorXs> xs = fixture.xs;
+  xs[2][0] += Scalar(0.125);
+  const std::vector<VectorXs> ps{VectorXs::Constant(1, Scalar(0.15)),
+                                 VectorXs::Constant(2, Scalar(-0.2))};
+  fixture.problem->set_nthreads(1);
+  serial.solve(xs, fixture.us, ps, 0, false);
+  serial.computeDirection(true);
+  parallel.solve(xs, fixture.us, ps, 0, false);
+  parallel.calcDir();
+  fixture.problem->set_nthreads(2);
+  parallel.computeDirection(false);
+  BOOST_CHECK_EQUAL(serial.workers, 1);
+  if (!omp_get_dynamic() && omp_get_thread_limit() >= 2) {
+    BOOST_CHECK_EQUAL(parallel.workers, 2);
+  }
+
+  check_same_coefficients(serial.get_Vx(), parallel.get_Vx());
+  check_same_coefficients(serial.get_Qpu(), parallel.get_Qpu());
+  check_same_coefficients(serial.get_P(), parallel.get_P());
+  check_same_coefficients(serial.get_Vp(), parallel.get_Vp());
+  check_same_coefficients(serial.get_Vpp(), parallel.get_Vpp());
+  check_same_coefficients(serial.get_Vpx(), parallel.get_Vpx());
+  check_same_coefficients(serial.get_Vp_phase(), parallel.get_Vp_phase());
+  check_same_coefficients(serial.get_Vpp_phase(), parallel.get_Vpp_phase());
+  check_same_coefficients(serial.get_Vpx_phase(), parallel.get_Vpx_phase());
+  check_same_coefficients(serial.get_dps(), parallel.get_dps());
+  check_same_coefficients(serial.get_dxs(), parallel.get_dxs());
+  check_same_coefficients(serial.get_dus(), parallel.get_dus());
+}
+
+template <typename Scalar>
+void check_parallel_phase_backward_pass() {
+  typedef PhaseBackwardProbe<crocoddyl::SolverFDDPTpl<Scalar>> FDDP;
+  typedef PhaseBackwardProbe<crocoddyl::SolverIntroTpl<Scalar>> Intro;
+  ParameterizedSolverFixture<Scalar> fixture;
+  FDDP serial(fixture.problem);
+  FDDP parallel(fixture.problem);
+  check_phase_backward_results(fixture, serial, parallel);
+  parallel.fail = true;
+  BOOST_CHECK_EXCEPTION(parallel.phaseBackwardPass(), std::runtime_error,
+                        [](const std::runtime_error& e) {
+                          return std::string(e.what()) == "final phase";
+                        });
+  parallel.fail = false;
+  BOOST_CHECK_NO_THROW(parallel.phaseBackwardPass());
+
+  for (const auto equality_solver :
+       {crocoddyl::LuNull, crocoddyl::QrNull, crocoddyl::Schur}) {
+    fixture.problem->set_nthreads(1);
+    Intro serial_intro(fixture.problem, crocoddyl::FeasShoot, equality_solver);
+    Intro parallel_intro(fixture.problem, crocoddyl::FeasShoot,
+                         equality_solver);
+    check_phase_backward_results(fixture, serial_intro, parallel_intro);
+  }
+}
+#endif
 
 template <typename Scalar>
 void check_rejected_parameter_restoration() {
@@ -749,6 +844,10 @@ bool init_function() {
   test_suite* ts = BOOST_TEST_SUITE("test_parameterized_solvers");
   ts->add(BOOST_TEST_CASE(&check_parameterized_fddp<double>));
   ts->add(BOOST_TEST_CASE(&check_parameterized_fddp<float>));
+#ifdef CROCODDYL_WITH_MULTITHREADING
+  ts->add(BOOST_TEST_CASE(&check_parallel_phase_backward_pass<double>));
+  ts->add(BOOST_TEST_CASE(&check_parallel_phase_backward_pass<float>));
+#endif
   ts->add(BOOST_TEST_CASE(&check_quadratic_parameter_fddp<double>));
   ts->add(BOOST_TEST_CASE(&check_quadratic_parameter_fddp<float>));
   ts->add(BOOST_TEST_CASE(&check_quadratic_parameter_intro<double>));

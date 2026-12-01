@@ -376,6 +376,10 @@ class SolverFDDPTpl : public SolverAbstractTpl<_Scalar> {
    * phases. The phase-start results are stored in `Vp_phase_`, `Vpx_phase_`,
    * `Vpp_phase_` and `Vpx_f_phase_`.
    *
+   * With OpenMP, phases can run concurrently. Overrides of the parametrized
+   * per-node methods must be thread-safe and use node-local data or the current
+   * worker workspace for temporary storage.
+   *
    * Must be called after `backwardPass()` (it reuses K_, k_, Vx_, Vxx_).
    */
   virtual void phaseBackwardPass();
@@ -841,6 +845,32 @@ class SolverFDDPTpl : public SolverAbstractTpl<_Scalar> {
   void set_zero_upsilon(const bool zero_upsilon);
 
  protected:
+  struct PhaseBackwardWorkspace {
+    PhaseBackwardWorkspace(const std::size_t ndx, const std::size_t nu,
+                           const std::size_t np)
+        : FxTVxx(MatrixXs::Zero(ndx, ndx)),
+          FpTVxx(MatrixXs::Zero(np, ndx)),
+          FuTVxx(MatrixXs::Zero(nu, ndx)),
+          Vpp_sym(MatrixXs::Zero(np, np)),
+          Vp_next(VectorXs::Zero(np)),
+          Vpp_next(MatrixXs::Zero(np, np)),
+          Vpx_next(MatrixXs::Zero(np, ndx)),
+          Vpx_f_next(VectorXs::Zero(np)) {}
+
+    MatrixXs FxTVxx;
+    MatrixXs FpTVxx;
+    MatrixXs FuTVxx;
+    MatrixXs Vpp_sym;
+    VectorXs Vp_next;
+    MatrixXs Vpp_next;
+    MatrixXs Vpx_next;
+    VectorXs Vpx_f_next;
+  };
+
+  PhaseBackwardWorkspace& getPhaseBackwardWorkspace(const std::size_t t) {
+    return phase_backward_workspaces_[phase_backward_worker_[t]];
+  }
+
   /**
    * @brief Allocate all the internal data needed for the solver
    */
@@ -1011,14 +1041,6 @@ class SolverFDDPTpl : public SolverAbstractTpl<_Scalar> {
   std::vector<Eigen::JacobiSVD<MatrixXs>>
       Vpp_svd_;  //!< SVD workspaces for nullspace parameter branches
 
-  MatrixXs FxTVxx_param_;        //!< Scratch for Fx^T * Vxx in parameter pass
-  MatrixXs FpTVxx_param_;        //!< Scratch for Fp^T * Vxx in parameter pass
-  MatrixXs FuTVxx_param_;        //!< Scratch for Fu^T * Vxx in parameter pass
-  MatrixXs Vpp_sym_;             //!< Scratch for symmetrizing Vpp
-  VectorXs Vp_next_;             //!< Next-node parameter gradient scratch
-  MatrixXs Vpp_next_;            //!< Next-node parameter Hessian scratch
-  MatrixXs Vpx_next_;            //!< Next-node parameter-state Hessian scratch
-  VectorXs Vpx_f_next_;          //!< Next-node parameter-state gap product
   MatrixXs Vpc_next_;            //!< Next-node parameter-constraint scratch
   std::vector<VectorXs> qp_c_;   //!< QP linear terms, per phase
   std::vector<VectorXs> qp_x0_;  //!< Zero state used by parameter constraints
@@ -1109,6 +1131,12 @@ class SolverFDDPTpl : public SolverAbstractTpl<_Scalar> {
   using SolverAbstract::us_try_;
   using SolverAbstract::xs_;
   using SolverAbstract::xs_try_;
+
+ private:
+  void backwardPassPhase(const std::size_t phase, const std::size_t worker);
+
+  std::vector<PhaseBackwardWorkspace> phase_backward_workspaces_;
+  std::vector<std::size_t> phase_backward_worker_;  //!< Worker slot per node
 };
 
 }  // namespace crocoddyl

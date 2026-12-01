@@ -459,9 +459,10 @@ void SolverIntroTpl<Scalar>::parametrizedValueFunction(
     KQuu_2Qxu_[t] -= Qxu_[t];
   }
   const std::size_t np = model->get_np();
-  Vpp_sym_.topLeftCorner(np, np).noalias() =
+  auto& workspace = this->getPhaseBackwardWorkspace(t);
+  workspace.Vpp_sym.topLeftCorner(np, np).noalias() =
       Scalar(0.5) * (Vpp_[t] + Vpp_[t].transpose());
-  Vpp_[t] = Vpp_sym_.topLeftCorner(np, np);
+  Vpp_[t] = workspace.Vpp_sym.topLeftCorner(np, np);
   Vpx_f_[t].noalias() = Vpx_[t] * fs_[t];
   STOP_PROFILER("SolverIntro::parametrizedValueFunction");
 }

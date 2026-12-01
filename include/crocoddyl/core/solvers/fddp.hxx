@@ -7,6 +7,8 @@
 // All rights reserved.
 ///////////////////////////////////////////////////////////////////////////////
 
+#include <exception>
+
 namespace crocoddyl {
 
 template <typename Scalar>
@@ -1284,14 +1286,16 @@ void SolverFDDPTpl<Scalar>::allocateData() {
     kp_y_.resize(n_phases_);
     Kp_y_.resize(n_phases_);
     Vpp_svd_.resize(n_phases_);
-    FxTVxx_param_ = MatrixXs::Zero(ndx, ndx);
-    FpTVxx_param_ = MatrixXs::Zero(max_np, ndx);
-    FuTVxx_param_ = MatrixXs::Zero(max_nu, ndx);
-    Vpp_sym_ = MatrixXs::Zero(max_np, max_np);
-    Vp_next_ = VectorXs::Zero(max_np);
-    Vpp_next_ = MatrixXs::Zero(max_np, max_np);
-    Vpx_next_ = MatrixXs::Zero(max_np, ndx);
-    Vpx_f_next_ = VectorXs::Zero(max_np);
+    std::size_t workers = 1;
+#ifdef CROCODDYL_WITH_MULTITHREADING
+    workers = std::max(workers, std::min(n_phases_, problem_->get_nthreads()));
+#endif
+    phase_backward_workspaces_.clear();
+    phase_backward_workspaces_.reserve(workers);
+    for (std::size_t worker = 0; worker < workers; ++worker) {
+      phase_backward_workspaces_.emplace_back(ndx, max_nu, max_np);
+    }
+    phase_backward_worker_.assign(T, 0);
     Vpc_next_ = MatrixXs::Zero(max_np, nh_T);
     qp_c_.resize(n_phases_);
     qp_x0_.resize(n_phases_);
@@ -1730,6 +1734,8 @@ bool SolverFDDPTpl<Scalar>::solve(const std::vector<VectorXs>& init_xs,
 
 template <typename Scalar>
 void SolverFDDPTpl<Scalar>::phaseBackwardPass() {
+  if (n_phases_ == 0) return;
+  START_PROFILER("SolverFDDP::phaseBackwardPass");
   const std::shared_ptr<ActionDataAbstract>& d_T = problem_->get_terminalData();
   const std::size_t terminal_np = d_T->Lp.size();
   Vp_.back() = d_T->Lp;
@@ -1742,41 +1748,81 @@ void SolverFDDPTpl<Scalar>::phaseBackwardPass() {
   }
   Vpx_f_.back().noalias() = Vpx_.back() * fs_.back();
 
+#ifdef CROCODDYL_WITH_MULTITHREADING
+  const std::size_t workers = std::min(n_phases_, problem_->get_nthreads());
+  if (workers > 1) {
+    if (workers > phase_backward_workspaces_.size()) {
+      // The thread count can change after the solver was constructed.
+      phase_backward_workspaces_.reserve(workers);
+      phase_backward_workspaces_.resize(workers,
+                                        phase_backward_workspaces_.front());
+    }
+    std::exception_ptr failure;
+    std::size_t failed_phase = 0;
+#pragma omp parallel for num_threads(workers)
+    for (std::size_t i = 0; i < n_phases_; ++i) {
+      const std::size_t phase = n_phases_ - 1 - i;
+      try {
+        backwardPassPhase(phase,
+                          static_cast<std::size_t>(omp_get_thread_num()));
+      } catch (...) {
+#pragma omp critical(crocoddylPhaseBackwardError)
+        {
+          // Keep the error the reverse serial traversal would encounter first.
+          if (!failure || phase > failed_phase) {
+            failure = std::current_exception();
+            failed_phase = phase;
+          }
+        }
+      }
+    }
+    STOP_PROFILER("SolverFDDP::phaseBackwardPass");
+    if (failure) std::rethrow_exception(failure);
+    return;
+  }
+#endif
+  for (std::size_t phase = n_phases_; phase-- > 0;) {
+    backwardPassPhase(phase, 0);
+  }
+  STOP_PROFILER("SolverFDDP::phaseBackwardPass");
+}
+
+template <typename Scalar>
+void SolverFDDPTpl<Scalar>::backwardPassPhase(const std::size_t phase,
+                                              const std::size_t worker) {
   const std::vector<std::shared_ptr<ActionModelAbstract>>& models =
       problem_->get_runningModels();
   const std::vector<std::shared_ptr<ActionDataAbstract>>& datas =
       problem_->get_runningDatas();
-  const std::vector<std::size_t>& phase_starts = problem_->get_phase_idxs();
-  const std::vector<std::size_t>& phase_ends = problem_->get_phase_edxs();
-
-  for (std::size_t phase = n_phases_; phase-- > 0;) {
-    const std::size_t np = models[phase_starts[phase]]->get_np();
-    Vp_next_.setZero();
-    Vpp_next_.setZero();
-    Vpx_next_.setZero();
-    Vpx_f_next_.setZero();
-    if (phase + 1 == n_phases_) {
-      Vp_next_.head(np) = Vp_.back();
-      Vpp_next_.topLeftCorner(np, np) = Vpp_.back();
-      Vpx_next_.topRows(np) = Vpx_.back();
-      Vpx_f_next_.head(np) = Vpx_f_.back();
-    }
-    for (std::size_t t = phase_ends[phase]; t-- > phase_starts[phase];) {
-      const std::shared_ptr<ActionModelAbstract>& model = models[t];
-      parametrizedActionValueFunction(t, model, datas[t]);
-      parametrizedPolicy(t);
-      parametrizedValueFunction(t, model);
-      Vp_next_.head(np) = Vp_[t];
-      Vpp_next_.topLeftCorner(np, np) = Vpp_[t];
-      Vpx_next_.topRows(np) = Vpx_[t];
-      Vpx_f_next_.head(np) = Vpx_f_[t];
-    }
-    const std::size_t start = phase_starts[phase];
-    Vp_phase_[phase] = Vp_[start];
-    Vpp_phase_[phase] = Vpp_[start];
-    Vpx_phase_[phase] = Vpx_[start];
-    Vpx_f_phase_[phase] = Vpx_f_[start];
+  const std::size_t start = problem_->get_phase_idxs()[phase];
+  const std::size_t end = problem_->get_phase_edxs()[phase];
+  const std::size_t np = models[start]->get_np();
+  PhaseBackwardWorkspace& workspace = phase_backward_workspaces_[worker];
+  workspace.Vp_next.setZero();
+  workspace.Vpp_next.setZero();
+  workspace.Vpx_next.setZero();
+  workspace.Vpx_f_next.setZero();
+  if (phase + 1 == n_phases_) {
+    workspace.Vp_next.head(np) = Vp_.back();
+    workspace.Vpp_next.topLeftCorner(np, np) = Vpp_.back();
+    workspace.Vpx_next.topRows(np) = Vpx_.back();
+    workspace.Vpx_f_next.head(np) = Vpx_f_.back();
   }
+  for (std::size_t t = end; t-- > start;) {
+    phase_backward_worker_[t] = worker;
+    const std::shared_ptr<ActionModelAbstract>& model = models[t];
+    parametrizedActionValueFunction(t, model, datas[t]);
+    parametrizedPolicy(t);
+    parametrizedValueFunction(t, model);
+    workspace.Vp_next.head(np) = Vp_[t];
+    workspace.Vpp_next.topLeftCorner(np, np) = Vpp_[t];
+    workspace.Vpx_next.topRows(np) = Vpx_[t];
+    workspace.Vpx_f_next.head(np) = Vpx_f_[t];
+  }
+  Vp_phase_[phase] = Vp_[start];
+  Vpp_phase_[phase] = Vpp_[start];
+  Vpx_phase_[phase] = Vpx_[start];
+  Vpx_f_phase_[phase] = Vpx_f_[start];
 }
 
 // Parametrized action-value function
@@ -1788,35 +1834,34 @@ void SolverFDDPTpl<Scalar>::parametrizedActionValueFunction(
   const std::size_t nu = model->get_nu();
   const std::size_t np = model->get_np();
 
+  PhaseBackwardWorkspace& workspace = getPhaseBackwardWorkspace(t);
+
   // Vx_{t+1} + Vxx_{t+1} * f_{t+1}
   VectorXs& Vx_p = Vx_[t + 1];
   MatrixXs& Vxx_p = Vxx_[t + 1];
-
   Vx_p += Vxx_f_[t + 1];  // temporarily add gap term
 
-  FxTVxx_param_.noalias() = data->Fx.transpose() * Vxx_p;
-  FpTVxx_param_.topRows(np).noalias() = data->Fp.transpose() * Vxx_p;
+  workspace.FxTVxx.noalias() = data->Fx.transpose() * Vxx_p;
+  workspace.FpTVxx.topRows(np).noalias() = data->Fp.transpose() * Vxx_p;
 
-  Qp_[t].noalias() = data->Lp + Vp_next_.head(np) + Vpx_f_next_.head(np) +
+  Qp_[t].noalias() = data->Lp + workspace.Vp_next.head(np) +
+                     workspace.Vpx_f_next.head(np) +
                      data->Fp.transpose() * Vx_p;
 
-  Qpx_[t].noalias() = data->Lpx + Vpx_next_.topRows(np) * data->Fx;
-  Qpx_[t].noalias() += data->Fp.transpose() * FxTVxx_param_.transpose();
-
-  Qpp_[t].noalias() = data->Lpp + Vpp_next_.topLeftCorner(np, np);
-  Qpp_[t].noalias() +=
-      Scalar(2.) * data->Fp.transpose() * Vpx_next_.topRows(np).transpose();
-  Qpp_[t].noalias() += FpTVxx_param_.topRows(np) * data->Fp;
-
+  Qpx_[t].noalias() = data->Lpx + workspace.Vpx_next.topRows(np) * data->Fx;
+  Qpx_[t].noalias() += data->Fp.transpose() * workspace.FxTVxx.transpose();
+  Qpp_[t].noalias() = data->Lpp + workspace.Vpp_next.topLeftCorner(np, np);
+  Qpp_[t].noalias() += Scalar(2.) * data->Fp.transpose() *
+                       workspace.Vpx_next.topRows(np).transpose();
+  Qpp_[t].noalias() += workspace.FpTVxx.topRows(np) * data->Fp;
   if (nu != 0) {
-    FuTVxx_param_.topRows(static_cast<Eigen::Index>(nu)).noalias() =
+    workspace.FuTVxx.topRows(static_cast<Eigen::Index>(nu)).noalias() =
         data->Fu.transpose() * Vxx_p;
-    Qpu_[t].noalias() = data->Lpu + Vpx_next_.topRows(np) * data->Fu;
+    Qpu_[t].noalias() = data->Lpu + workspace.Vpx_next.topRows(np) * data->Fu;
     Qpu_[t].noalias() +=
         data->Fp.transpose() *
-        FuTVxx_param_.topRows(static_cast<Eigen::Index>(nu)).transpose();
+        workspace.FuTVxx.topRows(static_cast<Eigen::Index>(nu)).transpose();
   }
-
   // Restore
   Vx_p -= Vxx_f_[t + 1];
 }
@@ -1848,9 +1893,10 @@ void SolverFDDPTpl<Scalar>::parametrizedValueFunction(
     Vpx_[t].noalias() -= Qpu_[t] * K_[t];
   }
   const std::size_t np = model->get_np();
-  Vpp_sym_.topLeftCorner(np, np).noalias() =
+  PhaseBackwardWorkspace& workspace = getPhaseBackwardWorkspace(t);
+  workspace.Vpp_sym.topLeftCorner(np, np).noalias() =
       Scalar(0.5) * (Vpp_[t] + Vpp_[t].transpose());
-  Vpp_[t] = Vpp_sym_.topLeftCorner(np, np);
+  Vpp_[t] = workspace.Vpp_sym.topLeftCorner(np, np);
   Vpx_f_[t].noalias() = Vpx_[t] * fs_[t];
 }
 

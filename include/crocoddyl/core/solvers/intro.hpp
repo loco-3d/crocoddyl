@@ -264,7 +264,6 @@ class SolverIntroTpl : public SolverFDDPTpl<_Scalar> {
   using SolverFDDP::upsilon_decfactor_;
   using SolverFDDP::Vp_;
   using SolverFDDP::Vpp_;
-  using SolverFDDP::Vpp_sym_;
   using SolverFDDP::Vpx_;
   using SolverFDDP::Vpx_f_;
   using SolverFDDP::Vx_;
