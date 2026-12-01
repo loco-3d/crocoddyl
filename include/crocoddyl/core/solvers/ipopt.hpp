@@ -1,7 +1,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 // BSD 3-Clause License
 //
-// Copyright (C) 2022-2025, IRI: CSIC-UPC, Heriot-Watt University
+// Copyright (C) 2022-2026, IRI: CSIC-UPC, Heriot-Watt University
 // Copyright note valid unless otherwise stated in individual files.
 // All rights reserved.
 ///////////////////////////////////////////////////////////////////////////////
@@ -22,8 +22,10 @@ namespace crocoddyl {
 /**
  * @brief Ipopt solver
  *
- * This solver solves the optimal control problem by transcribing with the
- * multiple shooting approach.
+ * This solver transcribes a shooting or observation problem using multiple
+ * shooting. It supports control bounds, running, terminal and phase
+ * constraints, and one decision vector of model parameters per phase.
+ * Model constraints and phase parameters use a limited-memory Hessian.
  *
  * \sa `solve()`
  */
@@ -34,7 +36,6 @@ class SolverIpopt : public SolverAbstractTpl<Ipopt::Number> {
 
   typedef Ipopt::Number Scalar;
   typedef SolverAbstractTpl<Scalar> SolverAbstract;
-  typedef ShootingProblemTpl<Scalar> ShootingProblem;
   typedef IpoptInterfaceTpl<Scalar> IpoptInterface;
   typedef MathBaseTpl<Scalar> MathBase;
   typedef typename MathBase::VectorXs VectorXs;
@@ -46,17 +47,22 @@ class SolverIpopt : public SolverAbstractTpl<Ipopt::Number> {
   /**
    * @brief Initialize the Ipopt solver
    *
-   * @param[in]  problem solver to be diagnostic
+   * @param[in] problem Shooting or observation problem
+   * @param[in] fix_initial_state Fix the first state to the problem's x0
    */
-  SolverIpopt(std::shared_ptr<ShootingProblem> problem);
+  explicit SolverIpopt(std::shared_ptr<ProblemAbstract> problem,
+                       bool fix_initial_state = true);
   ~SolverIpopt() = default;
 
   bool solve(const std::vector<VectorXs>& init_xs,
              const std::vector<VectorXs>& init_us,
-             const std::vector<VectorXs>& init_p,
+             const std::vector<VectorXs>& init_ps,
              const std::size_t maxiter = 100, const bool is_feasible = false,
              const Scalar reg_init = Scalar(1e-9)) override;
   virtual void resizeData() override;
+
+  /** @brief Return the optimized parameter vector for each phase */
+  const std::vector<VectorXs>& get_ps() const;
 
   /**
    * @brief Set a string ipopt option
@@ -80,6 +86,7 @@ class SolverIpopt : public SolverAbstractTpl<Ipopt::Number> {
   Ipopt::SmartPtr<IpoptInterface> ipopt_iface_;
   Ipopt::SmartPtr<Ipopt::IpoptApplication> ipopt_app_;
   Ipopt::ApplicationReturnStatus ipopt_status_;
+  bool custom_hessian_approximation_;
 
   virtual void computeDirection(const bool recalc) override;
   virtual Scalar tryStep(const Scalar steplength = Scalar(1.)) override;

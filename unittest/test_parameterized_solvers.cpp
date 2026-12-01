@@ -22,6 +22,10 @@
 #include "crocoddyl/core/residuals/parameters.hpp"
 #include "crocoddyl/core/solvers/fddp.hpp"
 #include "crocoddyl/core/solvers/intro.hpp"
+#ifdef CROCODDYL_WITH_IPOPT
+#include "crocoddyl/core/optctrl/observation.hpp"
+#include "crocoddyl/core/solvers/ipopt.hpp"
+#endif
 #include "crocoddyl/multibody/dynamics/impulse-forward.hpp"
 #include "crocoddyl/multibody/implicit-constraints/bilateral-contact.hpp"
 #include "crocoddyl/multibody/implicit-constraints/multiple-implicit-constraints.hpp"
@@ -887,6 +891,305 @@ void check_legacy_constructors_and_casts() {
       crocoddyl::Exception);
 }
 
+#ifdef CROCODDYL_WITH_IPOPT
+void check_ipopt_evaluation_reuse() {
+  struct CountingLQR : crocoddyl::ActionModelLQR {
+    using LQR = crocoddyl::ActionModelLQR;
+    using LQR::LQR;
+
+    void calc(const std::shared_ptr<ActionDataAbstract>& data,
+              const Eigen::Ref<const VectorXs>& x,
+              const Eigen::Ref<const VectorXs>& u) override {
+      ++calc_calls;
+      LQR::calc(data, x, u);
+    }
+
+    void calc(const std::shared_ptr<ActionDataAbstract>& data,
+              const Eigen::Ref<const VectorXs>& x) override {
+      ++calc_calls;
+      LQR::calc(data, x);
+    }
+
+    void calcDiff(const std::shared_ptr<ActionDataAbstract>& data,
+                  const Eigen::Ref<const VectorXs>& x,
+                  const Eigen::Ref<const VectorXs>& u) override {
+      ++derivative_calls;
+      LQR::calcDiff(data, x, u);
+    }
+
+    void calcDiff(const std::shared_ptr<ActionDataAbstract>& data,
+                  const Eigen::Ref<const VectorXs>& x) override {
+      ++derivative_calls;
+      LQR::calcDiff(data, x);
+    }
+
+    int calc_calls = 0;
+    int derivative_calls = 0;
+  };
+
+  auto running = std::make_shared<CountingLQR>(1, 1);
+  auto terminal = std::make_shared<CountingLQR>(1, 0);
+  auto problem = std::make_shared<crocoddyl::ShootingProblem>(
+      Eigen::VectorXd::Zero(1),
+      std::vector<std::shared_ptr<crocoddyl::ActionModelAbstract>>{running},
+      terminal);
+  problem->set_nthreads(1);
+  crocoddyl::IpoptInterface iface(problem);
+  Ipopt::Index n, m, njac, nhess;
+  Ipopt::TNLP::IndexStyleEnum style;
+  BOOST_REQUIRE(iface.get_nlp_info(n, m, njac, nhess, style));
+  Eigen::VectorXd x = Eigen::VectorXd::Zero(n);
+  Eigen::VectorXd constraints(m), grad(n), jac(njac), hess(nhess);
+  double cost;
+  BOOST_REQUIRE(iface.eval_f(n, x.data(), true, cost));
+  BOOST_REQUIRE(iface.eval_g(n, x.data(), false, m, constraints.data()));
+  BOOST_REQUIRE(iface.eval_grad_f(n, x.data(), false, grad.data()));
+  BOOST_REQUIRE(iface.eval_jac_g(n, x.data(), false, m, njac, nullptr, nullptr,
+                                 jac.data()));
+  BOOST_REQUIRE(iface.eval_h(n, x.data(), false, 1., m, nullptr, false, nhess,
+                             nullptr, nullptr, hess.data()));
+  for (const auto& model : {running, terminal}) {
+    BOOST_CHECK_EQUAL(model->calc_calls, 1);
+    BOOST_CHECK_EQUAL(model->derivative_calls, 1);
+  }
+
+  x[0] = 0.1;
+  BOOST_REQUIRE(iface.eval_grad_f(n, x.data(), true, grad.data()));
+  iface.set_xs({Eigen::VectorXd::Ones(1), Eigen::VectorXd::Zero(1)});
+  BOOST_REQUIRE(iface.eval_g(n, x.data(), false, m, constraints.data()));
+  for (const auto& model : {running, terminal}) {
+    BOOST_CHECK_EQUAL(model->calc_calls, 3);
+    BOOST_CHECK_EQUAL(model->derivative_calls, 2);
+  }
+}
+
+class IpoptLQRObserver : public crocoddyl::ObserverModelAbstract {
+ public:
+  CROCODDYL_BASE_DERIVED_CAST(crocoddyl::ActionModelBase, IpoptLQRObserver)
+
+  explicit IpoptLQRObserver(
+      const std::shared_ptr<crocoddyl::ActionModelLQR>& model)
+      : crocoddyl::ObserverModelAbstract(model->get_state(), 1, model->get_nu(),
+                                         model->get_nr(), model->get_ng(),
+                                         model->get_nh(), model->get_ng_T(),
+                                         model->get_nh_T(), model->get_np()),
+        model_(model) {
+    set_g_lb(model->get_g_lb());
+    set_g_ub(model->get_g_ub());
+    set_u_lb(model->get_u_lb());
+    set_u_ub(model->get_u_ub());
+  }
+
+  void calc(const std::shared_ptr<ActionDataAbstract>& data,
+            const Eigen::Ref<const VectorXs>& x,
+            const Eigen::Ref<const VectorXs>& u) override {
+    model_->calc(data, x, u);
+    data->xnext += tau_meas_;
+  }
+
+  void calc(const std::shared_ptr<ActionDataAbstract>& data,
+            const Eigen::Ref<const VectorXs>& x) override {
+    model_->calc(data, x);
+  }
+
+  void calcDiff(const std::shared_ptr<ActionDataAbstract>& data,
+                const Eigen::Ref<const VectorXs>& x,
+                const Eigen::Ref<const VectorXs>& u) override {
+    model_->calcDiff(data, x, u);
+  }
+
+  void calcDiff(const std::shared_ptr<ActionDataAbstract>& data,
+                const Eigen::Ref<const VectorXs>& x) override {
+    model_->calcDiff(data, x);
+  }
+
+  std::shared_ptr<ActionDataAbstract> createData() override {
+    return model_->createData();
+  }
+
+  std::shared_ptr<ActionDataAbstract> createData(
+      const std::shared_ptr<ParameterDataManager>& params_data) override {
+    return model_->createData(params_data);
+  }
+
+  void set_params(const std::shared_ptr<ActionDataAbstract>& data,
+                  std::shared_ptr<ParameterManager> params) override {
+    model_->set_params(data, params);
+  }
+
+  void update_p(const std::shared_ptr<ActionDataAbstract>& data,
+                const Eigen::Ref<const VectorXs>& p) override {
+    model_->update_p(data, p);
+  }
+
+ private:
+  std::shared_ptr<crocoddyl::ActionModelLQR> model_;
+};
+
+void check_ipopt_derivatives(
+    const std::shared_ptr<crocoddyl::ProblemAbstract>& problem,
+    bool fix_initial_state) {
+  crocoddyl::IpoptInterface iface(problem, fix_initial_state);
+  Ipopt::Index n, m, njac, nhess;
+  Ipopt::TNLP::IndexStyleEnum style;
+  BOOST_REQUIRE(iface.get_nlp_info(n, m, njac, nhess, style));
+
+  Eigen::VectorXd x = Eigen::VectorXd::LinSpaced(n, -0.17, 0.23);
+  Eigen::VectorXd grad(n), entries(njac);
+  std::vector<Ipopt::Index> rows(njac), cols(njac);
+  BOOST_REQUIRE(iface.eval_grad_f(n, x.data(), true, grad.data()));
+  BOOST_REQUIRE(iface.eval_jac_g(n, nullptr, false, m, njac, rows.data(),
+                                 cols.data(), nullptr));
+  BOOST_REQUIRE(iface.eval_jac_g(n, x.data(), false, m, njac, nullptr, nullptr,
+                                 entries.data()));
+  Eigen::MatrixXd jac = Eigen::MatrixXd::Zero(m, n);
+  for (Ipopt::Index i = 0; i < njac; ++i) {
+    jac(rows[i], cols[i]) += entries[i];
+  }
+
+  const double eps = 1e-6;
+  Eigen::VectorXd plus(m), minus(m);
+  for (Ipopt::Index i = 0; i < n; ++i) {
+    double cost_plus, cost_minus;
+    const double center = x[i];
+    x[i] = center + eps;
+    BOOST_REQUIRE(iface.eval_f(n, x.data(), true, cost_plus));
+    BOOST_REQUIRE(iface.eval_g(n, x.data(), false, m, plus.data()));
+    x[i] = center - eps;
+    BOOST_REQUIRE(iface.eval_f(n, x.data(), true, cost_minus));
+    BOOST_REQUIRE(iface.eval_g(n, x.data(), false, m, minus.data()));
+    x[i] = center;
+    BOOST_CHECK_SMALL((cost_plus - cost_minus) / (2 * eps) - grad[i], 1e-7);
+    BOOST_CHECK(((plus - minus) / (2 * eps) - jac.col(i)).isZero(1e-7));
+  }
+}
+
+void check_ipopt_constraints(bool observation, bool parametrized) {
+  using namespace crocoddyl;
+  using Eigen::MatrixXd;
+  using Eigen::VectorXd;
+  const std::size_t np0 = parametrized ? 1 : 0;
+  const std::size_t np1 = parametrized ? 2 : 0;
+  auto first = std::make_shared<ActionModelLQR>(1, 1, np0, 1, 1);
+  auto second = std::make_shared<ActionModelLQR>(1, 1, np1, 1, 0);
+  auto terminal = std::make_shared<ActionModelLQR>(1, 0, np1, 1, 1);
+  MatrixXd H0 = MatrixXd::Zero(1, 2 + np0);
+  H0(0, observation ? 0 : 1) = 1.;
+  first->set_H(H0);
+  first->set_h(VectorXd::Constant(1, observation ? -0.1 : -0.2));
+  MatrixXd HT = MatrixXd::Ones(1, 1 + np1);
+  terminal->set_H(HT);
+  terminal->set_h(VectorXd::Constant(1, -0.4));
+  for (const auto& model : {first, second, terminal}) {
+    model->set_G(
+        MatrixXd::Constant(1, 1 + model->get_nu() + model->get_np(), 0.5));
+    model->set_g_lb(VectorXd::Constant(1, -1.));
+    model->set_g_ub(VectorXd::Constant(1, 0.5));
+  }
+  first->set_u_lb(VectorXd::Constant(1, 0.05));
+  second->set_u_lb(VectorXd::Constant(1, -0.3));
+  second->set_u_ub(VectorXd::Constant(1, 0.3));
+
+  std::vector<std::shared_ptr<ParameterPhaseModel>> phase_models;
+  std::vector<VectorXd> init_ps;
+  if (parametrized) {
+    for (const auto& model : {first, second}) {
+      auto params = std::make_shared<ParameterManager>(model->get_state());
+      params->addParam("lqr", std::make_shared<LQRParams>(model->get_state(),
+                                                          model->get_np()));
+      auto constraints = std::make_shared<ConstraintModelManager>(
+          model->get_state(), model->get_nu(), model->get_np());
+      if (model == first) {
+        auto residual = std::make_shared<ResidualModelParameters>(
+            model->get_state(), VectorXd::Constant(np0, 0.15), 1);
+        constraints->addConstraint("parameters",
+                                   std::make_shared<ConstraintModelResidual>(
+                                       model->get_state(), residual));
+      } else {
+        auto residual = std::make_shared<ResidualModelParameters>(
+            model->get_state(), VectorXd::Zero(np1), 1);
+        VectorXd lb(np1);
+        lb << 0.05, -0.25;
+        constraints->addConstraint("parameters",
+                                   std::make_shared<ConstraintModelResidual>(
+                                       model->get_state(), residual, lb,
+                                       VectorXd::Constant(np1, 0.35)));
+      }
+      phase_models.push_back(
+          std::make_shared<ParameterPhaseModel>(params, constraints));
+      init_ps.push_back(VectorXd::Constant(model->get_np(), -0.1));
+    }
+  }
+
+  const VectorXd x0 = VectorXd::Zero(1);
+  std::shared_ptr<ProblemAbstract> problem;
+  if (observation) {
+    const std::vector<VectorXd> torques(2, VectorXd::Constant(1, 0.05));
+    problem = std::make_shared<ObservationProblem>(
+        x0, torques,
+        std::vector<std::vector<std::shared_ptr<ObserverModelAbstract>>>{
+            {std::make_shared<IpoptLQRObserver>(first)},
+            {std::make_shared<IpoptLQRObserver>(second)}},
+        std::make_shared<IpoptLQRObserver>(terminal), phase_models);
+  } else if (parametrized) {
+    problem = std::make_shared<ShootingProblem>(
+        x0,
+        std::vector<std::vector<std::shared_ptr<ActionModelAbstract>>>{
+            {first}, {second}},
+        terminal, phase_models);
+  } else {
+    problem = std::make_shared<ShootingProblem>(
+        x0, std::vector<std::shared_ptr<ActionModelAbstract>>{first, second},
+        terminal);
+  }
+  problem->set_nthreads(1);
+  if (parametrized) check_ipopt_derivatives(problem, !observation);
+
+  SolverIpopt solver(problem, !observation);
+  solver.setStringIpoptOption("sb", "yes");
+  solver.set_th_stop(1e-9);
+  BOOST_REQUIRE(solver.solve({}, {}, init_ps, 100, false));
+  const auto& xs = solver.get_xs();
+  const auto& us = solver.get_us();
+  const double tol = 1e-7;
+  BOOST_CHECK_SMALL(xs[0][0] - (observation ? 0.1 : 0.), tol);
+  BOOST_CHECK_SMALL(problem->calc(xs, us) - solver.get_cost(), tol);
+  const auto checkConstraints = [&](const auto& data, const VectorXd& lb,
+                                    const VectorXd& ub) {
+    BOOST_CHECK(data.h.isZero(tol));
+    BOOST_CHECK((data.g.array() >= lb.array() - tol).all());
+    BOOST_CHECK((data.g.array() <= ub.array() + tol).all());
+  };
+  for (std::size_t t = 0; t < problem->get_T(); ++t) {
+    const auto& model = problem->get_runningModels()[t];
+    const auto& data = problem->get_runningDatas()[t];
+    BOOST_CHECK((data->xnext - xs[t + 1]).isZero(tol));
+    checkConstraints(*data, model->get_g_lb(), model->get_g_ub());
+  }
+  BOOST_CHECK_GE(us[0][0], 0.05 - tol);
+  BOOST_CHECK_LE(std::abs(us[1][0]), 0.3 + tol);
+  checkConstraints(*problem->get_terminalData(), terminal->get_g_lb(),
+                   terminal->get_g_ub());
+  BOOST_REQUIRE_EQUAL(solver.get_ps().size(), phase_models.size());
+  for (std::size_t i = 0; i < phase_models.size(); ++i) {
+    const auto& manager = phase_models[i]->get_constraints();
+    const auto& data = problem->get_paramsData()[i];
+    BOOST_CHECK(data->params->params->p.isApprox(solver.get_ps()[i], tol));
+    checkConstraints(*data->constraints, manager->get_lb(), manager->get_ub());
+  }
+}
+
+void check_ipopt_shooting() {
+  check_ipopt_constraints(false, false);
+  check_ipopt_constraints(false, true);
+}
+
+void check_ipopt_observation() {
+  check_ipopt_constraints(true, false);
+  check_ipopt_constraints(true, true);
+}
+#endif  // CROCODDYL_WITH_IPOPT
+
 }  // namespace
 
 bool init_function() {
@@ -923,6 +1226,11 @@ bool init_function() {
   ts->add(BOOST_TEST_CASE(&check_impulse_node_solvers<float>));
   ts->add(BOOST_TEST_CASE(&check_legacy_constructors_and_casts<double>));
   ts->add(BOOST_TEST_CASE(&check_legacy_constructors_and_casts<float>));
+#ifdef CROCODDYL_WITH_IPOPT
+  ts->add(BOOST_TEST_CASE(&check_ipopt_evaluation_reuse));
+  ts->add(BOOST_TEST_CASE(&check_ipopt_shooting));
+  ts->add(BOOST_TEST_CASE(&check_ipopt_observation));
+#endif
   framework::master_test_suite().add(ts);
   return true;
 }

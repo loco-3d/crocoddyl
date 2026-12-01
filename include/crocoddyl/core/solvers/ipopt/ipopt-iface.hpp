@@ -1,7 +1,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 // BSD 3-Clause License
 //
-// Copyright (C) 2022-2025, IRI: CSIC-UPC, Heriot-Watt University
+// Copyright (C) 2022-2026, IRI: CSIC-UPC, Heriot-Watt University
 // Copyright note valid unless otherwise stated in individual files.
 // All rights reserved.
 ///////////////////////////////////////////////////////////////////////////////
@@ -13,12 +13,12 @@
 #include <IpTNLP.hpp>
 #undef HAVE_CSTDDEF
 
-#include "crocoddyl/core/optctrl/shooting.hpp"
+#include "crocoddyl/core/optctrl/problem-abstract.hpp"
 
 namespace crocoddyl {
 
 /**
- * @brief Class for interfacing a crocoddyl::ShootingProblem with IPOPT
+ * @brief Class for interfacing shooting and observation problems with IPOPT
  *
  * This class implements the pure virtual functions from Ipopt::TNLP to solve
  * the optimal control problem in `problem_` using a multiple shooting approach.
@@ -42,14 +42,18 @@ namespace crocoddyl {
  *
  * The Ipopt decision vector is built as follows: \f$x = [ \mathbf{\Delta
  * x}_0^\top, \mathbf{u}_0^\top, \mathbf{\Delta x}_1^\top, \mathbf{u}_1^\top,
- * \dots, \mathbf{\Delta x}_N^\top ]\f$
+ * \dots, \mathbf{\Delta x}_N^\top, \mathbf{p}_0^\top, \dots,
+ * \mathbf{p}_{n_{\mathrm{phases}}-1}^\top ]\f$
  *
  * Dynamic constraints are posed as: \f$(\mathbf{x}^0_{k+1} \oplus
  * \mathbf{\Delta x}_{k+1}) \ominus \mathbf{f}(\mathbf{x}_{k}^0 \oplus
  * \mathbf{\Delta x}_{k}, \mathbf{u}_k) = \mathbf{0}\f$
  *
- * Initial condition: \f$ \mathbf{x}(0) \ominus (\mathbf{x}_{k}^0 \oplus
+ * Fixed initial condition: \f$ \mathbf{x}(0) \ominus (\mathbf{x}_{k}^0 \oplus
  * \mathbf{\Delta x}_{k}) = \mathbf{0}\f$
+ *
+ * Phase constraints use the state and control at the first node of the
+ * phase. Terminal costs and constraints use the final phase's parameters.
  *
  * Documentation of the methods has been extracted from Ipopt::TNLP.hpp file
  *
@@ -63,18 +67,26 @@ class IpoptInterfaceTpl : public Ipopt::TNLP {
 
   typedef _Scalar Scalar;
   typedef ShootingProblemTpl<Scalar> ShootingProblem;
-  typedef typename ShootingProblem::ActionModelAbstract ActionModelAbstract;
-  typedef typename ShootingProblem::ActionDataAbstract ActionDataAbstract;
+  typedef ProblemAbstractTpl<Scalar> ProblemAbstract;
+  typedef typename ProblemAbstract::ActionModelAbstract ActionModelAbstract;
+  typedef typename ProblemAbstract::ActionDataAbstract ActionDataAbstract;
+  typedef typename ProblemAbstract::ParameterPhaseModel ParameterPhaseModel;
+  typedef typename ParameterPhaseModel::ConstraintModelManager
+      ConstraintModelManager;
   typedef IpoptInterfaceDataTpl<Scalar> IpoptInterfaceData;
   typedef MathBaseTpl<Scalar> MathBase;
   typedef typename MathBase::VectorXs VectorXs;
+  typedef typename MathBase::MatrixXs MatrixXs;
+  typedef typename MathBase::MatrixXsRowMajor MatrixXsRowMajor;
 
   /**
    * @brief Initialize the Ipopt interface
    *
-   * @param[in] problem  Crocoddyl shooting problem
+   * @param[in] problem Crocoddyl shooting or observation problem
+   * @param[in] fix_initial_state Constrain the first state to the problem's x0
    */
-  IpoptInterfaceTpl(const std::shared_ptr<ShootingProblem>& problem);
+  explicit IpoptInterfaceTpl(const std::shared_ptr<ProblemAbstract>& problem,
+                             bool fix_initial_state = true);
 
   virtual ~IpoptInterfaceTpl() = default;
 
@@ -427,8 +439,7 @@ class IpoptInterfaceTpl : public Ipopt::TNLP {
   void resizeData();
 
   /**
-   * @brief Return the total number of optimization variables (states and
-   * controls)
+   * @brief Return the number of state, control, and phase parameter variables
    */
   std::size_t get_nvar() const;
 
@@ -447,10 +458,11 @@ class IpoptInterfaceTpl : public Ipopt::TNLP {
    */
   const std::vector<VectorXs>& get_us() const;
 
-  /**
-   * @brief Return the crocoddyl::ShootingProblem to be solved
-   */
-  const std::shared_ptr<ShootingProblem>& get_problem() const;
+  /** @brief Return the parameter vector for each phase */
+  const std::vector<VectorXs>& get_ps() const;
+
+  /** @brief Return the problem to be solved */
+  const std::shared_ptr<ProblemAbstract>& get_problem() const;
 
   Scalar get_cost() const;
 
@@ -464,15 +476,58 @@ class IpoptInterfaceTpl : public Ipopt::TNLP {
    */
   void set_us(const std::vector<VectorXs>& us);
 
+  /** @brief Set the phase warm start or use the problem's current parameters */
+  void set_ps(const std::vector<VectorXs>& ps);
+
+  /** @brief Apply the stored phase parameters to the problem */
+  void restoreParameters();
+
+  /** @brief Return whether the legacy objective Hessian can be used */
+  bool hasObjectiveHessian() const;
+
  private:
-  std::shared_ptr<ShootingProblem> problem_;  //!< Optimal control problem
-  std::vector<VectorXs> xs_;                  //!< Vector of states
-  std::vector<VectorXs> us_;                  //!< Vector of controls
-  std::vector<std::size_t> ixu_;              //!< Index of at node i
-  std::size_t nvar_;                          //!< Number of NLP variables
-  std::size_t nconst_;                        //!< Number of the NLP constraints
-  std::vector<std::shared_ptr<IpoptInterfaceData>> datas_;  //!< Vector of Datas
-  Scalar cost_;                                             //!< Total cost
+  struct ConstraintLayout {
+    std::size_t row;
+    std::size_t ng;
+    std::size_t nh;
+  };
+
+  struct NodeLayout {
+    std::size_t offset;
+    std::size_t nu;
+    std::size_t phase;
+    ConstraintLayout constraints;
+  };
+
+  struct PhaseLayout {
+    std::size_t offset;
+    std::size_t np;
+    std::size_t start;
+    ConstraintLayout constraints;
+  };
+
+  enum class Evaluation { None, Values, Derivatives };
+
+  const std::shared_ptr<ActionModelAbstract>& nodeModel(std::size_t t) const;
+  const std::shared_ptr<ActionDataAbstract>& nodeData(std::size_t t) const;
+  const ConstraintModelManager* terminalConstraintManager() const;
+  void evaluate(const Ipopt::Number* x, bool new_x, bool derivatives);
+  std::size_t writeConstraintJacobian(Ipopt::Index* iRow, Ipopt::Index* jCol,
+                                      Ipopt::Number* values);
+
+  std::shared_ptr<ProblemAbstract> problem_;
+  bool fix_initial_state_;
+  std::vector<VectorXs> xs_;
+  std::vector<VectorXs> us_;
+  std::vector<VectorXs> ps_;
+  std::vector<NodeLayout> nodes_;
+  std::vector<PhaseLayout> phases_;
+  std::size_t nvar_;
+  std::size_t nconst_;
+  std::size_t nnz_jac_;
+  std::vector<std::shared_ptr<IpoptInterfaceData>> datas_;
+  Evaluation evaluation_ = Evaluation::None;
+  Scalar cost_;
 
   IpoptInterfaceTpl(const IpoptInterfaceTpl&);
 
@@ -491,85 +546,43 @@ struct IpoptInterfaceDataTpl {
   IpoptInterfaceDataTpl(const std::size_t nx, const std::size_t ndx,
                         const std::size_t nu)
       : x(nx),
-        xnext(nx),
-        dx(ndx),
-        dxnext(ndx),
-        x_diff(ndx),
         u(nu),
         Jint_dx(ndx, ndx),
-        Jint_dxnext(ndx, ndx),
         Jdiff_x(ndx, ndx),
         Jdiff_xnext(ndx, ndx),
-        Jg_dx(ndx, ndx),
-        Jg_dxnext(ndx, ndx),
-        Jg_u(ndx, ndx),
-        Jg_ic(ndx, ndx),
         FxJint_dx(ndx, ndx),
-        Ldx(ndx),
         Ldxdx(ndx, ndx),
         Ldxu(ndx, nu) {
     x.setZero();
-    xnext.setZero();
-    dx.setZero();
-    dxnext.setZero();
-    x_diff.setZero();
     u.setZero();
     Jint_dx.setZero();
-    Jint_dxnext.setZero();
     Jdiff_x.setZero();
     Jdiff_xnext.setZero();
-    Jg_dx.setZero();
-    Jg_dxnext.setZero();
-    Jg_u.setZero();
-    Jg_ic.setZero();
     FxJint_dx.setZero();
-    Ldx.setZero();
     Ldxdx.setZero();
     Ldxu.setZero();
   }
 
   void resize(const std::size_t nx, const std::size_t ndx,
               const std::size_t nu) {
-    x.conservativeResize(nx);
-    xnext.conservativeResize(nx);
-    dx.conservativeResize(ndx);
-    dxnext.conservativeResize(ndx);
-    x_diff.conservativeResize(ndx);
-    u.conservativeResize(nu);
-    Jint_dx.conservativeResize(ndx, ndx);
-    Jint_dxnext.conservativeResize(ndx, ndx);
-    Jdiff_x.conservativeResize(ndx, ndx);
-    Jdiff_xnext.conservativeResize(ndx, ndx);
-    Jg_dx.conservativeResize(ndx, ndx);
-    Jg_dxnext.conservativeResize(ndx, ndx);
-    Jg_u.conservativeResize(ndx, ndx);
-    Jg_ic.conservativeResize(ndx, ndx);
-    FxJint_dx.conservativeResize(ndx, ndx);
-    Ldx.conservativeResize(ndx);
-    Ldxdx.conservativeResize(ndx, ndx);
-    Ldxu.conservativeResize(ndx, nu);
+    x.resize(nx);
+    u.resize(nu);
+    Jint_dx.resize(ndx, ndx);
+    Jdiff_x.resize(ndx, ndx);
+    Jdiff_xnext.resize(ndx, ndx);
+    FxJint_dx.resize(ndx, ndx);
+    Ldxdx.resize(ndx, ndx);
+    Ldxu.resize(ndx, nu);
   }
 
-  VectorXs x;        //!< Integrated state
-  VectorXs xnext;    //!< Integrated state at next node
-  VectorXs dx;       //!< Increment in the tangent space
-  VectorXs dxnext;   //!< Increment in the tangent space at next node
-  VectorXs x_diff;   //!< State difference
-  VectorXs u;        //!< Control
-  MatrixXs Jint_dx;  //!< Jacobian of the sum operation w.r.t dx
-  MatrixXs
-      Jint_dxnext;   //!< Jacobian of the sum operation w.r.t dx at next node
-  MatrixXs Jdiff_x;  //!< Jacobian of the diff operation w.r.t the first element
-  MatrixXs Jdiff_xnext;  //!< Jacobian of the diff operation w.r.t the
-                         //!< first element at the next node
-  MatrixXs Jg_dx;        //!< Jacobian of the dynamic constraint w.r.t dx
-  MatrixXs Jg_dxnext;    //!< Jacobian of the dynamic constraint w.r.t dxnext
-  MatrixXs Jg_u;         //!< Jacobian of the dynamic constraint w.r.t u
-  MatrixXs Jg_ic;  //!< Jacobian of the initial condition constraint w.r.t dx
-  MatrixXs FxJint_dx;  //!< Intermediate computation needed for Jg_ic
-  VectorXs Ldx;        //!< Jacobian of the cost w.r.t dx
-  MatrixXs Ldxdx;      //!< Hessian of the cost w.r.t dxdx
-  MatrixXs Ldxu;       //!< Hessian of the cost w.r.t dxu
+  VectorXs x;            //!< Integrated state
+  VectorXs u;            //!< Control or process noise
+  MatrixXs Jint_dx;      //!< Jacobian of the sum operation w.r.t dx
+  MatrixXs Jdiff_x;      //!< State difference Jacobian w.r.t. the prediction
+  MatrixXs Jdiff_xnext;  //!< State difference Jacobian w.r.t. the next state
+  MatrixXs FxJint_dx;    //!< Dynamics Jacobian w.r.t. the state increment
+  MatrixXs Ldxdx;        //!< Hessian of the cost w.r.t. the state increment
+  MatrixXs Ldxu;         //!< Mixed state increment and control cost Hessian
 };
 
 }  // namespace crocoddyl
