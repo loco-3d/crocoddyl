@@ -414,9 +414,10 @@ class SolverFDDPTpl : public SolverAbstractTpl<_Scalar> {
   /**
    * @brief Solve for the optimal parameter direction dps
    *
-   * Factorises `Vpp_phase_` (Cholesky for Schur/None, LU or QR nullspace
-   * for LuNull/QrNull) and computes `kp_`, `Kp_`, `dps_`.  Updates `k_` with
-   * the P*dps contribution.
+   * Factorises `Vpp_phase_` and computes `kp_`, `Kp_`, `dps_`. The LuNull and
+   * QrNull modes use pivoted LU and QR, respectively, to restrict the solve to
+   * the range of a rank-deficient Hessian. Updates `k_` with the P*dps
+   * contribution.
    */
   virtual void paramsPass();
 
@@ -1026,20 +1027,17 @@ class SolverFDDPTpl : public SolverAbstractTpl<_Scalar> {
   std::vector<MatrixXs> Vpx_phase_;    //!< Phase-start Vpx (np x ndx) per phase
   std::vector<VectorXs> Vpx_f_phase_;  //!< Vpx * f at phase start, per phase
   std::vector<Eigen::LLT<MatrixXs>>
-      Vpp_llt_;  //!< Cholesky of Vpp_phase per phase
+      Vpp_llt_;  //!< Cholesky of the full or projected Hessian per phase
 
   // LuNull / QrNull arrival-state variants (per phase)
-  std::vector<std::size_t> Vpp_rank_;  //!< Rank of Vpp_phase per phase
-  std::vector<MatrixXs> YZp_;  //!< Orth + nullspace of Vpp_phase (np x np)
-  std::vector<MatrixXs> Vpy_;  //!< Vpp_phase * Y  (np x rank)
-  std::vector<MatrixXs> Vyy_;  //!< Y^T Vpy         (rank x rank)
-  std::vector<VectorXs> Vy_;   //!< Y^T Vp_phase    (rank)
-  std::vector<MatrixXs> Vxy_;  //!< Vpx_phase^T Y   (ndx x rank)
-  std::vector<Eigen::LLT<MatrixXs>> Vyy_llt_;  //!< Cholesky of Vyy per phase
-  std::vector<VectorXs> kp_y_;  //!< kp in Y subspace (rank) per phase
-  std::vector<MatrixXs> Kp_y_;  //!< Kp in Y subspace (rank x ndx) per phase
-  std::vector<Eigen::JacobiSVD<MatrixXs>>
-      Vpp_svd_;  //!< SVD workspaces for nullspace parameter branches
+  std::vector<Eigen::Index> Vpp_rank_;  //!< Numerical rank of Vpp_phase
+  std::vector<Eigen::FullPivLU<MatrixXs>> Vpp_lu_;  //!< LU of Vpp_phase
+  std::vector<Eigen::ColPivHouseholderQR<MatrixXs>>
+      Vpp_qr_;                   //!< QR of Vpp_phase
+  std::vector<MatrixXs> Yp_;     //!< Range basis in the first rank columns
+  std::vector<MatrixXs> Vpy_;    //!< Vpp_phase * Yp in the first rank columns
+  std::vector<MatrixXs> Vyy_;    //!< Projected Hessian with identity padding
+  std::vector<MatrixXs> rhs_y_;  //!< Workspace for projected right-hand sides
 
   MatrixXs Vpc_next_;            //!< Next-node parameter-constraint scratch
   std::vector<VectorXs> qp_c_;   //!< QP linear terms, per phase
@@ -1134,6 +1132,8 @@ class SolverFDDPTpl : public SolverAbstractTpl<_Scalar> {
 
  private:
   void backwardPassPhase(const std::size_t phase, const std::size_t worker);
+  void factorNullParameterHessian(const std::size_t phase);
+  void solveParameterSystem(const std::size_t phase, Eigen::Ref<MatrixXs> rhs);
 
   std::vector<PhaseBackwardWorkspace> phase_backward_workspaces_;
   std::vector<std::size_t> phase_backward_worker_;  //!< Worker slot per node

@@ -51,11 +51,11 @@ struct ParameterizedSolverFixture {
   typedef typename crocoddyl::MathBaseTpl<Scalar>::MatrixXs MatrixXs;
   typedef typename crocoddyl::MathBaseTpl<Scalar>::VectorXs VectorXs;
 
-  ParameterizedSolverFixture() {
+  explicit ParameterizedSolverFixture(const std::size_t nh_T = 0) {
     const std::size_t nx = 4;
     phase0_model = std::make_shared<LQR>(nx, 2, 1, 0, 1, true);
     phase1_model = std::make_shared<LQR>(nx, 1, 2, 0, 1, true);
-    terminal_model = std::make_shared<LQR>(nx, 0, 2, 0, 0, true);
+    terminal_model = std::make_shared<LQR>(nx, 0, 2, 0, nh_T, true);
     MatrixXs H0 = MatrixXs::Zero(1, nx + 2 + 1);
     H0(0, nx) = Scalar(1.);
     H0(0, nx + 1) = Scalar(0.5);
@@ -371,6 +371,55 @@ void check_parameterized_fddp() {
   BOOST_CHECK_THROW(
       solver.solve(fixture.xs, fixture.us, wrong_dimension, 0, true),
       crocoddyl::Exception);
+}
+
+template <typename Scalar>
+void check_rank_revealing_parameter_solve() {
+  using Solver = crocoddyl::SolverFDDPTpl<Scalar>;
+  using MatrixXs = typename crocoddyl::MathBaseTpl<Scalar>::MatrixXs;
+  using VectorXs = typename crocoddyl::MathBaseTpl<Scalar>::VectorXs;
+  struct SolverProbe : Solver {
+    using Solver::Kpc_;
+    using Solver::Solver;
+    using Solver::Vpc_phase_;
+  };
+
+  ParameterizedSolverFixture<Scalar> fixture(1);
+  fixture.phase0_model->set_P(MatrixXs::Zero(4, 1));
+  fixture.phase0_model->set_W(MatrixXs::Zero(1, 1));
+  VectorXs basis(2);
+  basis << Scalar(1.), Scalar(-2.);
+  basis.normalize();
+  MatrixXs Fp = MatrixXs::Zero(4, 2);
+  Fp.row(0) = basis.transpose();
+  fixture.phase1_model->set_P(Fp);
+  const MatrixXs W = basis * basis.transpose();
+  fixture.phase1_model->set_W(W);
+  fixture.terminal_model->set_W(W);
+  const std::vector<VectorXs> ps{VectorXs::Zero(1), VectorXs::Zero(2)};
+  const Scalar tolerance = Scalar(100.) * Eigen::NumTraits<Scalar>::epsilon();
+
+  for (const auto mode : {crocoddyl::AStateLuNull, crocoddyl::AStateQrNull}) {
+    SolverProbe solver(fixture.problem, crocoddyl::FeasShoot, crocoddyl::Schur,
+                       mode);
+    solver.solve(fixture.xs, fixture.us, ps, 0, true, Scalar(0.));
+    solver.computeDirection(true);
+
+    BOOST_CHECK(solver.get_kp()[0].isZero());
+    BOOST_CHECK(solver.get_Kp()[0].isZero());
+    BOOST_CHECK(solver.Kpc_[0].isZero());
+    const Scalar curvature = basis.dot(solver.get_Vpp_phase()[1] * basis);
+    BOOST_REQUIRE_GT(curvature, Scalar(0.));
+    const MatrixXs inverse = W / curvature;
+    BOOST_REQUIRE_GT(solver.Vpc_phase_[1].norm(), tolerance);
+    const MatrixXs expected_Kpc = inverse * solver.Vpc_phase_[1];
+    BOOST_CHECK(solver.Kpc_[1].isApprox(expected_Kpc, tolerance));
+    BOOST_CHECK(solver.get_Kp()[1].isApprox(inverse * solver.get_Vpx_phase()[1],
+                                            tolerance));
+    const VectorXs expected_kp = inverse * solver.get_Vp_phase()[1] -
+                                 expected_Kpc * solver.get_beta_plus();
+    BOOST_CHECK(solver.get_kp()[1].isApprox(expected_kp, tolerance));
+  }
 }
 
 #ifdef CROCODDYL_WITH_MULTITHREADING
@@ -844,6 +893,8 @@ bool init_function() {
   test_suite* ts = BOOST_TEST_SUITE("test_parameterized_solvers");
   ts->add(BOOST_TEST_CASE(&check_parameterized_fddp<double>));
   ts->add(BOOST_TEST_CASE(&check_parameterized_fddp<float>));
+  ts->add(BOOST_TEST_CASE(&check_rank_revealing_parameter_solve<double>));
+  ts->add(BOOST_TEST_CASE(&check_rank_revealing_parameter_solve<float>));
 #ifdef CROCODDYL_WITH_MULTITHREADING
   ts->add(BOOST_TEST_CASE(&check_parallel_phase_backward_pass<double>));
   ts->add(BOOST_TEST_CASE(&check_parallel_phase_backward_pass<float>));
