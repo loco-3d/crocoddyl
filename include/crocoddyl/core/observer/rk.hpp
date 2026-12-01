@@ -152,31 +152,57 @@ struct IntegratedObserverDataRKTpl
     const std::size_t nu = model->get_nu();
     const std::size_t np = model->get_np();
 
-    resize_vector(integral, ni, Scalar(0.));
-    resize_vector(dissipative_integral, ni, Scalar(0.));
-    resize_vector(ki, ni, ndx);
-    resize_vector(y, ni, nx);
-    resize_vector(dx_rk, ni, ndx);
-    resize_matrix_vector(dki_dx, ni, ndx, ndx);
-    resize_matrix_vector(dki_du, ni, ndx, nu);
-    resize_matrix_vector(dki_dp, ni, ndx, np);
-    resize_matrix_vector(dy_dx, ni, ndx, ndx);
-    resize_matrix_vector(dy_du, ni, ndx, nu);
-    resize_matrix_vector(dy_dp, ni, ndx, np);
-    resize_matrix_vector(dEi_dx, ni, 1, ndx);
-    resize_matrix_vector(dEi_du, ni, 1, nu);
-    resize_matrix_vector(dEi_dp, ni, 1, np);
-    resize_vector(dli_dx, ni, ndx);
-    resize_vector(dli_du, ni, nu);
-    resize_vector(dli_dp, ni, np);
-    resize_matrix_vector(ddli_ddx, ni, ndx, ndx);
-    resize_matrix_vector(ddli_ddu, ni, nu, nu);
-    resize_matrix_vector(ddli_ddp, ni, np, np);
-    resize_matrix_vector(ddli_dxdu, ni, ndx, nu);
-    resize_matrix_vector(ddli_dpdx, ni, np, ndx);
-    resize_matrix_vector(ddli_dpdu, ni, np, nu);
-    resize_matrix_vector(Luu_partialx, ni, nu, nu);
-    resize_matrix_vector(Lpp_partialx, ni, np, np);
+    integral.resize(ni, Scalar(0.));
+    dissipative_integral.resize(ni, Scalar(0.));
+    ki.resize(ni);
+    y.resize(ni);
+    dx_rk.resize(ni);
+    dki_dx.resize(ni);
+    dki_du.resize(ni);
+    dki_dp.resize(ni);
+    dy_dx.resize(ni);
+    dy_du.resize(ni);
+    dy_dp.resize(ni);
+    dEi_dx.resize(ni);
+    dEi_du.resize(ni);
+    dEi_dp.resize(ni);
+    dli_dx.resize(ni);
+    dli_du.resize(ni);
+    dli_dp.resize(ni);
+    ddli_ddx.resize(ni);
+    ddli_ddu.resize(ni);
+    ddli_ddp.resize(ni);
+    ddli_dxdu.resize(ni);
+    ddli_dpdx.resize(ni);
+    ddli_dpdu.resize(ni);
+    Luu_partialx.resize(ni);
+    Lpp_partialx.resize(ni);
+
+    for (std::size_t i = 0; i < ni; ++i) {
+      ki[i].resize(ndx);
+      y[i].resize(nx);
+      dx_rk[i].resize(ndx);
+      dki_dx[i].resize(ndx, ndx);
+      dki_du[i].resize(ndx, nu);
+      dki_dp[i].resize(ndx, np);
+      dy_dx[i].resize(ndx, ndx);
+      dy_du[i].resize(ndx, nu);
+      dy_dp[i].resize(ndx, np);
+      dEi_dx[i].resize(1, ndx);
+      dEi_du[i].resize(1, nu);
+      dEi_dp[i].resize(1, np);
+      dli_dx[i].resize(ndx);
+      dli_du[i].resize(nu);
+      dli_dp[i].resize(np);
+      ddli_ddx[i].resize(ndx, ndx);
+      ddli_ddu[i].resize(nu, nu);
+      ddli_ddp[i].resize(np, np);
+      ddli_dxdu[i].resize(ndx, nu);
+      ddli_dpdx[i].resize(np, ndx);
+      ddli_dpdu[i].resize(np, nu);
+      Luu_partialx[i].resize(nu, nu);
+      Lpp_partialx[i].resize(np, np);
+    }
 
     ddx_dx.resize(ndx, ndx);
     ddx_du.resize(ndx, nu);
@@ -305,30 +331,6 @@ struct IntegratedObserverDataRKTpl
   using Base::Lxx;
   using Base::r;
   using Base::xnext;
-
- private:
-  static void resize_vector(std::vector<Scalar>& values, const std::size_t size,
-                            const Scalar value) {
-    values.resize(size, value);
-  }
-
-  static void resize_vector(std::vector<VectorXs>& values,
-                            const std::size_t size, const std::size_t rows) {
-    values.resize(size);
-    for (std::size_t i = 0; i < size; ++i) {
-      values[i].resize(rows);
-    }
-  }
-
-  static void resize_matrix_vector(std::vector<MatrixXs>& values,
-                                   const std::size_t size,
-                                   const std::size_t rows,
-                                   const std::size_t cols) {
-    values.resize(size);
-    for (std::size_t i = 0; i < size; ++i) {
-      values[i].resize(rows, cols);
-    }
-  }
 };
 
 }  // namespace crocoddyl
