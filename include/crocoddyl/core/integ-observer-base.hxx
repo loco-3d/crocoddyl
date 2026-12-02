@@ -77,13 +77,13 @@ IntegratedObserverModelAbstractTpl<Scalar>::IntegratedObserverModelAbstractTpl(
   }
 
   if (const auto* forward =
-          dynamic_cast<const DynamicsModelConstrainedForward*>(
+          dynamic_cast<const DynamicsModelConstrainedForwardTpl<Scalar>*>(
               dynamics_.get())) {
     dynamics_constraints_ = forward->get_constraints();
     is_forward_dynamics_ = true;
-  } else if (const auto* inverse =
-                 dynamic_cast<const DynamicsModelConstrainedInverse*>(
-                     dynamics_.get())) {
+  } else if (const auto* inverse = dynamic_cast<
+                 const DynamicsModelConstrainedInverseTpl<Scalar>*>(
+                 dynamics_.get())) {
     dynamics_constraints_ = inverse->get_constraints();
   } else {
     throw_pretty(
@@ -157,11 +157,8 @@ void IntegratedObserverModelAbstractTpl<Scalar>::set_params(
   d->costs = costs_->createData(d->dynamics->shared);
   if (constraints_ != nullptr) {
     d->constraints = constraints_->createData(d->dynamics->shared);
-    d->constraints_terminal = constraints_->createData(d->dynamics->shared);
-    d->constraints_terminal->resize(constraints_.get(), false);
   } else {
     d->constraints.reset();
-    d->constraints_terminal.reset();
   }
   update_p(data, params_->zero());
 }
@@ -285,18 +282,6 @@ IntegratedObserverModelAbstractTpl<Scalar>::get_params() const {
 }
 
 template <typename Scalar>
-const std::shared_ptr<StateMultibodyTpl<Scalar> >&
-IntegratedObserverModelAbstractTpl<Scalar>::get_multibody_state() const {
-  return state_multibody_;
-}
-
-template <typename Scalar>
-const std::shared_ptr<ImplicitConstraintModelMultipleTpl<Scalar> >&
-IntegratedObserverModelAbstractTpl<Scalar>::get_dynamics_constraints() const {
-  return dynamics_constraints_;
-}
-
-template <typename Scalar>
 const Scalar IntegratedObserverModelAbstractTpl<Scalar>::get_dt() const {
   return time_step_;
 }
@@ -347,10 +332,10 @@ IntegratedObserverModelAbstractTpl<Scalar>::compute_noise_projector(
   const std::size_t nv = state_->get_nv();
   const std::size_t nc = get_active_constraint_dim();
 
-  data->noise_projector.setIdentity();
+  data->N.setIdentity();
   data->Nc.setIdentity();
   if (nc == 0u) {
-    return data->noise_projector;
+    return data->N;
   }
 
   const auto* shared = dynamic_cast<
@@ -388,10 +373,10 @@ IntegratedObserverModelAbstractTpl<Scalar>::compute_noise_projector(
   data->Kinv.block(nv, 0, nc, nv + nc) *= Scalar(-1);
 
   data->Nc.noalias() = data->Kinv.topLeftCorner(nv, nv) * data->M;
-  data->noise_projector.setZero();
-  data->noise_projector.topLeftCorner(nv, nv) = data->Nc;
-  data->noise_projector.bottomRightCorner(nv, nv) = data->Nc;
-  return data->noise_projector;
+  data->N.setZero();
+  data->N.topLeftCorner(nv, nv) = data->Nc;
+  data->N.bottomRightCorner(nv, nv) = data->Nc;
+  return data->N;
 }
 
 template <typename Scalar>
@@ -403,8 +388,8 @@ IntegratedObserverModelAbstractTpl<Scalar>::compute_projected_noise(
     throw_pretty("Invalid argument: w has wrong dimension (it should be " +
                  std::to_string(state_->get_ndx()) + ")");
   }
-  data->projected_noise.noalias() = compute_noise_projector(data, x) * w;
-  return data->projected_noise;
+  data->wc.noalias() = compute_noise_projector(data, x) * w;
+  return data->wc;
 }
 
 template <typename Scalar>
@@ -479,20 +464,18 @@ IntegratedObserverModelAbstractTpl<Scalar>::compute_projected_noise_jacobian(
                  std::to_string(state_->get_ndx()) + ")");
   }
 
-  data->dprojected_noise_dx.setZero();
+  data->dwc_dx.setZero();
   compute_projected_noise(data, x, w);
   if (nc == 0u) {
-    return data->dprojected_noise_dx;
+    return data->dwc_dx;
   }
 
-  data->dprojected_noise_dx.topLeftCorner(nv, nv) =
-      compute_projected_noise_block_jacobian(data, x, w.head(nv),
-                                             data->projected_noise.head(nv));
-  data->dprojected_noise_dx.block(nv, 0, nv, nv) =
-      compute_projected_noise_block_jacobian(
-          data, x, w.segment(nv, nv), data->projected_noise.segment(nv, nv));
+  data->dwc_dx.topLeftCorner(nv, nv) = compute_projected_noise_block_jacobian(
+      data, x, w.head(nv), data->wc.head(nv));
+  data->dwc_dx.block(nv, 0, nv, nv) = compute_projected_noise_block_jacobian(
+      data, x, w.segment(nv, nv), data->wc.segment(nv, nv));
   compute_projected_noise(data, x, w);
-  return data->dprojected_noise_dx;
+  return data->dwc_dx;
 }
 
 template <typename Scalar>
@@ -506,50 +489,29 @@ IntegratedObserverDataAbstractTpl<Scalar>::IntegratedObserverDataAbstractTpl(
                    : model->get_dynamics()->createData()),
       costs(nullptr),
       constraints(nullptr),
-      constraints_terminal(nullptr),
       dx(model->get_state()->get_ndx()),
-      projected_noise(model->get_state()->get_ndx()),
-      noise_projector(model->get_state()->get_ndx(),
-                      model->get_state()->get_ndx()),
-      dprojected_noise_dx(model->get_state()->get_ndx(),
-                          model->get_state()->get_ndx()),
+      wc(model->get_state()->get_ndx()),
+      N(model->get_state()->get_ndx(), model->get_state()->get_ndx()),
+      dwc_dx(model->get_state()->get_ndx(), model->get_state()->get_ndx()),
       Nc(model->get_state()->get_nv(), model->get_state()->get_nv()),
       projected_noise_block_dx(model->get_state()->get_nv(),
                                model->get_state()->get_nv()),
       M(model->get_state()->get_nv(), model->get_state()->get_nv()),
       Kinv(model->get_state()->get_nv() +
-               (model->get_dynamics_constraints() != nullptr
-                    ? model->get_dynamics_constraints()->get_nc_total()
-                    : 0),
+               model->dynamics_constraints_->get_nc_total(),
            model->get_state()->get_nv() +
-               (model->get_dynamics_constraints() != nullptr
-                    ? model->get_dynamics_constraints()->get_nc_total()
-                    : 0)),
+               model->dynamics_constraints_->get_nc_total()),
       dgrav_dq(model->get_state()->get_nv(), model->get_state()->get_nv()),
-      pinocchioW(*model->get_multibody_state()->get_pinocchio()),
-      constraintsW(
-          model->get_dynamics_constraints() != nullptr
-              ? model->get_dynamics_constraints()->createData(&pinocchioW)
-              : nullptr),
+      pinocchioW(*model->state_multibody_->get_pinocchio()),
+      constraintsW(model->dynamics_constraints_->createData(&pinocchioW)),
       projector_x(model->get_state()->get_nx()),
       projector_zero(model->get_state()->get_nv()),
-      projector_rhs(model->get_state()->get_nv() +
-                    (model->get_dynamics_constraints() != nullptr
-                         ? model->get_dynamics_constraints()->get_nc_total()
-                         : 0)),
-      projector_sol(model->get_state()->get_nv() +
-                    (model->get_dynamics_constraints() != nullptr
-                         ? model->get_dynamics_constraints()->get_nc_total()
-                         : 0)),
-      projector_force(model->get_dynamics_constraints() != nullptr
-                          ? model->get_dynamics_constraints()->get_nc_total()
-                          : 0) {
+      projector_rhs(Kinv.rows()),
+      projector_sol(Kinv.rows()),
+      projector_force(model->dynamics_constraints_->get_nc_total()) {
   costs = model->get_costs()->createData(dynamics->shared);
   if (model->get_constraints() != nullptr) {
     constraints = model->get_constraints()->createData(dynamics->shared);
-    constraints_terminal =
-        model->get_constraints()->createData(dynamics->shared);
-    constraints_terminal->resize(model->get_constraints().get(), false);
   }
   setZero();
 }

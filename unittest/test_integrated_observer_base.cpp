@@ -303,13 +303,13 @@ void test_integrated_observer_base_projector_uses_active_contacts() {
 
   BOOST_CHECK(model.call_compute_noise_projector(data, x).isApprox(
       expected_projector, 1e-10));
-  BOOST_CHECK(!data->noise_projector.isApprox(
+  BOOST_CHECK(!data->N.isApprox(
       Eigen::MatrixXd::Identity(state->get_ndx(), state->get_ndx()), 1e-10));
   BOOST_CHECK(model.call_compute_projected_noise(data, x, w)
                   .isApprox(expected_projected_noise, 1e-10));
   BOOST_CHECK(
       model.call_compute_projected_noise_jacobian(data, x, w).allFinite());
-  BOOST_CHECK(!data->dprojected_noise_dx.isZero(1e-12));
+  BOOST_CHECK(!data->dwc_dx.isZero(1e-12));
 }
 
 void test_integrated_observer_base_inverse_projector_recomputes_kkt() {

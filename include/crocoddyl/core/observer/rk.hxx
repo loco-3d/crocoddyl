@@ -144,15 +144,15 @@ void IntegratedObserverModelRKTpl<Scalar>::calc(
   d->h.setZero();
 
   if (constraints_ != nullptr) {
-    d->constraints_terminal->resize(constraints_.get(), false);
-    constraints_->calc(d->constraints_terminal, x);
+    d->constraints->resize(constraints_.get(), false);
+    constraints_->calc(d->constraints, x);
     const std::size_t ng_T = constraints_->get_ng_T();
     const std::size_t nh_T = constraints_->get_nh_T();
     if (ng_T != 0u) {
-      d->g.head(ng_T) = d->constraints_terminal->g;
+      d->g.head(ng_T) = d->constraints->g;
     }
     if (nh_T != 0u) {
-      d->h.head(nh_T) = d->constraints_terminal->h;
+      d->h.head(nh_T) = d->constraints->h;
     }
   }
 }
@@ -429,7 +429,7 @@ void IntegratedObserverModelRKTpl<Scalar>::calcDiff(
   d->Fx.noalias() += this->compute_projected_noise_jacobian(d, x, u.head(ndx));
   d->Fp.noalias() = d->Jsecond * d->ddx_dp;
   d->Fu.noalias() = d->Jsecond * d->ddx_du;
-  d->Fu.leftCols(ndx).noalias() = d->Jsecond * d->noise_projector;
+  d->Fu.leftCols(ndx).noalias() = d->Jsecond * d->N;
 
   d->Gx.setZero();
   d->Gu.setZero();
@@ -509,20 +509,20 @@ void IntegratedObserverModelRKTpl<Scalar>::calcDiff(
   d->Hx.setZero();
   d->Hp.setZero();
   if (constraints_ != nullptr) {
-    d->constraints_terminal->resize(constraints_.get(), false);
-    constraints_->calcDiff(d->constraints_terminal, x);
+    d->constraints->resize(constraints_.get(), false);
+    constraints_->calcDiff(d->constraints, x);
     const std::size_t ng_T = constraints_->get_ng_T();
     const std::size_t nh_T = constraints_->get_nh_T();
     if (ng_T != 0u) {
-      d->Gx.topRows(ng_T) = d->constraints_terminal->Gx;
+      d->Gx.topRows(ng_T) = d->constraints->Gx;
       if (constraints_->get_np() != 0u) {
-        d->Gp.topRows(ng_T) = d->constraints_terminal->Gp;
+        d->Gp.topRows(ng_T) = d->constraints->Gp;
       }
     }
     if (nh_T != 0u) {
-      d->Hx.topRows(nh_T) = d->constraints_terminal->Hx;
+      d->Hx.topRows(nh_T) = d->constraints->Hx;
       if (constraints_->get_np() != 0u) {
-        d->Hp.topRows(nh_T) = d->constraints_terminal->Hp;
+        d->Hp.topRows(nh_T) = d->constraints->Hp;
       }
     }
   }
@@ -557,12 +557,8 @@ void IntegratedObserverModelRKTpl<Scalar>::set_params(
   d->costs = d->costs_stage[0];
   if (constraints_ != nullptr) {
     d->constraints = constraints_->createData(d->dynamics_stage[0]->shared);
-    d->constraints_terminal =
-        constraints_->createData(d->dynamics_stage[0]->shared);
-    d->constraints_terminal->resize(constraints_.get(), false);
   } else {
     d->constraints.reset();
-    d->constraints_terminal.reset();
   }
   update_p(data, params_->zero());
 }
