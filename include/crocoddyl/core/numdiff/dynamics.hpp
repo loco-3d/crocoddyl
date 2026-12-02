@@ -59,6 +59,18 @@ class DynamicsModelNumDiffTpl : public DynamicsModelAbstractTpl<_Scalar> {
   virtual void calc(const std::shared_ptr<DynamicsDataAbstract>& data,
                     const Eigen::Ref<const VectorXs>& x) override;
 
+  void allocateNoiseProjectionData(DynamicsDataAbstract& data) const override;
+
+  void calcNoiseProjection(DynamicsDataAbstract& data,
+                           const Eigen::Ref<const VectorXs>& x,
+                           const Eigen::Ref<const VectorXs>& w) const override;
+
+  void calcDiffNoiseProjection(
+      DynamicsDataAbstract& data, const Eigen::Ref<const VectorXs>& x,
+      const Eigen::Ref<const VectorXs>& w) const override;
+
+  void update_tau(const Eigen::Ref<const VectorXs>& tau_meas) override;
+
   /** @copydoc Base::calcDiff_xu() */
   virtual void calcDiff_xu(const std::shared_ptr<DynamicsDataAbstract>& data,
                            const Eigen::Ref<const VectorXs>& x,
@@ -79,6 +91,8 @@ class DynamicsModelNumDiffTpl : public DynamicsModelAbstractTpl<_Scalar> {
   /** @brief Create data sharing an existing parameter-manager data object. */
   virtual std::shared_ptr<DynamicsDataAbstract> createData(
       const std::shared_ptr<ParameterDataManager>& params_data) override;
+
+  bool checkData(const std::shared_ptr<DynamicsDataAbstract>& data) override;
 
   /** @brief Set the active parameter manager on every internal data object. */
   void set_params(const std::shared_ptr<DynamicsDataAbstract>& data,
@@ -180,6 +194,7 @@ struct DynamicsDataNumDiffTpl : public DynamicsDataAbstractTpl<_Scalar> {
                  : model->get_model()->createData();
     };
     data_0 = create_wrapped_data();
+    this->shared = data_0->shared;
     data_x.reserve(ndx);
     data_u.reserve(nu);
     data_p.reserve(np);
@@ -241,7 +256,11 @@ struct DynamicsDataNumDiffTpl : public DynamicsDataAbstractTpl<_Scalar> {
     };
     if (data_0 == nullptr) {
       data_0 = create_wrapped_data();
+      if (this->projection) {
+        model->allocateNoiseProjectionData(*this);
+      }
     }
+    this->shared = data_0->shared;
     while (data_x.size() < ndx) {
       data_x.push_back(create_wrapped_data());
     }

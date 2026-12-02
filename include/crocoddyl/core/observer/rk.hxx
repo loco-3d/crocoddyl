@@ -92,7 +92,8 @@ void IntegratedObserverModelRKTpl<Scalar>::calc(
          Scalar(2.) * d->dissipative_integral[2] + d->dissipative_integral[3]) *
         time_step_ / Scalar(6.);
   }
-  d->dx.noalias() += this->compute_projected_noise(d, x, u.head(ndx));
+  dynamics_->calcNoiseProjection(*d->dynamics, x, u.head(ndx));
+  d->dx += d->dynamics->projection->wc;
   state_->integrate(x, d->dx, d->xnext);
 
   d->r.setZero();
@@ -424,12 +425,14 @@ void IntegratedObserverModelRKTpl<Scalar>::calcDiff(
   }
 
   state_->Jintegrate(x, d->dx, d->Jfirst, d->Jsecond);
+  dynamics_->calcDiffNoiseProjection(*d->dynamics, x, u.head(ndx));
+  const auto& projection = *d->dynamics->projection;
+  d->ddx_dx += projection.dwc_dx;
   d->Fx.noalias() = d->Jsecond * d->ddx_dx;
   d->Fx += d->Jfirst;
-  d->Fx.noalias() += this->compute_projected_noise_jacobian(d, x, u.head(ndx));
   d->Fp.noalias() = d->Jsecond * d->ddx_dp;
   d->Fu.noalias() = d->Jsecond * d->ddx_du;
-  d->Fu.leftCols(ndx).noalias() = d->Jsecond * d->N;
+  d->Fu.leftCols(ndx).noalias() = d->Jsecond * projection.N;
 
   d->Gx.setZero();
   d->Gu.setZero();

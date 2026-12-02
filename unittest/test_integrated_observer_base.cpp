@@ -14,6 +14,9 @@
 
 #include "crocoddyl/core/costs/cost-sum.hpp"
 #include "crocoddyl/core/integ-observer-base.hpp"
+#include "crocoddyl/core/numdiff/dynamics.hpp"
+#include "crocoddyl/core/observer/euler.hpp"
+#include "crocoddyl/core/observer/rk.hpp"
 #include "crocoddyl/core/params/parameter-manager.hpp"
 #include "crocoddyl/multibody/actuations/multibody.hpp"
 #include "crocoddyl/multibody/dynamics/constrained-forward.hpp"
@@ -109,9 +112,10 @@ Eigen::MatrixXd expected_contact_noise_projector(
   Eigen::MatrixXd Kinv = Eigen::MatrixXd::Zero(nv + nc, nv + nc);
   pinocchio::getKKTContactDynamicMatrixInverse(
       *state->get_pinocchio(), pinocchio_data, Jc.topRows(nc), Kinv);
-  Kinv.block(nv, 0, nc, nv + nc) *= -1.;
 
-  const Eigen::MatrixXd Nc = Kinv.topLeftCorner(nv, nv) * pinocchio_data.M;
+  // Pinocchio's mass factorization uses the upper triangle of M.
+  const Eigen::MatrixXd Nc = Kinv.topLeftCorner(nv, nv) *
+                             pinocchio_data.M.selfadjointView<Eigen::Upper>();
   Eigen::MatrixXd projector =
       Eigen::MatrixXd::Zero(state->get_ndx(), state->get_ndx());
   projector.topLeftCorner(nv, nv) = Nc;
@@ -127,9 +131,9 @@ Eigen::MatrixXd expected_contact_noise_projector_recomputed(
   Eigen::MatrixXd Kinv = Eigen::MatrixXd::Zero(nv + nc, nv + nc);
   pinocchio::computeKKTContactDynamicMatrixInverse(
       *state->get_pinocchio(), pinocchio_data, q, Jc.topRows(nc), Kinv, 0.);
-  Kinv.block(nv, 0, nc, nv + nc) *= -1.;
 
-  const Eigen::MatrixXd Nc = Kinv.topLeftCorner(nv, nv) * pinocchio_data.M;
+  const Eigen::MatrixXd Nc = Kinv.topLeftCorner(nv, nv) *
+                             pinocchio_data.M.selfadjointView<Eigen::Upper>();
   Eigen::MatrixXd projector =
       Eigen::MatrixXd::Zero(state->get_ndx(), state->get_ndx());
   projector.topLeftCorner(nv, nv) = Nc;
@@ -174,26 +178,6 @@ class DummyIntegratedObserverModel : public IntegratedObserverModelAbstract {
     data->Lpx.setZero();
     data->Lpu.setZero();
   }
-
-  const Eigen::MatrixXd& call_compute_noise_projector(
-      const std::shared_ptr<IntegratedObserverDataAbstract>& data,
-      const Eigen::Ref<const VectorXs>& x) const {
-    return compute_noise_projector(data, x);
-  }
-
-  const Eigen::VectorXd& call_compute_projected_noise(
-      const std::shared_ptr<IntegratedObserverDataAbstract>& data,
-      const Eigen::Ref<const VectorXs>& x,
-      const Eigen::Ref<const VectorXs>& w) const {
-    return compute_projected_noise(data, x, w);
-  }
-
-  const Eigen::MatrixXd& call_compute_projected_noise_jacobian(
-      const std::shared_ptr<IntegratedObserverDataAbstract>& data,
-      const Eigen::Ref<const VectorXs>& x,
-      const Eigen::Ref<const VectorXs>& w) const {
-    return compute_projected_noise_jacobian(data, x, w);
-  }
 };
 
 void test_integrated_observer_base_create_data_and_shared_memory() {
@@ -222,7 +206,8 @@ void test_integrated_observer_base_create_data_and_shared_memory() {
   BOOST_REQUIRE(data != nullptr);
   BOOST_REQUIRE(data->dynamics != nullptr);
   BOOST_REQUIRE(data->costs != nullptr);
-  BOOST_REQUIRE(data->constraintsW != nullptr);
+  BOOST_REQUIRE(data->dynamics->projection != nullptr);
+  BOOST_CHECK(dynamics->createData()->projection == nullptr);
 
   crocoddyl::DataCollectorObserver* const shared =
       dynamic_cast<crocoddyl::DataCollectorObserver*>(data->dynamics->shared);
@@ -250,13 +235,46 @@ void test_integrated_observer_base_projector_identity_without_constraints() {
 
   const Eigen::VectorXd x = state->rand();
   const Eigen::VectorXd w = Eigen::VectorXd::Random(state->get_ndx());
+  const Eigen::VectorXd u = Eigen::VectorXd::Zero(dynamics->get_nu());
+  dynamics->calc(data->dynamics, x, u);
 
-  BOOST_CHECK(model.call_compute_noise_projector(data, x).isApprox(
-      Eigen::MatrixXd::Identity(state->get_ndx(), state->get_ndx()), 1e-12));
-  BOOST_CHECK(
-      model.call_compute_projected_noise(data, x, w).isApprox(w, 1e-12));
-  BOOST_CHECK(
-      model.call_compute_projected_noise_jacobian(data, x, w).isZero(1e-12));
+  dynamics->calcNoiseProjection(*data->dynamics, x, w);
+  dynamics->calcDiffNoiseProjection(*data->dynamics, x, w);
+  const auto& projection = *data->dynamics->projection;
+  BOOST_CHECK(projection.N.isIdentity(1e-12));
+  BOOST_CHECK(projection.wc.isApprox(w, 1e-12));
+  BOOST_CHECK(projection.dwc_dx.isZero(1e-12));
+}
+
+void check_projection_derivatives(crocoddyl::DynamicsModelAbstract& dynamics,
+                                  const Eigen::VectorXd& x,
+                                  const Eigen::VectorXd& u,
+                                  const Eigen::VectorXd& w,
+                                  const Eigen::MatrixXd& jacobian) {
+  const auto& state = dynamics.get_state();
+  const auto data = dynamics.createData();
+  dynamics.allocateNoiseProjectionData(*data);
+  const auto& projection = *data->projection;
+  constexpr double eps = 1e-6;
+  Eigen::VectorXd dx = Eigen::VectorXd::Zero(state->get_ndx());
+  Eigen::VectorXd x_perturbed(state->get_nx());
+  Eigen::MatrixXd numerical(state->get_ndx(), state->get_ndx());
+  for (Eigen::Index i = 0; i < dx.size(); ++i) {
+    dx[i] = eps;
+    state->integrate(x, dx, x_perturbed);
+    dynamics.calc(data, x_perturbed, u);
+    dynamics.calcNoiseProjection(*data, x_perturbed, w);
+    numerical.col(i) = projection.wc;
+
+    dx[i] = -eps;
+    state->integrate(x, dx, x_perturbed);
+    dynamics.calc(data, x_perturbed, u);
+    dynamics.calcNoiseProjection(*data, x_perturbed, w);
+    numerical.col(i) -= projection.wc;
+    numerical.col(i) /= 2. * eps;
+    dx[i] = 0.;
+  }
+  BOOST_CHECK_LT((jacobian - numerical).cwiseAbs().maxCoeff(), 1e-5);
 }
 
 void test_integrated_observer_base_projector_uses_active_contacts() {
@@ -280,9 +298,10 @@ void test_integrated_observer_base_projector_uses_active_contacts() {
   const std::shared_ptr<DynamicsModelConstrainedForward> dynamics =
       std::make_shared<DynamicsModelConstrainedForward>(state, actuation,
                                                         constraints);
+  dynamics->set_armature(Eigen::VectorXd::Constant(state->get_nv(), 0.2));
   const std::shared_ptr<CostModelSum> costs = std::make_shared<CostModelSum>(
       state, state->get_ndx() + dynamics->get_nu());
-  DummyIntegratedObserverModel model(dynamics, costs);
+  crocoddyl::IntegratedObserverModelEuler model(dynamics, costs);
   const std::shared_ptr<IntegratedObserverDataAbstract> data =
       std::dynamic_pointer_cast<IntegratedObserverDataAbstract>(
           model.createData());
@@ -294,22 +313,71 @@ void test_integrated_observer_base_projector_uses_active_contacts() {
   const Eigen::VectorXd x = state->rand();
   const Eigen::VectorXd u = Eigen::VectorXd::Random(dynamics->get_nu());
   const Eigen::VectorXd w = Eigen::VectorXd::Random(state->get_ndx());
-  dynamics->calc(data->dynamics, x, u);
+  Eigen::VectorXd observer_u(model.get_nu());
+  observer_u << w, u;
+  model.calc(data, x, observer_u);
 
   const Eigen::MatrixXd expected_projector = expected_contact_noise_projector(
       state, dyn_data->pinocchio, dyn_data->multibody.constraints->Jc,
       constraints->get_nc());
   const Eigen::VectorXd expected_projected_noise = expected_projector * w;
 
-  BOOST_CHECK(model.call_compute_noise_projector(data, x).isApprox(
-      expected_projector, 1e-10));
-  BOOST_CHECK(!data->N.isApprox(
-      Eigen::MatrixXd::Identity(state->get_ndx(), state->get_ndx()), 1e-10));
-  BOOST_CHECK(model.call_compute_projected_noise(data, x, w)
-                  .isApprox(expected_projected_noise, 1e-10));
+  const auto dynamics_only =
+      std::static_pointer_cast<DynamicsDataConstrainedForward>(
+          dynamics->createData());
+  dynamics->calc(dynamics_only, x, u);
+  BOOST_CHECK(dynamics_only->Kinv.isZero(0.));
+  dynamics->calcDiff(dynamics_only, x, u);
+  BOOST_CHECK(dyn_data->Kinv.isApprox(dynamics_only->Kinv, 1e-12));
+
+  model.calcDiff(data, x, observer_u);
+  BOOST_CHECK(dyn_data->Fx.isApprox(dynamics_only->Fx, 1e-12));
+  BOOST_CHECK(dyn_data->Fu.isApprox(dynamics_only->Fu, 1e-12));
+  const auto& projection = *dyn_data->projection;
+  BOOST_CHECK(projection.N.isApprox(expected_projector, 1e-10));
+  BOOST_CHECK(!projection.N.isIdentity(1e-10));
+  const Eigen::Index nv = state->get_nv();
   BOOST_CHECK(
-      model.call_compute_projected_noise_jacobian(data, x, w).allFinite());
-  BOOST_CHECK(!data->dwc_dx.isZero(1e-12));
+      (dyn_data->multibody.constraints->Jc.topRows(constraints->get_nc()) *
+       projection.N.topLeftCorner(nv, nv))
+          .isZero(1e-10));
+  BOOST_CHECK(projection.wc.isApprox(expected_projected_noise, 1e-10));
+  BOOST_REQUIRE(projection.dwc_dx.allFinite());
+  BOOST_CHECK(!projection.dwc_dx.isZero(1e-12));
+  check_projection_derivatives(*dynamics, x, u, w, projection.dwc_dx);
+
+  // In full-layout mode the inactive left-foot rows precede the active rows.
+  constraints->setComputeAllConstraints(true);
+  auto numdiff = std::make_shared<crocoddyl::DynamicsModelNumDiff>(dynamics);
+  crocoddyl::IntegratedObserverModelRK wrapped(numdiff, costs, nullptr, 1e-3,
+                                               crocoddyl::two);
+  const auto wrapped_data =
+      std::static_pointer_cast<crocoddyl::IntegratedObserverDataRK>(
+          wrapped.createData());
+  const auto& nominal = static_cast<const crocoddyl::DynamicsDataNumDiff&>(
+      *wrapped_data->dynamics);
+  BOOST_REQUIRE(nominal.projection != nullptr);
+  BOOST_CHECK(nominal.projection == nominal.data_0->projection);
+  BOOST_CHECK(nominal.data_x.front()->projection == nullptr);
+  BOOST_CHECK(nominal.data_u.front()->projection == nullptr);
+  BOOST_CHECK(wrapped_data->dynamics_stage[0] == wrapped_data->dynamics);
+  BOOST_CHECK(wrapped_data->dynamics_stage[1]->projection == nullptr);
+  wrapped.calc(wrapped_data, x, observer_u);
+  wrapped.calcDiff(wrapped_data, x, observer_u);
+  BOOST_CHECK(nominal.projection->N.isApprox(expected_projector, 1e-10));
+  BOOST_CHECK(nominal.projection->wc.isApprox(expected_projected_noise, 1e-10));
+  BOOST_CHECK(nominal.projection->dwc_dx.isApprox(projection.dwc_dx, 1e-10));
+  BOOST_CHECK(constraints->getComputeAllConstraints());
+
+  // Re-evaluate the same state with a different contact and the same KKT size.
+  constraints->changeConstraintStatus("rf", false);
+  constraints->changeConstraintStatus("lf", true);
+  model.calc(data, x, observer_u);
+  model.calcDiff(data, x, observer_u);
+  const auto& left_J =
+      dyn_data->multibody.constraints->constraints.at("lf")->Jc;
+  BOOST_CHECK((left_J * projection.N.topLeftCorner(nv, nv)).isZero(1e-10));
+  BOOST_CHECK(!dyn_data->Kinv.isApprox(dynamics_only->Kinv, 1e-12));
 }
 
 void test_integrated_observer_base_inverse_projector_recomputes_kkt() {
@@ -334,7 +402,7 @@ void test_integrated_observer_base_inverse_projector_recomputes_kkt() {
           crocoddyl::DynamicsType::ContinuousEstimation);
   const std::shared_ptr<CostModelSum> costs = std::make_shared<CostModelSum>(
       state, state->get_ndx() + dynamics->get_nu());
-  DummyIntegratedObserverModel model(dynamics, costs);
+  crocoddyl::IntegratedObserverModelRK model(dynamics, costs);
   const std::shared_ptr<IntegratedObserverDataAbstract> data =
       std::dynamic_pointer_cast<IntegratedObserverDataAbstract>(
           model.createData());
@@ -345,7 +413,9 @@ void test_integrated_observer_base_inverse_projector_recomputes_kkt() {
   const Eigen::VectorXd tau_meas = Eigen::VectorXd::Random(actuation->get_nu());
   const Eigen::VectorXd w = Eigen::VectorXd::Random(state->get_ndx());
   model.update_tau(tau_meas);
-  dynamics->calc(data->dynamics, x, u);
+  Eigen::VectorXd observer_u(model.get_nu());
+  observer_u << w, u;
+  model.calc(data, x, observer_u);
 
   const std::shared_ptr<crocoddyl::DynamicsDataConstrainedInverse> dyn_data =
       std::dynamic_pointer_cast<crocoddyl::DynamicsDataConstrainedInverse>(
@@ -361,12 +431,12 @@ void test_integrated_observer_base_inverse_projector_recomputes_kkt() {
           constraints->get_nc(), x.head(state->get_nq()));
   const Eigen::VectorXd expected_projected_noise = expected_projector * w;
 
-  BOOST_CHECK(model.call_compute_noise_projector(data, x).isApprox(
-      expected_projector, 1e-10));
-  BOOST_CHECK(model.call_compute_projected_noise(data, x, w)
-                  .isApprox(expected_projected_noise, 1e-10));
-  BOOST_CHECK(
-      model.call_compute_projected_noise_jacobian(data, x, w).allFinite());
+  model.calcDiff(data, x, observer_u);
+  const auto& projection = *dyn_data->projection;
+  BOOST_CHECK(projection.N.isApprox(expected_projector, 1e-10));
+  BOOST_CHECK(projection.wc.isApprox(expected_projected_noise, 1e-10));
+  BOOST_REQUIRE(projection.dwc_dx.allFinite());
+  check_projection_derivatives(*dynamics, x, u, w, projection.dwc_dx);
 }
 
 void test_integrated_observer_base_set_params_resizes_data() {

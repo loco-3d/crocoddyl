@@ -38,6 +38,26 @@ class DynamicsModelBase {
   CROCODDYL_BASE_CAST(DynamicsModelBase, DynamicsModelAbstractTpl)
 };
 
+/** @brief Projected process noise and its tangent-space Jacobians */
+template <typename Scalar>
+struct NoiseProjectionDataTpl {
+  explicit NoiseProjectionDataTpl(const std::size_t ndx)
+      : wc(MathBaseTpl<Scalar>::VectorXs::Zero(ndx)),
+        N(MathBaseTpl<Scalar>::MatrixXs::Identity(ndx, ndx)),
+        dwc_dx(MathBaseTpl<Scalar>::MatrixXs::Zero(ndx, ndx)) {}
+  virtual ~NoiseProjectionDataTpl() = default;
+
+  void setZero() {
+    wc.setZero();
+    N.setZero();
+    dwc_dx.setZero();
+  }
+
+  typename MathBaseTpl<Scalar>::VectorXs wc;      //!< Projected noise, N * w
+  typename MathBaseTpl<Scalar>::MatrixXs N;       //!< Noise Jacobian
+  typename MathBaseTpl<Scalar>::MatrixXs dwc_dx;  //!< State Jacobian
+};
+
 /**
  * @brief Abstract class for dynamics models
  *
@@ -89,6 +109,7 @@ class DynamicsModelAbstractTpl : public DynamicsModelBase {
   typedef _Scalar Scalar;
   typedef MathBaseTpl<Scalar> MathBase;
   typedef DynamicsDataAbstractTpl<Scalar> DynamicsDataAbstract;
+  typedef NoiseProjectionDataTpl<Scalar> NoiseProjectionData;
   typedef ParameterDataManagerTpl<Scalar> ParameterDataManager;
   typedef ParameterManagerTpl<Scalar> ParameterManager;
   typedef StateAbstractTpl<Scalar> StateAbstract;
@@ -364,6 +385,26 @@ class DynamicsModelAbstractTpl : public DynamicsModelBase {
    */
   virtual void print(std::ostream& os) const;
 
+  /** @brief Allocate projection workspace on a nominal dynamics evaluation. */
+  virtual void allocateNoiseProjectionData(DynamicsDataAbstract& data) const;
+
+  /**
+   * @brief Compute the projected noise and its noise Jacobian
+   *
+   * Allocate the projection workspace first, then call this after running-node
+   * calc() at the same x. The default projection is the identity. The
+   * projection is linear in w for a fixed x.
+   */
+  virtual void calcNoiseProjection(DynamicsDataAbstract& data,
+                                   const Eigen::Ref<const VectorXs>& x,
+                                   const Eigen::Ref<const VectorXs>& w) const;
+
+  /** @brief Compute the state Jacobian after calcNoiseProjection() at x and w.
+   */
+  virtual void calcDiffNoiseProjection(
+      DynamicsDataAbstract& data, const Eigen::Ref<const VectorXs>& x,
+      const Eigen::Ref<const VectorXs>& w) const;
+
  protected:
   std::size_t nu_;                        //!< Control dimension
   std::size_t np_;                        //!< Parameter dimension
@@ -476,6 +517,9 @@ struct DynamicsDataAbstractTpl {
     Gu.setZero();
     Gp.setZero();
     tmp_ustatic.setZero();
+    if (projection) {
+      projection->setZero();
+    }
   }
 
   DataCollectorAbstract* shared;  //!< Non-owning shared cost/constraint data
@@ -498,6 +542,8 @@ struct DynamicsDataAbstractTpl {
   MatrixXs Gu;     //!< Jacobian of inequality constraints w.r.t. the control
   MatrixXs Gp;     //!< Jacobian of inequality constraints w.r.t. the parameters
   VectorXs tmp_ustatic;  //!< Temporary vector for quasi-static computation
+  std::shared_ptr<NoiseProjectionDataTpl<Scalar>>
+      projection;  //!< Optional process-noise workspace
 };
 
 }  // namespace crocoddyl

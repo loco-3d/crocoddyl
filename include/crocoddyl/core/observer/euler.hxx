@@ -48,7 +48,8 @@ void IntegratedObserverModelEulerTpl<Scalar>::calc(
   d->dissipative_E.noalias() = d->dynamics->dissipative_P * time_step_;
   d->dx.head(nv).noalias() = v * time_step_ + a * time_step2_;
   d->dx.tail(nv).noalias() = a * time_step_;
-  d->dx.noalias() += this->compute_projected_noise(d, x, u.head(ndx));
+  dynamics_->calcNoiseProjection(*d->dynamics, x, u.head(ndx));
+  d->dx += d->dynamics->projection->wc;
   state_->integrate(x, d->dx, d->xnext);
 
   costs_->calc(d->costs, x, u);
@@ -155,14 +156,16 @@ void IntegratedObserverModelEulerTpl<Scalar>::calcDiff(
   d->Fx.topRightCorner(nv, nv).diagonal().array() += Scalar(time_step_);
   d->Fp.topRows(nv).noalias() = d->dynamics->Fp * time_step2_;
   d->Fp.bottomRows(nv).noalias() = d->dynamics->Fp * time_step_;
-  d->Fx.noalias() += this->compute_projected_noise_jacobian(d, x, u.head(ndx));
+  dynamics_->calcDiffNoiseProjection(*d->dynamics, x, u.head(ndx));
+  const auto& projection = *d->dynamics->projection;
+  d->Fx += projection.dwc_dx;
   state_->JintegrateTransport(x, d->dx, d->Fx, second);
   state_->Jintegrate(x, d->dx, d->Fx, d->Fx, first, addto);
   state_->JintegrateTransport(x, d->dx, d->Fp, second);
 
   d->Fu.setZero();
   state_->Jintegrate(x, d->dx, d->Jfirst, d->Jsecond, second, setto);
-  d->Fu.leftCols(ndx).noalias() = d->Jsecond * d->N;
+  d->Fu.leftCols(ndx).noalias() = d->Jsecond * projection.N;
   if (dynamics_nu != 0u) {
     d->ddx_du.topRows(nv).noalias() = d->dynamics->Fu * time_step2_;
     d->ddx_du.bottomRows(nv).noalias() = d->dynamics->Fu * time_step_;

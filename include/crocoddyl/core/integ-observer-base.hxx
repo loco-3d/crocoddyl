@@ -8,15 +8,8 @@
 
 #include <algorithm>
 #include <limits>
-#include <pinocchio/algorithm/contact-dynamics.hpp>
-#include <pinocchio/algorithm/frames-derivatives.hpp>
-#include <pinocchio/algorithm/kinematics-derivatives.hpp>
-#include <pinocchio/algorithm/rnea-derivatives.hpp>
 
 #include "crocoddyl/core/integ-observer-base.hpp"
-#include "crocoddyl/multibody/data/implicit-constraints.hpp"
-#include "crocoddyl/multibody/dynamics/constrained-forward.hpp"
-#include "crocoddyl/multibody/dynamics/constrained-inverse.hpp"
 
 namespace crocoddyl {
 
@@ -45,9 +38,6 @@ IntegratedObserverModelAbstractTpl<Scalar>::IntegratedObserverModelAbstractTpl(
       costs_(costs),
       constraints_(constraints),
       params_(nullptr),
-      state_multibody_(nullptr),
-      dynamics_constraints_(nullptr),
-      is_forward_dynamics_(false),
       time_step_(time_step),
       time_step2_(time_step * time_step),
       u_zero_(dynamics != nullptr ? VectorXs::Zero(dynamics->get_nu())
@@ -66,32 +56,6 @@ IntegratedObserverModelAbstractTpl<Scalar>::IntegratedObserverModelAbstractTpl(
         "Invalid argument: this is not a time-continuous dynamics "
         "(time-discrete dynamics should be incorporated using a "
         "discretized observer model)");
-  }
-
-  state_multibody_ =
-      std::dynamic_pointer_cast<StateMultibody>(dynamics_->get_state());
-  if (state_multibody_ == nullptr) {
-    throw_pretty(
-        "Invalid argument: observer integration currently requires "
-        "a multibody state");
-  }
-
-  if (const auto* forward =
-          dynamic_cast<const DynamicsModelConstrainedForwardTpl<Scalar>*>(
-              dynamics_.get())) {
-    dynamics_constraints_ = forward->get_constraints();
-    is_forward_dynamics_ = true;
-  } else if (const auto* inverse = dynamic_cast<
-                 const DynamicsModelConstrainedInverseTpl<Scalar>*>(
-                 dynamics_.get())) {
-    dynamics_constraints_ = inverse->get_constraints();
-  } else {
-    throw_pretty(
-        "Invalid argument: integrated observer base currently "
-        "supports constrained forward and inverse dynamics only");
-  }
-  if (dynamics_constraints_ == nullptr) {
-    throw_pretty("Invalid argument: dynamics constraints are null");
   }
 
   Base::ntau_ = static_cast<std::size_t>(dynamics_->get_tau_meas().size());
@@ -313,172 +277,6 @@ IntegratedObserverModelAbstractTpl<Scalar>::cast_data(
 }
 
 template <typename Scalar>
-std::size_t
-IntegratedObserverModelAbstractTpl<Scalar>::get_active_constraint_dim() const {
-  return dynamics_constraints_ != nullptr ? dynamics_constraints_->get_nc() : 0;
-}
-
-template <typename Scalar>
-typename MathBaseTpl<Scalar>::MatrixXs&
-IntegratedObserverModelAbstractTpl<Scalar>::compute_noise_projector(
-    const std::shared_ptr<Data>& data,
-    const Eigen::Ref<const VectorXs>& x) const {
-  if (static_cast<std::size_t>(x.size()) != state_->get_nx()) {
-    throw_pretty("Invalid argument: x has wrong dimension (it should be " +
-                 std::to_string(state_->get_nx()) + ")");
-  }
-
-  const std::size_t nq = state_->get_nq();
-  const std::size_t nv = state_->get_nv();
-  const std::size_t nc = get_active_constraint_dim();
-
-  data->N.setIdentity();
-  data->Nc.setIdentity();
-  if (nc == 0u) {
-    return data->N;
-  }
-
-  const auto* shared = dynamic_cast<
-      const DataCollectorMultibodyInImplicitConstraintTpl<Scalar>*>(
-      data->dynamics != nullptr ? data->dynamics->shared : nullptr);
-  if (shared == nullptr || shared->pinocchio == nullptr ||
-      shared->constraints == nullptr) {
-    throw_pretty(
-        "Invalid argument: dynamics data must provide Pinocchio and implicit "
-        "constraint data");
-  }
-  const MatrixXs& Jc = shared->constraints->Jc;
-  const Eigen::VectorBlock<const Eigen::Ref<const VectorXs>, Eigen::Dynamic> q =
-      x.head(nq);
-  pinocchio::DataTpl<Scalar>& pin_data =
-      is_forward_dynamics_ ? *shared->pinocchio : data->pinocchioW;
-  if (!is_forward_dynamics_) {
-    const Eigen::VectorBlock<const Eigen::Ref<const VectorXs>, Eigen::Dynamic>
-        v = x.tail(nv);
-    pinocchio::computeAllTerms(*state_multibody_->get_pinocchio(), pin_data, q,
-                               v);
-  }
-
-  data->M = pin_data.M;
-  data->Kinv.setZero();
-  if (is_forward_dynamics_) {
-    pinocchio::getKKTContactDynamicMatrixInverse(
-        *state_multibody_->get_pinocchio(), pin_data, Jc.topRows(nc),
-        data->Kinv.topLeftCorner(nv + nc, nv + nc));
-  } else {
-    pinocchio::computeKKTContactDynamicMatrixInverse(
-        *state_multibody_->get_pinocchio(), pin_data, q, Jc.topRows(nc),
-        data->Kinv.topLeftCorner(nv + nc, nv + nc), Scalar(0.));
-  }
-  data->Kinv.block(nv, 0, nc, nv + nc) *= Scalar(-1);
-
-  data->Nc.noalias() = data->Kinv.topLeftCorner(nv, nv) * data->M;
-  data->N.setZero();
-  data->N.topLeftCorner(nv, nv) = data->Nc;
-  data->N.bottomRightCorner(nv, nv) = data->Nc;
-  return data->N;
-}
-
-template <typename Scalar>
-typename MathBaseTpl<Scalar>::VectorXs&
-IntegratedObserverModelAbstractTpl<Scalar>::compute_projected_noise(
-    const std::shared_ptr<Data>& data, const Eigen::Ref<const VectorXs>& x,
-    const Eigen::Ref<const VectorXs>& w) const {
-  if (static_cast<std::size_t>(w.size()) != state_->get_ndx()) {
-    throw_pretty("Invalid argument: w has wrong dimension (it should be " +
-                 std::to_string(state_->get_ndx()) + ")");
-  }
-  data->wc.noalias() = compute_noise_projector(data, x) * w;
-  return data->wc;
-}
-
-template <typename Scalar>
-typename MathBaseTpl<Scalar>::MatrixXs&
-IntegratedObserverModelAbstractTpl<Scalar>::
-    compute_projected_noise_block_jacobian(
-        const std::shared_ptr<Data>& data, const Eigen::Ref<const VectorXs>& x,
-        const Eigen::Ref<const VectorXs>& w_block,
-        const Eigen::Ref<const VectorXs>& projected_block) const {
-  const std::size_t nq = state_->get_nq();
-  const std::size_t nv = state_->get_nv();
-  const std::size_t nc = get_active_constraint_dim();
-  if (static_cast<std::size_t>(w_block.size()) != nv ||
-      static_cast<std::size_t>(projected_block.size()) != nv) {
-    throw_pretty(
-        "Invalid argument: projected-noise blocks have wrong "
-        "dimension");
-  }
-
-  data->projected_noise_block_dx.setZero();
-  if (nc == 0u || w_block.isZero()) {
-    return data->projected_noise_block_dx;
-  }
-
-  const Eigen::VectorBlock<const Eigen::Ref<const VectorXs>, Eigen::Dynamic> q =
-      x.head(nq);
-  data->projector_x.head(nq) = q;
-  data->projector_x.tail(nv) = projected_block;
-  data->projector_rhs.setZero();
-  data->projector_rhs.head(nv).noalias() = data->M * w_block;
-  data->projector_sol.setZero();
-  data->projector_sol.head(nv + nc).noalias() =
-      data->Kinv.topLeftCorner(nv + nc, nv + nc) *
-      data->projector_rhs.head(nv + nc);
-  data->projector_force.setZero();
-  data->projector_force.head(nc) = data->projector_sol.segment(nv, nc);
-
-  pinocchio::computeAllTerms(*state_multibody_->get_pinocchio(),
-                             data->pinocchioW, q, projected_block);
-  dynamics_constraints_->calc(data->constraintsW, data->projector_x);
-  dynamics_constraints_->updateForce(data->constraintsW,
-                                     data->projector_force.head(nc));
-  pinocchio::computeRNEADerivatives(*state_multibody_->get_pinocchio(),
-                                    data->pinocchioW, q, data->projector_zero,
-                                    projected_block - w_block,
-                                    data->constraintsW->fext);
-  pinocchio::computeGeneralizedGravityDerivatives(
-      *state_multibody_->get_pinocchio(), data->pinocchioW, q, data->dgrav_dq);
-  pinocchio::computeForwardKinematicsDerivatives(
-      *state_multibody_->get_pinocchio(), data->pinocchioW, q, projected_block,
-      data->projector_zero);
-  dynamics_constraints_->calcDiff(data->constraintsW, data->projector_x);
-  dynamics_constraints_->updateRneaDiff(data->constraintsW, data->pinocchioW);
-
-  data->projected_noise_block_dx.noalias() =
-      -data->Kinv.topLeftCorner(nv, nv) *
-      (data->pinocchioW.dtau_dq - data->dgrav_dq);
-  data->projected_noise_block_dx.noalias() -=
-      data->Kinv.block(0, nv, nv, nc) * data->constraintsW->dv0_dq.topRows(nc);
-  return data->projected_noise_block_dx;
-}
-
-template <typename Scalar>
-typename MathBaseTpl<Scalar>::MatrixXs&
-IntegratedObserverModelAbstractTpl<Scalar>::compute_projected_noise_jacobian(
-    const std::shared_ptr<Data>& data, const Eigen::Ref<const VectorXs>& x,
-    const Eigen::Ref<const VectorXs>& w) const {
-  const std::size_t nv = state_->get_nv();
-  const std::size_t nc = get_active_constraint_dim();
-  if (static_cast<std::size_t>(w.size()) != state_->get_ndx()) {
-    throw_pretty("Invalid argument: w has wrong dimension (it should be " +
-                 std::to_string(state_->get_ndx()) + ")");
-  }
-
-  data->dwc_dx.setZero();
-  compute_projected_noise(data, x, w);
-  if (nc == 0u) {
-    return data->dwc_dx;
-  }
-
-  data->dwc_dx.topLeftCorner(nv, nv) = compute_projected_noise_block_jacobian(
-      data, x, w.head(nv), data->wc.head(nv));
-  data->dwc_dx.block(nv, 0, nv, nv) = compute_projected_noise_block_jacobian(
-      data, x, w.segment(nv, nv), data->wc.segment(nv, nv));
-  compute_projected_noise(data, x, w);
-  return data->dwc_dx;
-}
-
-template <typename Scalar>
 template <template <typename _TmpScalar> class Model>
 IntegratedObserverDataAbstractTpl<Scalar>::IntegratedObserverDataAbstractTpl(
     Model<Scalar>* const model,
@@ -489,26 +287,8 @@ IntegratedObserverDataAbstractTpl<Scalar>::IntegratedObserverDataAbstractTpl(
                    : model->get_dynamics()->createData()),
       costs(nullptr),
       constraints(nullptr),
-      dx(model->get_state()->get_ndx()),
-      wc(model->get_state()->get_ndx()),
-      N(model->get_state()->get_ndx(), model->get_state()->get_ndx()),
-      dwc_dx(model->get_state()->get_ndx(), model->get_state()->get_ndx()),
-      Nc(model->get_state()->get_nv(), model->get_state()->get_nv()),
-      projected_noise_block_dx(model->get_state()->get_nv(),
-                               model->get_state()->get_nv()),
-      M(model->get_state()->get_nv(), model->get_state()->get_nv()),
-      Kinv(model->get_state()->get_nv() +
-               model->dynamics_constraints_->get_nc_total(),
-           model->get_state()->get_nv() +
-               model->dynamics_constraints_->get_nc_total()),
-      dgrav_dq(model->get_state()->get_nv(), model->get_state()->get_nv()),
-      pinocchioW(*model->state_multibody_->get_pinocchio()),
-      constraintsW(model->dynamics_constraints_->createData(&pinocchioW)),
-      projector_x(model->get_state()->get_nx()),
-      projector_zero(model->get_state()->get_nv()),
-      projector_rhs(Kinv.rows()),
-      projector_sol(Kinv.rows()),
-      projector_force(model->dynamics_constraints_->get_nc_total()) {
+      dx(model->get_state()->get_ndx()) {
+  model->get_dynamics()->allocateNoiseProjectionData(*dynamics);
   costs = model->get_costs()->createData(dynamics->shared);
   if (model->get_constraints() != nullptr) {
     constraints = model->get_constraints()->createData(dynamics->shared);

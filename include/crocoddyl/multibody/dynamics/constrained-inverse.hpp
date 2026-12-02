@@ -70,6 +70,16 @@ class DynamicsModelConstrainedInverseTpl
   using Base::calcDiff_xu;
   using Base::createData;
 
+  void allocateNoiseProjectionData(DynamicsDataAbstract& data) const override;
+
+  void calcNoiseProjection(DynamicsDataAbstract& data,
+                           const Eigen::Ref<const VectorXs>& x,
+                           const Eigen::Ref<const VectorXs>& w) const override;
+
+  void calcDiffNoiseProjection(
+      DynamicsDataAbstract& data, const Eigen::Ref<const VectorXs>& x,
+      const Eigen::Ref<const VectorXs>& w) const override;
+
   /** @brief Compute terminal multibody and constraint quantities */
   virtual void calc(const std::shared_ptr<DynamicsDataAbstract>& data,
                     const Eigen::Ref<const VectorXs>& x) override;

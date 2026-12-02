@@ -7,9 +7,41 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "crocoddyl/multibody/dynamics/dissipative.hpp"
+#include "crocoddyl/multibody/dynamics/noise-projection.hpp"
 #include "crocoddyl/multibody/dynamics/parameter-cast.hpp"
 
 namespace crocoddyl {
+
+template <typename Scalar>
+void DynamicsModelConstrainedInverseTpl<Scalar>::allocateNoiseProjectionData(
+    DynamicsDataAbstract& data) const {
+  data.projection =
+      std::make_shared<internal::ContactNoiseProjectionDataTpl<Scalar>>(
+          static_cast<const StateMultibody&>(*state_), *implicit_constraints_);
+}
+
+template <typename Scalar>
+void DynamicsModelConstrainedInverseTpl<Scalar>::calcNoiseProjection(
+    DynamicsDataAbstract& data, const Eigen::Ref<const VectorXs>& x,
+    const Eigen::Ref<const VectorXs>& w) const {
+  const auto& d = static_cast<const Data&>(data);
+  auto& projection =
+      static_cast<internal::ContactNoiseProjectionDataTpl<Scalar>&>(
+          *data.projection);
+  const auto J = projection.activeJacobian(*implicit_constraints_,
+                                           *d.multibody.constraints);
+  projection.calc(*pinocchio_, J, x, w);
+}
+
+template <typename Scalar>
+void DynamicsModelConstrainedInverseTpl<Scalar>::calcDiffNoiseProjection(
+    DynamicsDataAbstract& data, const Eigen::Ref<const VectorXs>& x,
+    const Eigen::Ref<const VectorXs>& w) const {
+  auto& projection =
+      static_cast<internal::ContactNoiseProjectionDataTpl<Scalar>&>(
+          *data.projection);
+  projection.calcDiff(*pinocchio_, implicit_constraints_, x, w);
+}
 
 template <typename Scalar>
 DynamicsModelConstrainedInverseTpl<Scalar>::DynamicsModelConstrainedInverseTpl(
@@ -363,13 +395,13 @@ void DynamicsModelConstrainedInverseTpl<Scalar>::calcDiff_p(
 }
 
 template <typename Scalar>
-std::shared_ptr<DynamicsDataAbstractTpl<Scalar> >
+std::shared_ptr<DynamicsDataAbstractTpl<Scalar>>
 DynamicsModelConstrainedInverseTpl<Scalar>::createData() {
   return createData(std::shared_ptr<ParameterDataManager>());
 }
 
 template <typename Scalar>
-std::shared_ptr<DynamicsDataAbstractTpl<Scalar> >
+std::shared_ptr<DynamicsDataAbstractTpl<Scalar>>
 DynamicsModelConstrainedInverseTpl<Scalar>::createData(
     const std::shared_ptr<ParameterDataManager>& params_data) {
   return std::allocate_shared<Data>(Eigen::aligned_allocator<Data>(), this,
@@ -385,7 +417,7 @@ DynamicsModelConstrainedInverseTpl<Scalar>::cast() const {
   typedef ImplicitConstraintModelMultipleTpl<NewScalar> ConstraintType;
   const std::shared_ptr<StateType> state =
       std::static_pointer_cast<StateType>(state_->template cast<NewScalar>());
-  const std::shared_ptr<ActuationModelAbstractTpl<NewScalar> > actuation =
+  const std::shared_ptr<ActuationModelAbstractTpl<NewScalar>> actuation =
       actuation_->template cast<NewScalar>();
   ReturnType ret(state, actuation,
                  std::make_shared<ConstraintType>(
@@ -518,19 +550,19 @@ void DynamicsModelConstrainedInverseTpl<Scalar>::update_p(
 }
 
 template <typename Scalar>
-const std::shared_ptr<ActuationModelAbstractTpl<Scalar> >&
+const std::shared_ptr<ActuationModelAbstractTpl<Scalar>>&
 DynamicsModelConstrainedInverseTpl<Scalar>::get_actuation() const {
   return actuation_;
 }
 
 template <typename Scalar>
-const std::shared_ptr<ImplicitConstraintModelMultipleTpl<Scalar> >&
+const std::shared_ptr<ImplicitConstraintModelMultipleTpl<Scalar>>&
 DynamicsModelConstrainedInverseTpl<Scalar>::get_constraints() const {
   return implicit_constraints_;
 }
 
 template <typename Scalar>
-const std::shared_ptr<ParameterManagerTpl<Scalar> >&
+const std::shared_ptr<ParameterManagerTpl<Scalar>>&
 DynamicsModelConstrainedInverseTpl<Scalar>::get_params() const {
   return params_;
 }

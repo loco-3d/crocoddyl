@@ -7,9 +7,59 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "crocoddyl/multibody/dynamics/dissipative.hpp"
+#include "crocoddyl/multibody/dynamics/noise-projection.hpp"
 #include "crocoddyl/multibody/dynamics/parameter-cast.hpp"
 
 namespace crocoddyl {
+
+template <typename Scalar>
+void DynamicsModelConstrainedForwardTpl<Scalar>::allocateNoiseProjectionData(
+    DynamicsDataAbstract& data) const {
+  data.projection =
+      std::make_shared<internal::ContactNoiseProjectionDataTpl<Scalar>>(
+          static_cast<const StateMultibody&>(*state_), *implicit_constraints_,
+          /*owns_inverse=*/false);
+}
+
+template <typename Scalar>
+void DynamicsModelConstrainedForwardTpl<Scalar>::calcNoiseProjection(
+    DynamicsDataAbstract& data, const Eigen::Ref<const VectorXs>& x,
+    const Eigen::Ref<const VectorXs>& w) const {
+  auto& d = static_cast<Data&>(data);
+  auto& projection =
+      static_cast<internal::ContactNoiseProjectionDataTpl<Scalar>&>(
+          *data.projection);
+  const auto J = projection.activeJacobian(*implicit_constraints_,
+                                           *d.multibody.constraints);
+  if (J.rows() != 0) {
+    ensureKKTInverse(d, J);
+  }
+  projection.calc(*pinocchio_, J, x, w, &d.Kinv);
+}
+
+template <typename Scalar>
+void DynamicsModelConstrainedForwardTpl<Scalar>::calcDiffNoiseProjection(
+    DynamicsDataAbstract& data, const Eigen::Ref<const VectorXs>& x,
+    const Eigen::Ref<const VectorXs>& w) const {
+  const auto& d = static_cast<const Data&>(data);
+  auto& projection =
+      static_cast<internal::ContactNoiseProjectionDataTpl<Scalar>&>(
+          *data.projection);
+  projection.calcDiff(*pinocchio_, implicit_constraints_, x, w, &d.Kinv);
+}
+
+template <typename Scalar>
+void DynamicsModelConstrainedForwardTpl<Scalar>::ensureKKTInverse(
+    Data& data, const Eigen::Ref<const MatrixXs>& J) const {
+  if (data.Kinv_valid_) {
+    return;
+  }
+  const Eigen::Index size = pinocchio_->nv + J.rows();
+  data.Kinv.resize(size, size);
+  pinocchio::getKKTContactDynamicMatrixInverse(*pinocchio_, data.pinocchio, J,
+                                               data.Kinv);
+  data.Kinv_valid_ = true;
+}
 
 template <typename Scalar>
 DynamicsModelConstrainedForwardTpl<Scalar>::DynamicsModelConstrainedForwardTpl(
@@ -74,6 +124,7 @@ void DynamicsModelConstrainedForwardTpl<Scalar>::calc(
   }
 
   Data* d = static_cast<Data*>(data.get());
+  d->Kinv_valid_ = false;
   const std::size_t nc = implicit_constraints_->get_nc();
   const Eigen::VectorBlock<const Eigen::Ref<const VectorXs>, Eigen::Dynamic> q =
       x.head(state_->get_nq());
@@ -130,6 +181,7 @@ void DynamicsModelConstrainedForwardTpl<Scalar>::calc(
   }
 
   Data* d = static_cast<Data*>(data.get());
+  d->Kinv_valid_ = false;
   const Eigen::VectorBlock<const Eigen::Ref<const VectorXs>, Eigen::Dynamic> q =
       x.head(state_->get_nq());
   const Eigen::VectorBlock<const Eigen::Ref<const VectorXs>, Eigen::Dynamic> v =
@@ -191,13 +243,10 @@ void DynamicsModelConstrainedForwardTpl<Scalar>::calcDiff_xu(
     implicit_constraints_->calc(d->multibody.constraints, x);
   }
 
-  d->Kinv.resize(nv + nc, nv + nc);
   pinocchio::computeRNEADerivatives(*pinocchio_, d->pinocchio, q, v, d->vdot,
                                     d->multibody.constraints->fext);
   implicit_constraints_->updateRneaDiff(d->multibody.constraints, d->pinocchio);
-  pinocchio::getKKTContactDynamicMatrixInverse(
-      *pinocchio_, d->pinocchio, d->multibody.constraints->Jc.topRows(nc),
-      d->Kinv);
+  ensureKKTInverse(*d, d->multibody.constraints->Jc.topRows(nc));
   if (dyn_type_ == DynamicsType::ContinuousControl) {
     actuation_->calcDiff(d->multibody.actuation, x, u);
   } else {
@@ -304,13 +353,13 @@ void DynamicsModelConstrainedForwardTpl<Scalar>::calcDiff_p(
 }
 
 template <typename Scalar>
-std::shared_ptr<DynamicsDataAbstractTpl<Scalar> >
+std::shared_ptr<DynamicsDataAbstractTpl<Scalar>>
 DynamicsModelConstrainedForwardTpl<Scalar>::createData() {
   return createData(std::shared_ptr<ParameterDataManager>());
 }
 
 template <typename Scalar>
-std::shared_ptr<DynamicsDataAbstractTpl<Scalar> >
+std::shared_ptr<DynamicsDataAbstractTpl<Scalar>>
 DynamicsModelConstrainedForwardTpl<Scalar>::createData(
     const std::shared_ptr<ParameterDataManager>& params_data) {
   return std::allocate_shared<Data>(Eigen::aligned_allocator<Data>(), this,
@@ -326,7 +375,7 @@ DynamicsModelConstrainedForwardTpl<Scalar>::cast() const {
   typedef ImplicitConstraintModelMultipleTpl<NewScalar> ConstraintType;
   const std::shared_ptr<StateType> state =
       std::static_pointer_cast<StateType>(state_->template cast<NewScalar>());
-  const std::shared_ptr<ActuationModelAbstractTpl<NewScalar> > actuation =
+  const std::shared_ptr<ActuationModelAbstractTpl<NewScalar>> actuation =
       actuation_->template cast<NewScalar>();
   ReturnType ret(state, actuation,
                  std::make_shared<ConstraintType>(
@@ -370,6 +419,7 @@ void DynamicsModelConstrainedForwardTpl<Scalar>::quasiStatic(
   }
 
   Data* d = static_cast<Data*>(data.get());
+  d->Kinv_valid_ = false;
   const Eigen::VectorBlock<const Eigen::Ref<const VectorXs>, Eigen::Dynamic> q =
       x.head(state_->get_nq());
   const std::size_t nq = state_->get_nq();
@@ -452,23 +502,24 @@ void DynamicsModelConstrainedForwardTpl<Scalar>::update_p(
         "Invalid argument: constrained forward dynamics data has no "
         "parameter-manager payload");
   }
+  d->Kinv_valid_ = false;
   params_->update(d->params, p);
 }
 
 template <typename Scalar>
-const std::shared_ptr<ActuationModelAbstractTpl<Scalar> >&
+const std::shared_ptr<ActuationModelAbstractTpl<Scalar>>&
 DynamicsModelConstrainedForwardTpl<Scalar>::get_actuation() const {
   return actuation_;
 }
 
 template <typename Scalar>
-const std::shared_ptr<ImplicitConstraintModelMultipleTpl<Scalar> >&
+const std::shared_ptr<ImplicitConstraintModelMultipleTpl<Scalar>>&
 DynamicsModelConstrainedForwardTpl<Scalar>::get_constraints() const {
   return implicit_constraints_;
 }
 
 template <typename Scalar>
-const std::shared_ptr<ParameterManagerTpl<Scalar> >&
+const std::shared_ptr<ParameterManagerTpl<Scalar>>&
 DynamicsModelConstrainedForwardTpl<Scalar>::get_params() const {
   return params_;
 }

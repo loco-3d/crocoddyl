@@ -96,6 +96,27 @@ DynamicsModelAbstractTpl<Scalar>::createData(
 }
 
 template <typename Scalar>
+void DynamicsModelAbstractTpl<Scalar>::allocateNoiseProjectionData(
+    DynamicsDataAbstract& data) const {
+  data.projection = std::make_shared<NoiseProjectionData>(state_->get_ndx());
+}
+
+template <typename Scalar>
+void DynamicsModelAbstractTpl<Scalar>::calcNoiseProjection(
+    DynamicsDataAbstract& data, const Eigen::Ref<const VectorXs>&,
+    const Eigen::Ref<const VectorXs>& w) const {
+  data.projection->N.setIdentity();
+  data.projection->wc = w;
+}
+
+template <typename Scalar>
+void DynamicsModelAbstractTpl<Scalar>::calcDiffNoiseProjection(
+    DynamicsDataAbstract& data, const Eigen::Ref<const VectorXs>&,
+    const Eigen::Ref<const VectorXs>&) const {
+  data.projection->dwc_dx.setZero();
+}
+
+template <typename Scalar>
 void DynamicsModelAbstractTpl<Scalar>::set_params(
     const std::shared_ptr<DynamicsDataAbstract>&,
     std::shared_ptr<ParameterManager>) {
