@@ -46,9 +46,8 @@ IntegratedObserverModelAbstractTpl<Scalar>::IntegratedObserverModelAbstractTpl(
       constraints_(constraints),
       params_(nullptr),
       state_multibody_(nullptr),
-      dynamics_forward_(nullptr),
-      dynamics_inverse_(nullptr),
       dynamics_constraints_(nullptr),
+      is_forward_dynamics_(false),
       time_step_(time_step),
       time_step2_(time_step * time_step),
       u_zero_(dynamics != nullptr ? VectorXs::Zero(dynamics->get_nu())
@@ -77,27 +76,26 @@ IntegratedObserverModelAbstractTpl<Scalar>::IntegratedObserverModelAbstractTpl(
         "a multibody state");
   }
 
-  dynamics_forward_ =
-      std::dynamic_pointer_cast<DynamicsModelConstrainedForward>(dynamics_);
-  dynamics_inverse_ =
-      std::dynamic_pointer_cast<DynamicsModelConstrainedInverse>(dynamics_);
-  if (dynamics_forward_ == nullptr && dynamics_inverse_ == nullptr) {
+  if (const auto* forward =
+          dynamic_cast<const DynamicsModelConstrainedForward*>(
+              dynamics_.get())) {
+    dynamics_constraints_ = forward->get_constraints();
+    is_forward_dynamics_ = true;
+  } else if (const auto* inverse =
+                 dynamic_cast<const DynamicsModelConstrainedInverse*>(
+                     dynamics_.get())) {
+    dynamics_constraints_ = inverse->get_constraints();
+  } else {
     throw_pretty(
         "Invalid argument: integrated observer base currently "
         "supports constrained forward and inverse dynamics only");
   }
-  dynamics_constraints_ = dynamics_forward_ != nullptr
-                              ? dynamics_forward_->get_constraints()
-                              : dynamics_inverse_->get_constraints();
   if (dynamics_constraints_ == nullptr) {
     throw_pretty("Invalid argument: dynamics constraints are null");
   }
 
-  const std::size_t ntau = dynamics_forward_ != nullptr
-                               ? dynamics_forward_->get_actuation()->get_nu()
-                               : dynamics_inverse_->get_actuation()->get_nu();
-  Base::ntau_ = ntau;
-  Base::tau_meas_ = VectorXs::Zero(ntau);
+  Base::ntau_ = static_cast<std::size_t>(dynamics_->get_tau_meas().size());
+  Base::tau_meas_ = VectorXs::Zero(Base::ntau_);
 
   if (costs_->get_state()->get_nx() != state_->get_nx() ||
       costs_->get_state()->get_ndx() != state_->get_ndx()) {
@@ -155,11 +153,7 @@ void IntegratedObserverModelAbstractTpl<Scalar>::set_params(
         "integrated observer parameter dimension");
   }
   d->resize(this);
-  if (dynamics_forward_ != nullptr) {
-    dynamics_forward_->set_params(d->dynamics, params);
-  } else {
-    dynamics_inverse_->set_params(d->dynamics, params);
-  }
+  dynamics_->set_params(d->dynamics, params);
   d->costs = costs_->createData(d->dynamics->shared);
   if (constraints_ != nullptr) {
     d->constraints = constraints_->createData(d->dynamics->shared);
@@ -180,11 +174,7 @@ void IntegratedObserverModelAbstractTpl<Scalar>::update_p(
     throw_pretty("Invalid call: integrated observer parameters are not set");
   }
   const std::shared_ptr<Data> d = cast_data(data);
-  if (dynamics_forward_ != nullptr) {
-    dynamics_forward_->update_p(d->dynamics, p);
-  } else {
-    dynamics_inverse_->update_p(d->dynamics, p);
-  }
+  dynamics_->update_p(d->dynamics, p);
 }
 
 template <typename Scalar>
@@ -375,10 +365,9 @@ IntegratedObserverModelAbstractTpl<Scalar>::compute_noise_projector(
   const MatrixXs& Jc = shared->constraints->Jc;
   const Eigen::VectorBlock<const Eigen::Ref<const VectorXs>, Eigen::Dynamic> q =
       x.head(nq);
-  const bool is_forward_dynamics = dynamics_forward_ != nullptr;
   pinocchio::DataTpl<Scalar>& pin_data =
-      is_forward_dynamics ? *shared->pinocchio : data->pinocchioW;
-  if (!is_forward_dynamics) {
+      is_forward_dynamics_ ? *shared->pinocchio : data->pinocchioW;
+  if (!is_forward_dynamics_) {
     const Eigen::VectorBlock<const Eigen::Ref<const VectorXs>, Eigen::Dynamic>
         v = x.tail(nv);
     pinocchio::computeAllTerms(*state_multibody_->get_pinocchio(), pin_data, q,
@@ -387,7 +376,7 @@ IntegratedObserverModelAbstractTpl<Scalar>::compute_noise_projector(
 
   data->M = pin_data.M;
   data->Kinv.setZero();
-  if (is_forward_dynamics) {
+  if (is_forward_dynamics_) {
     pinocchio::getKKTContactDynamicMatrixInverse(
         *state_multibody_->get_pinocchio(), pin_data, Jc.topRows(nc),
         data->Kinv.topLeftCorner(nv + nc, nv + nc));

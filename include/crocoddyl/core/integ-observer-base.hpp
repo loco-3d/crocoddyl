@@ -156,9 +156,8 @@ class IntegratedObserverModelAbstractTpl
   std::shared_ptr<ConstraintModelManager> constraints_;
   std::shared_ptr<ParameterManager> params_;
   std::shared_ptr<StateMultibody> state_multibody_;
-  std::shared_ptr<DynamicsModelConstrainedForward> dynamics_forward_;
-  std::shared_ptr<DynamicsModelConstrainedInverse> dynamics_inverse_;
   std::shared_ptr<ImplicitConstraintModelMultiple> dynamics_constraints_;
+  bool is_forward_dynamics_;
   Scalar time_step_;
   Scalar time_step2_;
   VectorXs u_zero_;
