@@ -35,6 +35,7 @@ template <typename _Scalar>
 class ParamsAbstractTpl : public ParamsModelBase {
  public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+  CROCODDYL_BASE_DERIVED_CAST(ParamsModelBase, ParamsAbstractTpl)
 
   typedef _Scalar Scalar;
   typedef MathBaseTpl<Scalar> MathBase;
@@ -119,13 +120,6 @@ class ParamsAbstractTpl : public ParamsModelBase {
    * @brief Print information about the parameter model
    */
   virtual void print(std::ostream& os) const;
-
-  virtual std::shared_ptr<ParamsModelBase> cloneAsDouble() const override;
-  virtual std::shared_ptr<ParamsModelBase> cloneAsFloat() const override;
-#ifdef CROCODDYL_WITH_CODEGEN
-  virtual std::shared_ptr<ParamsModelBase> cloneAsADDouble() const override;
-  virtual std::shared_ptr<ParamsModelBase> cloneAsADFloat() const override;
-#endif
 
   template <class Scalar>
   friend std::ostream& operator<<(std::ostream& os,

@@ -98,40 +98,6 @@ void ParamsAbstractTpl<Scalar>::print(std::ostream& os) const {
 }
 
 template <typename Scalar>
-std::shared_ptr<ParamsModelBase> ParamsAbstractTpl<Scalar>::cloneAsDouble()
-    const {
-  throw_pretty(
-      "Invalid call: scalar casting is not implemented for this parameter "
-      "model");
-}
-
-template <typename Scalar>
-std::shared_ptr<ParamsModelBase> ParamsAbstractTpl<Scalar>::cloneAsFloat()
-    const {
-  throw_pretty(
-      "Invalid call: scalar casting is not implemented for this parameter "
-      "model");
-}
-
-#ifdef CROCODDYL_WITH_CODEGEN
-template <typename Scalar>
-std::shared_ptr<ParamsModelBase> ParamsAbstractTpl<Scalar>::cloneAsADDouble()
-    const {
-  throw_pretty(
-      "Invalid call: scalar casting is not implemented for this parameter "
-      "model");
-}
-
-template <typename Scalar>
-std::shared_ptr<ParamsModelBase> ParamsAbstractTpl<Scalar>::cloneAsADFloat()
-    const {
-  throw_pretty(
-      "Invalid call: scalar casting is not implemented for this parameter "
-      "model");
-}
-#endif
-
-template <typename Scalar>
 std::ostream& operator<<(std::ostream& os,
                          const ParamsAbstractTpl<Scalar>& model) {
   model.print(os);

@@ -208,7 +208,7 @@ void test_params_model_defaults_bounds_data_and_copy() {
   std::ostringstream stream;
   stream << copied;
   BOOST_CHECK(!stream.str().empty());
-  BOOST_CHECK_THROW(model.template cast<float>(), std::exception);
+  BOOST_CHECK(model.template cast<float>() == nullptr);
 }
 
 template <typename Scalar>

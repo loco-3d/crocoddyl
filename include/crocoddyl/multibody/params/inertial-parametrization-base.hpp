@@ -51,6 +51,8 @@ template <typename _Scalar>
 class InertialParametrizationAbstractTpl : public InertialParametrizationBase {
  public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+  CROCODDYL_BASE_DERIVED_CAST(InertialParametrizationBase,
+                              InertialParametrizationAbstractTpl)
 
   typedef _Scalar Scalar;
   typedef MathBaseTpl<Scalar> MathBase;
@@ -95,19 +97,6 @@ class InertialParametrizationAbstractTpl : public InertialParametrizationBase {
 
   /** @brief Print the concrete parametrization type. */
   virtual void print(std::ostream& os) const;
-
-  /** @brief Clone this model using double precision. */
-  virtual std::shared_ptr<InertialParametrizationBase> cloneAsDouble()
-      const override;
-  /** @brief Clone this model using single precision. */
-  virtual std::shared_ptr<InertialParametrizationBase> cloneAsFloat()
-      const override;
-#ifdef CROCODDYL_WITH_CODEGEN
-  virtual std::shared_ptr<InertialParametrizationBase> cloneAsADDouble()
-      const override;
-  virtual std::shared_ptr<InertialParametrizationBase> cloneAsADFloat()
-      const override;
-#endif
 
   template <class Scalar>
   friend std::ostream& operator<<(

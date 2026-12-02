@@ -33,40 +33,6 @@ void InertialParametrizationAbstractTpl<Scalar>::print(std::ostream& os) const {
 }
 
 template <typename Scalar>
-std::shared_ptr<InertialParametrizationBase>
-InertialParametrizationAbstractTpl<Scalar>::cloneAsDouble() const {
-  throw_pretty(
-      "Invalid call: scalar casting is not implemented for this inertial "
-      "parametrization");
-}
-
-template <typename Scalar>
-std::shared_ptr<InertialParametrizationBase>
-InertialParametrizationAbstractTpl<Scalar>::cloneAsFloat() const {
-  throw_pretty(
-      "Invalid call: scalar casting is not implemented for this inertial "
-      "parametrization");
-}
-
-#ifdef CROCODDYL_WITH_CODEGEN
-template <typename Scalar>
-std::shared_ptr<InertialParametrizationBase>
-InertialParametrizationAbstractTpl<Scalar>::cloneAsADDouble() const {
-  throw_pretty(
-      "Invalid call: scalar casting is not implemented for this inertial "
-      "parametrization");
-}
-
-template <typename Scalar>
-std::shared_ptr<InertialParametrizationBase>
-InertialParametrizationAbstractTpl<Scalar>::cloneAsADFloat() const {
-  throw_pretty(
-      "Invalid call: scalar casting is not implemented for this inertial "
-      "parametrization");
-}
-#endif
-
-template <typename Scalar>
 std::ostream& operator<<(
     std::ostream& os, const InertialParametrizationAbstractTpl<Scalar>& obj) {
   obj.print(os);
