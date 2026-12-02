@@ -11,11 +11,6 @@ namespace crocoddyl {
 
 template <typename Scalar>
 SolverAbstractTpl<Scalar>::SolverAbstractTpl(
-    std::shared_ptr<ShootingProblem> problem)
-    : SolverAbstractTpl(std::static_pointer_cast<ProblemAbstract>(problem)) {}
-
-template <typename Scalar>
-SolverAbstractTpl<Scalar>::SolverAbstractTpl(
     std::shared_ptr<ProblemAbstract> problem)
     : problem_(problem),
       th_acceptstep_(Scalar(0.1)),

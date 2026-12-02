@@ -94,13 +94,6 @@ class SolverAbstractTpl : public SolverBase {
   typedef typename MathBase::Vector3s Vector3s;
 
   /**
-   * @brief Initialize the solver
-   *
-   * @param[in] problem  shooting problem
-   */
-  explicit SolverAbstractTpl(std::shared_ptr<ShootingProblem> problem);
-
-  /**
    * @brief Initialize the solver for an abstract optimal-control problem
    *
    * @param[in] problem  optimal control / estimation problem
