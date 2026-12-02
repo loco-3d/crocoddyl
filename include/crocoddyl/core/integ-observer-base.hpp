@@ -133,12 +133,6 @@ class IntegratedObserverModelAbstractTpl
 
   void refresh_constraint_bounds() const;
 
-  std::shared_ptr<DynamicsDataConstrainedForward> get_forward_data(
-      const std::shared_ptr<Data>& data) const;
-
-  std::shared_ptr<DynamicsDataConstrainedInverse> get_inverse_data(
-      const std::shared_ptr<Data>& data) const;
-
   std::size_t get_active_constraint_dim() const;
 
   MatrixXs& compute_noise_projector(const std::shared_ptr<Data>& data,

@@ -14,6 +14,7 @@
 #include <pinocchio/algorithm/rnea-derivatives.hpp>
 
 #include "crocoddyl/core/integ-observer-base.hpp"
+#include "crocoddyl/multibody/data/implicit-constraints.hpp"
 #include "crocoddyl/multibody/dynamics/constrained-forward.hpp"
 #include "crocoddyl/multibody/dynamics/constrained-inverse.hpp"
 
@@ -337,32 +338,6 @@ IntegratedObserverModelAbstractTpl<Scalar>::cast_data(
 }
 
 template <typename Scalar>
-std::shared_ptr<typename IntegratedObserverModelAbstractTpl<
-    Scalar>::DynamicsDataConstrainedForward>
-IntegratedObserverModelAbstractTpl<Scalar>::get_forward_data(
-    const std::shared_ptr<Data>& data) const {
-  const std::shared_ptr<DynamicsDataConstrainedForward> d =
-      std::dynamic_pointer_cast<DynamicsDataConstrainedForward>(data->dynamics);
-  if (d == nullptr) {
-    throw_pretty("Invalid argument: dynamics data is not constrained forward");
-  }
-  return d;
-}
-
-template <typename Scalar>
-std::shared_ptr<typename IntegratedObserverModelAbstractTpl<
-    Scalar>::DynamicsDataConstrainedInverse>
-IntegratedObserverModelAbstractTpl<Scalar>::get_inverse_data(
-    const std::shared_ptr<Data>& data) const {
-  const std::shared_ptr<DynamicsDataConstrainedInverse> d =
-      std::dynamic_pointer_cast<DynamicsDataConstrainedInverse>(data->dynamics);
-  if (d == nullptr) {
-    throw_pretty("Invalid argument: dynamics data is not constrained inverse");
-  }
-  return d;
-}
-
-template <typename Scalar>
 std::size_t
 IntegratedObserverModelAbstractTpl<Scalar>::get_active_constraint_dim() const {
   return dynamics_constraints_ != nullptr ? dynamics_constraints_->get_nc() : 0;
@@ -388,36 +363,37 @@ IntegratedObserverModelAbstractTpl<Scalar>::compute_noise_projector(
     return data->noise_projector;
   }
 
+  const auto* shared = dynamic_cast<
+      const DataCollectorMultibodyInImplicitConstraintTpl<Scalar>*>(
+      data->dynamics != nullptr ? data->dynamics->shared : nullptr);
+  if (shared == nullptr || shared->pinocchio == nullptr ||
+      shared->constraints == nullptr) {
+    throw_pretty(
+        "Invalid argument: dynamics data must provide Pinocchio and implicit "
+        "constraint data");
+  }
+  const MatrixXs& Jc = shared->constraints->Jc;
   const Eigen::VectorBlock<const Eigen::Ref<const VectorXs>, Eigen::Dynamic> q =
       x.head(nq);
-  pinocchio::DataTpl<Scalar>* pin_data = nullptr;
-  const MatrixXs* Jc = nullptr;
   const bool is_forward_dynamics = dynamics_forward_ != nullptr;
-  if (is_forward_dynamics) {
-    const std::shared_ptr<DynamicsDataConstrainedForward> dyn_data =
-        get_forward_data(data);
-    pin_data = &dyn_data->pinocchio;
-    Jc = &dyn_data->multibody.constraints->Jc;
-  } else {
-    const std::shared_ptr<DynamicsDataConstrainedInverse> dyn_data =
-        get_inverse_data(data);
+  pinocchio::DataTpl<Scalar>& pin_data =
+      is_forward_dynamics ? *shared->pinocchio : data->pinocchioW;
+  if (!is_forward_dynamics) {
     const Eigen::VectorBlock<const Eigen::Ref<const VectorXs>, Eigen::Dynamic>
         v = x.tail(nv);
-    pinocchio::computeAllTerms(*state_multibody_->get_pinocchio(),
-                               data->pinocchioW, q, v);
-    pin_data = &data->pinocchioW;
-    Jc = &dyn_data->multibody.constraints->Jc;
+    pinocchio::computeAllTerms(*state_multibody_->get_pinocchio(), pin_data, q,
+                               v);
   }
 
-  data->M = pin_data->M;
+  data->M = pin_data.M;
   data->Kinv.setZero();
   if (is_forward_dynamics) {
     pinocchio::getKKTContactDynamicMatrixInverse(
-        *state_multibody_->get_pinocchio(), *pin_data, Jc->topRows(nc),
+        *state_multibody_->get_pinocchio(), pin_data, Jc.topRows(nc),
         data->Kinv.topLeftCorner(nv + nc, nv + nc));
   } else {
     pinocchio::computeKKTContactDynamicMatrixInverse(
-        *state_multibody_->get_pinocchio(), *pin_data, q, Jc->topRows(nc),
+        *state_multibody_->get_pinocchio(), pin_data, q, Jc.topRows(nc),
         data->Kinv.topLeftCorner(nv + nc, nv + nc), Scalar(0.));
   }
   data->Kinv.block(nv, 0, nc, nv + nc) *= Scalar(-1);
