@@ -57,18 +57,7 @@ class ActuationModelFloatingBaseTpl
       "Use ActuationModelMultibody(state) for the multibody actuation "
       "backend.",
       explicit ActuationModelFloatingBaseTpl(
-          std::shared_ptr<StateMultibody> state))
-      : Base(state,
-             state->get_nv() -
-                 state->get_pinocchio()
-                     ->joints[(
-                         state->get_pinocchio()->existJointName("root_joint")
-                             ? state->get_pinocchio()->getJointId("root_joint")
-                             : 0)]
-                     .nv()) {
-    Base::u_lb_ = Scalar(-1.) * state->get_pinocchio()->effortLimit.tail(nu_);
-    Base::u_ub_ = state->get_pinocchio()->effortLimit.tail(nu_);
-  };
+          std::shared_ptr<StateMultibody> state));
   virtual ~ActuationModelFloatingBaseTpl() = default;
 
   /**
@@ -81,14 +70,7 @@ class ActuationModelFloatingBaseTpl
    */
   virtual void calc(const std::shared_ptr<Data>& data,
                     const Eigen::Ref<const VectorXs>& /*x*/,
-                    const Eigen::Ref<const VectorXs>& u) override {
-    if (static_cast<std::size_t>(u.size()) != nu_) {
-      throw_pretty(
-          "Invalid argument: " << "u has wrong dimension (it should be " +
-                                      std::to_string(nu_) + ")");
-    }
-    data->tau.tail(nu_) = u;
-  };
+                    const Eigen::Ref<const VectorXs>& u) override;
 
   /**
    * @brief Compute the Jacobians of the floating-base actuation function
@@ -97,91 +79,34 @@ class ActuationModelFloatingBaseTpl
    * @param[in] x     State point \f$\mathbf{x}\in\mathbb{R}^{ndx}\f$
    * @param[in] u     Joint-torque input \f$\mathbf{u}\in\mathbb{R}^{nu}\f$
    */
-#ifndef NDEBUG
   virtual void calcDiff(const std::shared_ptr<Data>& data,
                         const Eigen::Ref<const VectorXs>& /*x*/,
-                        const Eigen::Ref<const VectorXs>& /*u*/) override {
-#else
-  virtual void calcDiff(const std::shared_ptr<Data>&,
-                        const Eigen::Ref<const VectorXs>& /*x*/,
-                        const Eigen::Ref<const VectorXs>& /*u*/) override {
-#endif
-    // The derivatives has constant values which were set in createData.
-    assert_pretty(data->dtau_dx.isZero(), "dtau_dx has wrong value");
-    assert_pretty(MatrixXs(data->dtau_du).isApprox(dtau_du_),
-                  "dtau_du has wrong value");
-  };
+                        const Eigen::Ref<const VectorXs>& /*u*/) override;
 
   virtual void commands(const std::shared_ptr<Data>& data,
                         const Eigen::Ref<const VectorXs>&,
-                        const Eigen::Ref<const VectorXs>& tau) override {
-    if (static_cast<std::size_t>(tau.size()) != state_->get_nv()) {
-      throw_pretty(
-          "Invalid argument: " << "tau has wrong dimension (it should be " +
-                                      std::to_string(state_->get_nv()) + ")");
-    }
-    data->u = tau.tail(nu_);
-  }
+                        const Eigen::Ref<const VectorXs>& tau) override;
 
-#ifndef NDEBUG
   virtual void torqueTransform(const std::shared_ptr<Data>& data,
                                const Eigen::Ref<const VectorXs>&,
-                               const Eigen::Ref<const VectorXs>&) override {
-#else
-  virtual void torqueTransform(const std::shared_ptr<Data>&,
-                               const Eigen::Ref<const VectorXs>&,
-                               const Eigen::Ref<const VectorXs>&) override {
-#endif
-    // The torque transform has constant values which were set in createData.
-    assert_pretty(MatrixXs(data->Mtau).isApprox(Mtau_), "Mtau has wrong value");
-  }
+                               const Eigen::Ref<const VectorXs>&) override;
 
   /**
    * @brief Create the floating-base actuation data
    *
    * @return the actuation data
    */
-  virtual std::shared_ptr<Data> createData() override {
-    typedef StateMultibodyTpl<Scalar> StateMultibody;
-    std::shared_ptr<StateMultibody> state =
-        std::static_pointer_cast<StateMultibody>(state_);
-    std::shared_ptr<Data> data =
-        std::allocate_shared<Data>(Eigen::aligned_allocator<Data>(), this);
-    const std::size_t root_joint_id =
-        state->get_pinocchio()->existJointName("root_joint")
-            ? state->get_pinocchio()->getJointId("root_joint")
-            : 0;
-    const std::size_t nfb = state->get_pinocchio()->joints[root_joint_id].nv();
-    data->dtau_du.diagonal(-nfb).setOnes();
-    data->Mtau.diagonal(nfb).setOnes();
-    for (std::size_t i = 0; i < nfb; ++i) {
-      data->tau_set[i] = false;
-    }
-#ifndef NDEBUG
-    dtau_du_ = data->dtau_du;
-    Mtau_ = data->Mtau;
-#endif
-    return data;
-  };
+  virtual std::shared_ptr<Data> createData() override;
 
   template <typename NewScalar>
-  ActuationModelFloatingBaseTpl<NewScalar> cast() const {
-    typedef ActuationModelFloatingBaseTpl<NewScalar> ReturnType;
-    typedef StateMultibodyTpl<NewScalar> StateType;
-    ReturnType ret(std::static_pointer_cast<StateType>(
-        state_->template cast<NewScalar>()));
-    return ret;
-  }
+  ActuationModelFloatingBaseTpl<NewScalar> cast() const;
 
   /**
    * @brief Print relevant information of the joint-effort residual
    *
    * @param[out] os  Output stream object
    */
-  virtual void print(std::ostream& os) const override {
-    os << "ActuationModelFloatingBase {nu=" << nu_
-       << ", nv=" << state_->get_nv() << "}";
-  }
+  virtual void print(std::ostream& os) const override;
 
  protected:
   using Base::nu_;
@@ -195,6 +120,8 @@ class ActuationModelFloatingBaseTpl
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/multibody/actuations/floating-base.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(
     crocoddyl::ActuationModelFloatingBaseTpl)

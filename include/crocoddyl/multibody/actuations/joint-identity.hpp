@@ -40,133 +40,38 @@ class JointDynamicsModelIdentityTpl
    * @param[in] nv Joint velocity, torque and command dimension
    */
   JointDynamicsModelIdentityTpl(const pinocchio::JointIndex id,
-                                const std::size_t nq, const std::size_t nv)
-      : Base(id, nq, nv, nv) {}
+                                const std::size_t nq, const std::size_t nv);
   ~JointDynamicsModelIdentityTpl() override = default;
 
   /** @brief Compute \f$\tau_j=u_j\f$ with zero friction */
   virtual void calc(const std::shared_ptr<JointDynamicsDataAbstract>& data,
                     const Eigen::Ref<const VectorXs>& q,
                     const Eigen::Ref<const VectorXs>& v,
-                    const Eigen::Ref<const VectorXs>& u) override {
-    if (static_cast<std::size_t>(q.size()) != nq_) {
-      throw_pretty(
-          "Invalid argument: " << "q has wrong dimension (it should be " +
-                                      std::to_string(nq_) + ")");
-    }
-    if (static_cast<std::size_t>(v.size()) != nv_) {
-      throw_pretty(
-          "Invalid argument: " << "v has wrong dimension (it should be " +
-                                      std::to_string(nv_) + ")");
-    }
-    if (static_cast<std::size_t>(u.size()) != nu_) {
-      throw_pretty(
-          "Invalid argument: " << "u has wrong dimension (it should be " +
-                                      std::to_string(nu_) + ")");
-    }
-    data->tau = u;
-    data->friction.setZero();
-  }
+                    const Eigen::Ref<const VectorXs>& u) override;
 
   /**
    * @brief Validate the constant identity derivatives prepared in createData()
    */
-#ifndef NDEBUG
   virtual void calcDiff(const std::shared_ptr<JointDynamicsDataAbstract>& data,
-                        const Eigen::Ref<const VectorXs>& q,
-                        const Eigen::Ref<const VectorXs>& v,
-                        const Eigen::Ref<const VectorXs>& u) override {
-    if (static_cast<std::size_t>(q.size()) != nq_) {
-      throw_pretty(
-          "Invalid argument: " << "q has wrong dimension (it should be " +
-                                      std::to_string(nq_) + ")");
-    }
-    if (static_cast<std::size_t>(v.size()) != nv_) {
-      throw_pretty(
-          "Invalid argument: " << "v has wrong dimension (it should be " +
-                                      std::to_string(nv_) + ")");
-    }
-    if (static_cast<std::size_t>(u.size()) != nu_) {
-      throw_pretty(
-          "Invalid argument: " << "u has wrong dimension (it should be " +
-                                      std::to_string(nu_) + ")");
-    }
-    assert_pretty(data->dtau_dq.isZero(), "dtau_dq has wrong value");
-    assert_pretty(data->dtau_dv.isZero(), "dtau_dv has wrong value");
-    assert_pretty(
-        MatrixXs(data->dtau_du).isApprox(MatrixXs::Identity(nv_, nu_)),
-        "dtau_du has wrong value");
-  }
-#else
-  virtual void calcDiff(const std::shared_ptr<JointDynamicsDataAbstract>&,
-                        const Eigen::Ref<const VectorXs>& q,
-                        const Eigen::Ref<const VectorXs>& v,
-                        const Eigen::Ref<const VectorXs>& u) override {
-    if (static_cast<std::size_t>(q.size()) != nq_) {
-      throw_pretty(
-          "Invalid argument: " << "q has wrong dimension (it should be " +
-                                      std::to_string(nq_) + ")");
-    }
-    if (static_cast<std::size_t>(v.size()) != nv_) {
-      throw_pretty(
-          "Invalid argument: " << "v has wrong dimension (it should be " +
-                                      std::to_string(nv_) + ")");
-    }
-    if (static_cast<std::size_t>(u.size()) != nu_) {
-      throw_pretty(
-          "Invalid argument: " << "u has wrong dimension (it should be " +
-                                      std::to_string(nu_) + ")");
-    }
-  }
-#endif
+                        const Eigen::Ref<const VectorXs>&,
+                        const Eigen::Ref<const VectorXs>&,
+                        const Eigen::Ref<const VectorXs>&) override;
 
   /** @brief Apply the inverse identity map \f$u_j=\tau_j\f$ */
   virtual void commands(const std::shared_ptr<JointDynamicsDataAbstract>& data,
                         const Eigen::Ref<const VectorXs>& q,
                         const Eigen::Ref<const VectorXs>& v,
-                        const Eigen::Ref<const VectorXs>& tau) override {
-    if (static_cast<std::size_t>(q.size()) != nq_) {
-      throw_pretty(
-          "Invalid argument: " << "q has wrong dimension (it should be " +
-                                      std::to_string(nq_) + ")");
-    }
-    if (static_cast<std::size_t>(v.size()) != nv_) {
-      throw_pretty(
-          "Invalid argument: " << "v has wrong dimension (it should be " +
-                                      std::to_string(nv_) + ")");
-    }
-    if (static_cast<std::size_t>(tau.size()) != nv_) {
-      throw_pretty(
-          "Invalid argument: " << "tau has wrong dimension (it should be " +
-                                      std::to_string(nv_) + ")");
-    }
-    data->u = tau;
-    data->friction.setZero();
-  }
+                        const Eigen::Ref<const VectorXs>& tau) override;
 
   /** @brief Create data with identity torque and command maps */
-  virtual std::shared_ptr<JointDynamicsDataAbstract> createData() override {
-    std::shared_ptr<JointDynamicsDataAbstract> data =
-        std::allocate_shared<JointDynamicsDataAbstract>(
-            Eigen::aligned_allocator<JointDynamicsDataAbstract>(), this);
-    data->dtau_du.setIdentity();
-    data->Mtau.setIdentity();
-    return data;
-  }
+  virtual std::shared_ptr<JointDynamicsDataAbstract> createData() override;
 
   /** @brief Cast the model to a different scalar type */
   template <typename NewScalar>
-  JointDynamicsModelIdentityTpl<NewScalar> cast() const {
-    typedef JointDynamicsModelIdentityTpl<NewScalar> ReturnType;
-    ReturnType ret(id_, nq_, nv_);
-    return ret;
-  }
+  JointDynamicsModelIdentityTpl<NewScalar> cast() const;
 
   /** @brief Print the identity joint-dynamics model */
-  virtual void print(std::ostream& os) const override {
-    os << "JointDynamicsModelIdentity {id=" << id_ << ", nq=" << nq_
-       << ", nv=" << nv_ << ", nu=" << nu_ << "}";
-  }
+  virtual void print(std::ostream& os) const override;
 
  protected:
   using Base::id_;
@@ -176,6 +81,8 @@ class JointDynamicsModelIdentityTpl
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/multibody/actuations/joint-identity.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(
     crocoddyl::JointDynamicsModelIdentityTpl)
