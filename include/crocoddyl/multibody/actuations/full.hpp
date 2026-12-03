@@ -12,6 +12,7 @@
 
 #include "crocoddyl/core/actuation-base.hpp"
 #include "crocoddyl/core/state-base.hpp"
+#include "crocoddyl/core/utils/deprecate.hpp"
 #include "crocoddyl/multibody/fwd.hpp"
 #include "crocoddyl/multibody/states/multibody.hpp"
 
@@ -47,10 +48,10 @@ class ActuationModelFullTpl : public ActuationModelAbstractTpl<_Scalar> {
    *
    * @param[in] state  State of the dynamical system
    */
-  [[deprecated(
+  DEPRECATED(
       "Use ActuationModelMultibody(state) for the multibody actuation "
-      "backend.")]]
-  explicit ActuationModelFullTpl(std::shared_ptr<StateAbstract> state)
+      "backend.",
+      explicit ActuationModelFullTpl(std::shared_ptr<StateAbstract> state))
       : Base(state, state->get_nv()) {
     StateMultibodyTpl<Scalar>* s =
         dynamic_cast<StateMultibodyTpl<Scalar>*>(state.get());

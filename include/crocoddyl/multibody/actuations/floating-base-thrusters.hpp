@@ -11,6 +11,7 @@
 
 #include "crocoddyl/core/actuation-base.hpp"
 #include "crocoddyl/core/utils/conversions.hpp"
+#include "crocoddyl/core/utils/deprecate.hpp"
 #include "crocoddyl/multibody/states/multibody.hpp"
 
 namespace crocoddyl {
@@ -166,11 +167,12 @@ class ActuationModelFloatingBaseThrustersTpl
    * @param[in] state      State of the dynamical system
    * @param[in] thrusters  Vector of thrusters
    */
-  [[deprecated(
+  DEPRECATED(
       "Use ActuationModelMultibody with JointDynamicsModelThruster for the "
-      "multibody actuation backend.")]]
-  ActuationModelFloatingBaseThrustersTpl(std::shared_ptr<StateMultibody> state,
-                                         const std::vector<Thruster>& thrusters)
+      "multibody actuation backend.",
+      ActuationModelFloatingBaseThrustersTpl(
+          std::shared_ptr<StateMultibody> state,
+          const std::vector<Thruster>& thrusters))
       : Base(state,
              state->get_nv() -
                  state->get_pinocchio()

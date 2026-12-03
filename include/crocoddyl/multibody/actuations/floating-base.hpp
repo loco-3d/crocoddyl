@@ -11,6 +11,7 @@
 #define CROCODDYL_MULTIBODY_ACTUATIONS_FLOATING_BASE_HPP_
 
 #include "crocoddyl/core/actuation-base.hpp"
+#include "crocoddyl/core/utils/deprecate.hpp"
 #include "crocoddyl/multibody/fwd.hpp"
 #include "crocoddyl/multibody/states/multibody.hpp"
 
@@ -52,10 +53,11 @@ class ActuationModelFloatingBaseTpl
    * @param[in] state  State of a multibody system
    * @param[in] nu     Dimension of joint-torque vector
    */
-  [[deprecated(
+  DEPRECATED(
       "Use ActuationModelMultibody(state) for the multibody actuation "
-      "backend.")]]
-  explicit ActuationModelFloatingBaseTpl(std::shared_ptr<StateMultibody> state)
+      "backend.",
+      explicit ActuationModelFloatingBaseTpl(
+          std::shared_ptr<StateMultibody> state))
       : Base(state,
              state->get_nv() -
                  state->get_pinocchio()
