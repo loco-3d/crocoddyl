@@ -24,10 +24,12 @@ struct MathBaseTpl {
   typedef Eigen::Matrix<Scalar, 3, 1> Vector3s;
   typedef Eigen::Matrix<Scalar, 4, 1> Vector4s;
   typedef Eigen::Matrix<Scalar, 6, 1> Vector6s;
+  typedef Eigen::Matrix<Scalar, 10, 1> Vector10s;
   typedef Eigen::Matrix<Scalar, 2, 2> Matrix2s;
   typedef Eigen::Matrix<Scalar, 3, 3> Matrix3s;
   typedef Eigen::Matrix<Scalar, 4, 6> Matrix46s;
   typedef Eigen::Matrix<Scalar, 6, 6> Matrix6s;
+  typedef Eigen::Matrix<Scalar, 10, 10> Matrix10s;
   typedef Eigen::Matrix<Scalar, 1, 2> RowVector2s;
 
   typedef Eigen::Matrix<Scalar, Eigen::Dynamic, 3> MatrixX3s;

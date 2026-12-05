@@ -173,19 +173,12 @@ struct MultibodyInertialParamsDataTpl
       InertialParametrizationAbstract;
   typedef InertialParametrizationDataAbstractTpl<Scalar>
       InertialParametrizationDataAbstract;
-  typedef Eigen::Matrix<Scalar, 10, 1> Vector10s;
-  typedef Eigen::Matrix<Scalar, 10, 10> Matrix10s;
+  typedef typename MathBase::Vector10s Vector10s;
+  typedef typename MathBase::Matrix10s Matrix10s;
   typedef std::vector<Vector10s, Eigen::aligned_allocator<Vector10s>>
       Vector10Vector;
   typedef std::vector<Matrix10s, Eigen::aligned_allocator<Matrix10s>>
       Matrix10Vector;
-
-  static_assert(Vector10s::RowsAtCompileTime == 10 &&
-                    Vector10s::ColsAtCompileTime == 1,
-                "Vector10s must preserve its fixed 10x1 layout");
-  static_assert(Matrix10s::RowsAtCompileTime == 10 &&
-                    Matrix10s::ColsAtCompileTime == 10,
-                "Matrix10s must preserve its fixed 10x10 layout");
 
   /**
    * @brief Allocate data from a non-null compatible model
