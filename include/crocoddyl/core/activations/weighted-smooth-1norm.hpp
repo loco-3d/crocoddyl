@@ -60,7 +60,7 @@ class ActivationModelWeightedSmooth1NormTpl
   explicit ActivationModelWeightedSmooth1NormTpl(
       const VectorXs& weights, const Scalar delta = Scalar(1.))
       : Base(weights.size()), weights_(weights), delta_(delta) {
-    check_weights(weights_);
+    checkWeights(weights_);
     if (delta_ <= Scalar(0.)) {
       throw_pretty(
           "Invalid argument: delta should be a strictly positive value");
@@ -135,7 +135,7 @@ class ActivationModelWeightedSmooth1NormTpl
                    << "weight vector has wrong dimension (it should be " +
                           std::to_string(weights_.size()) + ")");
     }
-    check_weights(weights);
+    checkWeights(weights);
     weights_ = weights;
   }
 
@@ -153,7 +153,7 @@ class ActivationModelWeightedSmooth1NormTpl
   using Base::nr_;  //!< Dimension of the residual vector
 
  private:
-  static void check_weights(const VectorXs& weights) {
+  static void checkWeights(const VectorXs& weights) {
     for (Eigen::Index i = 0; i < weights.size(); ++i) {
       if (weights[i] < Scalar(0.)) {
         throw_pretty(

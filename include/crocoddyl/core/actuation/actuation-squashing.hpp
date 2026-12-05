@@ -33,62 +33,29 @@ class ActuationSquashingModelTpl : public ActuationModelAbstractTpl<_Scalar> {
 
   ActuationSquashingModelTpl(std::shared_ptr<Base> actuation,
                              std::shared_ptr<SquashingModelAbstract> squashing,
-                             const std::size_t nu)
-      : Base(actuation->get_state(), nu),
-        squashing_(squashing),
-        actuation_(actuation) {};
+                             const std::size_t nu);
 
   virtual ~ActuationSquashingModelTpl() = default;
 
   virtual void calc(const std::shared_ptr<ActuationDataAbstract>& data,
                     const Eigen::Ref<const VectorXs>& x,
-                    const Eigen::Ref<const VectorXs>& u) override {
-    Data* d = static_cast<Data*>(data.get());
-
-    squashing_->calc(d->squashing, u);
-    actuation_->calc(d->actuation, x, d->squashing->u);
-    data->tau = d->actuation->tau;
-    data->tau_set = d->actuation->tau_set;
-  };
+                    const Eigen::Ref<const VectorXs>& u) override;
 
   virtual void calcDiff(const std::shared_ptr<ActuationDataAbstract>& data,
                         const Eigen::Ref<const VectorXs>& x,
-                        const Eigen::Ref<const VectorXs>& u) override {
-    Data* d = static_cast<Data*>(data.get());
-
-    squashing_->calcDiff(d->squashing, u);
-    actuation_->calcDiff(d->actuation, x, d->squashing->u);
-    data->dtau_du.noalias() = d->actuation->dtau_du * d->squashing->du_ds;
-  };
+                        const Eigen::Ref<const VectorXs>& u) override;
 
   virtual void commands(const std::shared_ptr<ActuationDataAbstract>& data,
                         const Eigen::Ref<const VectorXs>& x,
-                        const Eigen::Ref<const VectorXs>& tau) override {
-    if (static_cast<std::size_t>(tau.size()) != this->state_->get_nv()) {
-      throw_pretty("Invalid argument: "
-                   << "tau has wrong dimension (it should be " +
-                          std::to_string(this->state_->get_nv()) + ")");
-    }
-    torqueTransform(data, x, tau);
-    data->u.noalias() = data->Mtau * tau;
-  }
+                        const Eigen::Ref<const VectorXs>& tau) override;
 
-  std::shared_ptr<ActuationDataAbstract> createData() override {
-    return std::allocate_shared<Data>(Eigen::aligned_allocator<Data>(), this);
-  };
+  std::shared_ptr<ActuationDataAbstract> createData() override;
 
   template <typename NewScalar>
-  ActuationSquashingModelTpl<NewScalar> cast() const {
-    typedef ActuationSquashingModelTpl<NewScalar> ReturnType;
-    ReturnType ret(actuation_->template cast<NewScalar>(),
-                   squashing_->template cast<NewScalar>(), nu_);
-    return ret;
-  }
+  ActuationSquashingModelTpl<NewScalar> cast() const;
 
-  const std::shared_ptr<SquashingModelAbstract>& get_squashing() const {
-    return squashing_;
-  };
-  const std::shared_ptr<Base>& get_actuation() const { return actuation_; };
+  const std::shared_ptr<SquashingModelAbstract>& get_squashing() const;
+  const std::shared_ptr<Base>& get_actuation() const;
 
  protected:
   std::shared_ptr<SquashingModelAbstract> squashing_;
@@ -109,10 +76,7 @@ struct ActuationSquashingDataTpl : public ActuationDataAbstractTpl<_Scalar> {
   typedef typename MathBase::MatrixXs MatrixXs;
 
   template <template <typename Scalar> class Model>
-  explicit ActuationSquashingDataTpl(Model<Scalar>* const model)
-      : Base(model),
-        squashing(model->get_squashing()->createData()),
-        actuation(model->get_actuation()->createData()) {}
+  explicit ActuationSquashingDataTpl(Model<Scalar>* const model);
 
   virtual ~ActuationSquashingDataTpl() = default;
 
@@ -128,6 +92,8 @@ struct ActuationSquashingDataTpl : public ActuationDataAbstractTpl<_Scalar> {
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/core/actuation/actuation-squashing.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(crocoddyl::ActuationSquashingModelTpl)
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_STRUCT(crocoddyl::ActuationSquashingDataTpl)

@@ -10,43 +10,76 @@
 namespace crocoddyl {
 namespace python {
 
-BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(SolverIpopt_solves, SolverIpopt::solve,
-                                       0, 5)
-
 void exposeSolverIpopt() {
 #ifdef SCALAR_float64
   bp::register_ptr_to_python<std::shared_ptr<SolverIpopt>>();
   bp::class_<SolverIpopt, bp::bases<SolverAbstract>>(
       "SolverIpopt",
-      bp::init<const std::shared_ptr<crocoddyl::ShootingProblem>&>(
-          bp::args("self", "problem"), "Initialize solver"))
-      .def("solve", &SolverIpopt::solve,
-           SolverIpopt_solves(
-               bp::args("self", "init_xs", "init_us", "maxiter", "is_feasible",
-                        "init_reg"),
-               "Compute the optimal trajectory xopt, uopt as lists of T+1 and "
-               "T terms.\n\n"
-               "From an initial guess init_xs,init_us (feasible or not), "
-               "iterate\n"
-               "over computeDirection and tryStep until stoppingCriteria is "
-               "below\n"
-               "threshold. It also describes the globalization strategy used\n"
-               "during the numerical optimization.\n"
-               ":param init_xs: initial guess for state trajectory with T+1 "
-               "elements (default []).\n"
-               ":param init_us: initial guess for control trajectory with T "
-               "elements (default []) (default []).\n"
-               ":param maxiter: maximum allowed number of iterations (default "
-               "100).\n"
-               ":param is_feasible: true if the init_xs are obtained from "
-               "integrating the init_us (rollout) (default "
-               "False).\n"
-               ":param init_reg: initial guess for the regularization value. "
-               "Very low values are typical\n"
-               "                used with very good guess points (init_xs, "
-               "init_us) (default None).\n"
-               ":returns the optimal trajectory xopt, uopt and a boolean that "
-               "describes if convergence was reached."))
+      bp::init<std::shared_ptr<crocoddyl::ProblemAbstract>, bp::optional<bool>>(
+          (bp::arg("problem"), bp::arg("fix_initial_state") = true),
+          "Initialize from a shooting or observation problem.\n\n"
+          ":param problem: Problem to transcribe with multiple shooting.\n"
+          ":param fix_initial_state: True fixes the first state to the "
+          "problem's initial state (default). False lets IPOPT optimize it."))
+      .def("solve",
+           static_cast<bool (SolverIpopt::*)(
+               const std::vector<SolverIpopt::VectorXs>&,
+               const std::vector<SolverIpopt::VectorXs>&, const std::size_t,
+               const bool, const SolverIpopt::Scalar)>(&SolverIpopt::solve),
+           (bp::arg("self"), bp::arg("init_xs") = bp::list(),
+            bp::arg("init_us") = bp::list(), bp::arg("maxiter") = 100,
+            bp::arg("is_feasible") = false,
+            bp::arg("init_reg") = SolverIpopt::Scalar(1e-9)),
+           "Solve a shooting or observation problem with IPOPT.\n\n"
+           "For parameterized problems, use the problem's current parameter "
+           "vectors as the initial guess. Use the overload with init_ps to "
+           "provide different initial parameters.\n\n"
+           ":param init_xs: Initial state trajectory with T+1 vectors. An "
+           "empty list uses each node's zero state.\n"
+           ":param init_us: Initial controls or process-noise inputs with T "
+           "vectors. An empty list uses zero inputs.\n"
+           ":param maxiter: Maximum number of IPOPT iterations (default 100).\n"
+           ":param is_feasible: Feasibility flag for the starting candidate "
+           "(default False). IPOPT accepts infeasible starting guesses.\n"
+           ":param init_reg: Compatibility argument (default 1e-9). IPOPT "
+           "takes regularization settings from its own options.\n"
+           ":returns: True for a successful solve or an acceptable solution. "
+           "Read the resulting trajectory in xs and us and the phase "
+           "parameters in ps.")
+      .def("solve",
+           static_cast<bool (SolverIpopt::*)(
+               const std::vector<SolverIpopt::VectorXs>&,
+               const std::vector<SolverIpopt::VectorXs>&,
+               const std::vector<SolverIpopt::VectorXs>&, const std::size_t,
+               const bool, const SolverIpopt::Scalar)>(&SolverIpopt::solve),
+           (bp::arg("self"), bp::arg("init_xs") = bp::list(),
+            bp::arg("init_us") = bp::list(), bp::arg("init_ps") = bp::list(),
+            bp::arg("maxiter") = 100,
+            bp::arg("is_feasible") = false,
+            bp::arg("init_reg") = SolverIpopt::Scalar(1e-9)),
+           "Solve a shooting or observation problem with IPOPT, with an "
+           "optional warm start for the phase parameters.\n\n"
+           ":param init_xs: Initial state trajectory with T+1 vectors. An "
+           "empty list uses each node's zero state.\n"
+           ":param init_us: Initial controls or process-noise inputs with T "
+           "vectors. An empty list uses zero inputs.\n"
+           ":param init_ps: One initial parameter vector per phase, in phase "
+           "order. Each vector matches the phase's active parameter "
+           "dimension. An empty list uses the problem's current parameters.\n"
+           ":param maxiter: Maximum number of IPOPT iterations (default 100).\n"
+           ":param is_feasible: Feasibility flag for the starting candidate "
+           "(default False). IPOPT accepts infeasible starting guesses.\n"
+           ":param init_reg: Compatibility argument (default 1e-9). IPOPT "
+           "takes regularization settings from its own options.\n"
+           ":returns: True for a successful solve or an acceptable solution. "
+           "Read the resulting trajectory in xs and us and the phase "
+           "parameters in ps.")
+      .add_property(
+          "ps",
+          bp::make_function(
+              &SolverIpopt::get_ps,
+              bp::return_value_policy<bp::reference_existing_object>()),
+          "Optimized parameter vectors, one per phase.")
       .def("setStringIpoptOption", &SolverIpopt::setStringIpoptOption,
            bp::args("self", "param_name", "param_value"),
            "Sets a string option for IPOPT\n\n")

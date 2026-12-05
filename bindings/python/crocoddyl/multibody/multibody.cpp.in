@@ -7,6 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "python/crocoddyl/multibody/multibody.hpp"
+#include "python/crocoddyl/utils/array-converter.hpp"
 
 namespace crocoddyl {
 namespace python {
@@ -16,17 +17,36 @@ void exposeMultibody() {
   exposeWrenchCone();
   exposeCoPSupport();
   exposeStateMultibody();
+  exposeActuationFloatingBaseThruster();
+  exposeJointDynamicsAbstract();
+  exposeJointDynamicsIdentity();
+  exposeJointDynamicsFriction();
+  exposeJointDynamicsThruster();
+  exposeActuationMultibody();
+  exposeActuationMultibodyParams();
+  exposeInertialParametrizationAbstract();
+  exposeLogCholeskyParametrization();
+  exposeExpEigenValueParametrization();
+  exposeMultibodyInertialParams();
   exposeActuationFloatingBase();
   exposeActuationFull();
-  exposeActuationFloatingBaseThruster();
   exposeForceAbstract();
   exposeContactAbstract();
   exposeImpulseAbstract();
+  exposeImplicitConstraintAbstract();
+  StdBoolArrayPythonConverter<6>::register_converter();
+  exposeContact();
+  exposeKinematicLoop();
+  exposeImplicitConstraintMultiple();
   exposeContactMultiple();
   exposeImpulseMultiple();
   exposeDataCollectorMultibody();
   exposeDataCollectorContacts();
+  exposeDataCollectorImplicitConstraints();
   exposeDataCollectorImpulses();
+  exposeDynamicsConstrainedForward();
+  exposeDynamicsConstrainedInverse();
+  exposeDynamicsImpulseForward();
   exposeDifferentialActionFreeFwdDynamics();
   exposeDifferentialActionFreeInvDynamics();
   exposeDifferentialActionContactFwdDynamics();
@@ -52,6 +72,13 @@ void exposeMultibody() {
   exposeTaskFramePlacement();
   exposeTaskCoMPosition();
   exposeTaskJointPosition();
+  exposeResidualActuationParameters();
+  exposeResidualInertialParameters();
+  exposeResidualSymmetryParameters();
+  exposeResidualTotalMass();
+  exposeResidualPotentialEnergy();
+  exposeResidualKineticEnergy();
+  exposeResidualPower();
 
 #ifdef PINOCCHIO_WITH_HPP_FCL
 #ifdef CROCODDYL_WITH_PAIR_COLLISION

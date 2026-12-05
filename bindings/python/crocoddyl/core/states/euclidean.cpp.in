@@ -70,7 +70,7 @@ struct StateVectorVisitor : public bp::def_visitor<StateVectorVisitor<State>> {
              Jdiffs(bp::args("self", "x0", "x1", "firstsecond"),
                     "Compute the partial derivatives of arithmetic "
                     "substraction.\n\n"
-                    "Both Jacobian matrices are represented throught an "
+                    "Both Jacobian matrices are represented through an "
                     "identity matrix, with the exception that the first "
                     "partial derivatives (w.r.t. x0) has negative signed. By "
                     "default, this function returns the derivatives of the "
@@ -86,7 +86,7 @@ struct StateVectorVisitor : public bp::def_visitor<StateVectorVisitor<State>> {
              Jintegrates(
                  bp::args("self", "x", "dx", "firstsecond"),
                  "Compute the partial derivatives of arithmetic addition.\n\n"
-                 "Both Jacobian matrices are represented throught an identity "
+                 "Both Jacobian matrices are represented through an identity "
                  "matrix. By default, this function returns the derivatives of "
                  "the first and second argument (i.e. firstsecond='both'). "
                  "However we ask for a specific partial derivative by setting "
@@ -131,7 +131,7 @@ struct StateVectorVisitor : public bp::def_visitor<StateVectorVisitor<State>> {
       "For this type of states, the difference and integrate operators are "   \
       "described by arithmetic subtraction and addition operations, "          \
       "respectively. Due to the Euclidean point and its velocity lie in the "  \
-      "same space, all Jacobians are described throught the identity matrix.", \
+      "same space, all Jacobians are described through the identity matrix.", \
       bp::init<std::size_t>(bp::args("self", "nx"),                            \
                             "Initialize the vector dimension.\n\n"             \
                             ":param nx: dimension of state"))                  \
