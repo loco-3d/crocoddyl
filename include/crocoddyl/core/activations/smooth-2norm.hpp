@@ -51,12 +51,7 @@ class ActivationModelSmooth2NormTpl
    * @param[in] eps  Smoothing factor (default: 1.)
    */
   explicit ActivationModelSmooth2NormTpl(const std::size_t nr,
-                                         const Scalar eps = Scalar(1.))
-      : Base(nr), eps_(eps) {
-    if (eps < Scalar(0.)) {
-      throw_pretty("Invalid argument: " << "eps should be a positive value");
-    }
-  };
+                                         const Scalar eps = Scalar(1.));
   virtual ~ActivationModelSmooth2NormTpl() = default;
 
   /**
@@ -128,6 +123,8 @@ class ActivationModelSmooth2NormTpl
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/core/activations/smooth-2norm.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(
     crocoddyl::ActivationModelSmooth2NormTpl)

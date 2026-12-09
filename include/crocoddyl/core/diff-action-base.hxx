@@ -31,6 +31,10 @@ DifferentialActionModelAbstractTpl<Scalar>::DifferentialActionModelAbstractTpl(
       has_control_limits_(false) {}
 
 template <typename Scalar>
+DifferentialActionModelAbstractTpl<Scalar>::DifferentialActionModelAbstractTpl()
+    : nu_(0), nr_(0), ng_(0), nh_(0), ng_T_(0), nh_T_(0), state_(nullptr) {}
+
+template <typename Scalar>
 void DifferentialActionModelAbstractTpl<Scalar>::calc(
     const std::shared_ptr<DifferentialActionDataAbstract>& data,
     const Eigen::Ref<const VectorXs>& x) {

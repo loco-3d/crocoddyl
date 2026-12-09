@@ -84,6 +84,10 @@ ConstraintModelAbstractTpl<Scalar>::ConstraintModelAbstractTpl(
       unone_(VectorXs::Zero(state->get_nv())) {}
 
 template <typename Scalar>
+ConstraintModelAbstractTpl<Scalar>::ConstraintModelAbstractTpl()
+    : state_(nullptr), residual_(nullptr), nu_(0), ng_(0), nh_(0) {}
+
+template <typename Scalar>
 void ConstraintModelAbstractTpl<Scalar>::calc(
     const std::shared_ptr<ConstraintDataAbstract>& data,
     const Eigen::Ref<const VectorXs>& x) {

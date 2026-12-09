@@ -195,17 +195,7 @@ class IntegratedActionModelAbstractTpl
   using Base::u_lb_;
   using Base::u_ub_;
 
-  IntegratedActionModelAbstractTpl()
-      : differential_(nullptr),
-        dynamics_(nullptr),
-        costs_(nullptr),
-        constraints_(nullptr),
-        control_(nullptr),
-        params_(nullptr),
-        integrator_time_(std::make_shared<IntegratorTime>(Scalar(0.), false)),
-        time_step_(0.),
-        time_step2_(0.),
-        with_cost_residual_(false) {}
+  IntegratedActionModelAbstractTpl();
 
   void init();
   void refresh_integrator_time();

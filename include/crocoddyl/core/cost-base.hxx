@@ -84,6 +84,14 @@ CostModelAbstractTpl<Scalar>::CostModelAbstractTpl(
       unone_(VectorXs::Zero(state->get_nv())) {}
 
 template <typename Scalar>
+CostModelAbstractTpl<Scalar>::CostModelAbstractTpl()
+    : state_(nullptr),
+      activation_(nullptr),
+      residual_(nullptr),
+      nu_(0),
+      np_(0) {}
+
+template <typename Scalar>
 void CostModelAbstractTpl<Scalar>::calc(
     const std::shared_ptr<CostDataAbstract>& data,
     const Eigen::Ref<const VectorXs>& x) {

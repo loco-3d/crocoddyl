@@ -28,7 +28,7 @@ class ActivationModelQuadTpl : public ActivationModelAbstractTpl<_Scalar> {
   typedef typename MathBase::VectorXs VectorXs;
   typedef typename MathBase::MatrixXs MatrixXs;
 
-  explicit ActivationModelQuadTpl(const std::size_t nr) : Base(nr) {};
+  explicit ActivationModelQuadTpl(const std::size_t nr);
   virtual ~ActivationModelQuadTpl() = default;
 
   virtual void calc(const std::shared_ptr<ActivationDataAbstract>& data,
@@ -84,6 +84,8 @@ class ActivationModelQuadTpl : public ActivationModelAbstractTpl<_Scalar> {
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/core/activations/quadratic.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(crocoddyl::ActivationModelQuadTpl)
 

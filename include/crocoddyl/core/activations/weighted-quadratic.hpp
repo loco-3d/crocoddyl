@@ -29,8 +29,7 @@ class ActivationModelWeightedQuadTpl
   typedef typename MathBase::VectorXs VectorXs;
   typedef typename MathBase::MatrixXs MatrixXs;
 
-  explicit ActivationModelWeightedQuadTpl(const VectorXs& weights)
-      : Base(weights.size()), weights_(weights), new_weights_(false) {};
+  explicit ActivationModelWeightedQuadTpl(const VectorXs& weights);
   virtual ~ActivationModelWeightedQuadTpl() = default;
 
   virtual void calc(const std::shared_ptr<ActivationDataAbstract>& data,
@@ -142,6 +141,8 @@ struct ActivationDataWeightedQuadTpl
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/core/activations/weighted-quadratic.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(
     crocoddyl::ActivationModelWeightedQuadTpl)

@@ -16,6 +16,11 @@ ControlParametrizationModelAbstractTpl<
     : nw_(nw), nu_(nu) {}
 
 template <typename Scalar>
+ControlParametrizationModelAbstractTpl<
+    Scalar>::ControlParametrizationModelAbstractTpl()
+    : nw_(0), nu_(0) {}
+
+template <typename Scalar>
 std::shared_ptr<ControlParametrizationDataAbstractTpl<Scalar> >
 ControlParametrizationModelAbstractTpl<Scalar>::createData() {
   return std::allocate_shared<ControlParametrizationDataAbstract>(

@@ -289,12 +289,7 @@ class CostModelAbstractTpl : public CostModelBase {
   std::size_t nu_;                                       //!< Control dimension
   std::size_t np_;  //!< Parameter dimension
   VectorXs unone_;  //!< No control vector
-  CostModelAbstractTpl()
-      : state_(nullptr),
-        activation_(nullptr),
-        residual_(nullptr),
-        nu_(0),
-        np_(0) {}
+  CostModelAbstractTpl();
 };
 
 template <typename _Scalar>

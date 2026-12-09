@@ -177,7 +177,7 @@ ContactModelAbstractTpl : public ContactModelBase {
   std::size_t nu_;
   pinocchio::FrameIndex id_;        //!< Reference frame id of the contact
   pinocchio::ReferenceFrame type_;  //!< Type of contact
-  ContactModelAbstractTpl() : state_(nullptr), nc_(0), nu_(0), id_(0) {};
+  ContactModelAbstractTpl();
 };
 
 template <typename _Scalar>

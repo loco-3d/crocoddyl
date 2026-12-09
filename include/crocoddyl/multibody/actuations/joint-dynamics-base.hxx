@@ -15,6 +15,10 @@ JointDynamicsModelAbstractTpl<Scalar>::JointDynamicsModelAbstractTpl(
     : id_(id), nq_(nq), nv_(nv), nu_(nu) {}
 
 template <typename Scalar>
+JointDynamicsModelAbstractTpl<Scalar>::JointDynamicsModelAbstractTpl()
+    : id_(0), nq_(0), nv_(0), nu_(0) {}
+
+template <typename Scalar>
 std::shared_ptr<JointDynamicsDataAbstractTpl<Scalar> >
 JointDynamicsModelAbstractTpl<Scalar>::createData() {
   return std::allocate_shared<JointDynamicsDataAbstract>(

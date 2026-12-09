@@ -204,7 +204,7 @@ class ControlParametrizationModelAbstractTpl
  protected:
   std::size_t nw_;  //!< Control dimension
   std::size_t nu_;  //!< Control parameters dimension
-  ControlParametrizationModelAbstractTpl() : nw_(0), nu_(0) {};
+  ControlParametrizationModelAbstractTpl();
 };
 
 template <typename _Scalar>

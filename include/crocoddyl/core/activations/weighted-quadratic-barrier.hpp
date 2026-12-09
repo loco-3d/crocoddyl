@@ -35,8 +35,7 @@ class ActivationModelWeightedQuadraticBarrierTpl
   typedef typename MathBase::MatrixXs MatrixXs;
 
   explicit ActivationModelWeightedQuadraticBarrierTpl(
-      const ActivationBounds& bounds, const VectorXs& weights)
-      : Base(bounds.lb.size()), bounds_(bounds), weights_(weights) {};
+      const ActivationBounds& bounds, const VectorXs& weights);
   virtual ~ActivationModelWeightedQuadraticBarrierTpl() = default;
 
   virtual void calc(const std::shared_ptr<ActivationDataAbstract>& data,
@@ -118,6 +117,8 @@ class ActivationModelWeightedQuadraticBarrierTpl
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/core/activations/weighted-quadratic-barrier.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(
     crocoddyl::ActivationModelWeightedQuadraticBarrierTpl)

@@ -127,10 +127,7 @@ class IntegratedActionModelRKTpl
   /**
    * @brief Copy constructor
    */
-  IntegratedActionModelRKTpl(const IntegratedActionModelRKTpl<Scalar>& other)
-      : Base(other), rk_type_(other.rk_type_) {
-    set_rk_type(rk_type_);
-  }
+  IntegratedActionModelRKTpl(const IntegratedActionModelRKTpl<Scalar>& other);
 
   virtual ~IntegratedActionModelRKTpl() = default;
 

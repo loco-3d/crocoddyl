@@ -32,7 +32,7 @@ class ActivationModelAbstractTpl : public ActivationModelBase {
   typedef typename MathBase::VectorXs VectorXs;
   typedef typename MathBase::MatrixXs MatrixXs;
 
-  explicit ActivationModelAbstractTpl(const std::size_t nr) : nr_(nr) {};
+  explicit ActivationModelAbstractTpl(const std::size_t nr);
   virtual ~ActivationModelAbstractTpl() = default;
 
   virtual void calc(const std::shared_ptr<ActivationDataAbstract>& data,
@@ -66,7 +66,7 @@ class ActivationModelAbstractTpl : public ActivationModelBase {
 
  protected:
   std::size_t nr_;
-  ActivationModelAbstractTpl() : nr_(0) {};
+  ActivationModelAbstractTpl();
 };
 
 template <typename _Scalar>
@@ -103,6 +103,8 @@ struct ActivationDataAbstractTpl {
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/core/activation-base.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(crocoddyl::ActivationModelAbstractTpl)
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_STRUCT(crocoddyl::ActivationDataAbstractTpl)

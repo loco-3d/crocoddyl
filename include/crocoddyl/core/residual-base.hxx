@@ -30,6 +30,16 @@ ResidualModelAbstractTpl<Scalar>::ResidualModelAbstractTpl(
                                v_dependent, u_dependent) {}
 
 template <typename Scalar>
+ResidualModelAbstractTpl<Scalar>::ResidualModelAbstractTpl()
+    : state_(nullptr),
+      nr_(0),
+      nu_(0),
+      np_(0),
+      q_dependent_(false),
+      v_dependent_(false),
+      u_dependent_(false) {}
+
+template <typename Scalar>
 void ResidualModelAbstractTpl<Scalar>::calc(
     const std::shared_ptr<ResidualDataAbstract>&,
     const Eigen::Ref<const VectorXs>&, const Eigen::Ref<const VectorXs>&) {}

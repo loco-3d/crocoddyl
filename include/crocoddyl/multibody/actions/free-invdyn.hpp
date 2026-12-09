@@ -293,9 +293,7 @@ class DifferentialActionModelFreeInvDynamicsTpl
      * @param[in] nu     Dimension of the joint torques
      */
     ResidualModelActuation(std::shared_ptr<StateMultibody> state,
-                           const std::size_t nu)
-        : Base(state, state->get_nv() - nu, state->get_nv(), true, true, true),
-          na_(nu) {}
+                           const std::size_t nu);
     virtual ~ResidualModelActuation() = default;
 
     /**

@@ -249,14 +249,7 @@ class ResidualModelAbstractTpl : public ResidualModelBase {
                       //!< on v
   bool u_dependent_;  //!< Label that indicates if the residual function depends
                       //!< on u
-  ResidualModelAbstractTpl()
-      : state_(nullptr),
-        nr_(0),
-        nu_(0),
-        np_(0),
-        q_dependent_(false),
-        v_dependent_(false),
-        u_dependent_(false) {};
+  ResidualModelAbstractTpl();
 };
 
 template <typename _Scalar>

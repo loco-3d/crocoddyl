@@ -33,6 +33,14 @@ ImplicitConstraintModelAbstractTpl<Scalar>::ImplicitConstraintModelAbstractTpl(
 }
 
 template <typename Scalar>
+ImplicitConstraintModelAbstractTpl<Scalar>::ImplicitConstraintModelAbstractTpl()
+    : state_(nullptr),
+      nc_(0),
+      nu_(0),
+      id_(0),
+      type_(pinocchio::ReferenceFrame::LOCAL) {}
+
+template <typename Scalar>
 void ImplicitConstraintModelAbstractTpl<Scalar>::updateForceDiff(
     const std::shared_ptr<ImplicitConstraintDataAbstract>& data,
     const Eigen::Ref<const MatrixXs>& df_dx,

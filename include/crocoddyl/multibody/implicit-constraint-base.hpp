@@ -182,12 +182,7 @@ class ImplicitConstraintModelAbstractTpl : public ImplicitConstraintModelBase {
   std::size_t nu_;
   pinocchio::FrameIndex id_;        //!< Reference frame id of the constraint
   pinocchio::ReferenceFrame type_;  //!< Type of implicit constraint
-  ImplicitConstraintModelAbstractTpl()
-      : state_(nullptr),
-        nc_(0),
-        nu_(0),
-        id_(0),
-        type_(pinocchio::ReferenceFrame::LOCAL) {}
+  ImplicitConstraintModelAbstractTpl();
 };
 
 template <typename _Scalar>

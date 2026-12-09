@@ -51,6 +51,17 @@ ActionModelAbstractTpl<Scalar>::ActionModelAbstractTpl(
       has_control_limits_(other.has_control_limits_) {}
 
 template <typename Scalar>
+ActionModelAbstractTpl<Scalar>::ActionModelAbstractTpl()
+    : nu_(0),
+      nr_(0),
+      np_(0),
+      ng_(0),
+      nh_(0),
+      ng_T_(0),
+      nh_T_(0),
+      state_(nullptr) {}
+
+template <typename Scalar>
 void ActionModelAbstractTpl<Scalar>::calc(
     const std::shared_ptr<ActionDataAbstract>& data,
     const Eigen::Ref<const VectorXs>& x) {

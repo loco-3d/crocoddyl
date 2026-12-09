@@ -58,14 +58,7 @@ class ActivationModelWeightedSmooth1NormTpl
    * @param[in] delta    Strictly positive smoothing scale (default: 1)
    */
   explicit ActivationModelWeightedSmooth1NormTpl(
-      const VectorXs& weights, const Scalar delta = Scalar(1.))
-      : Base(weights.size()), weights_(weights), delta_(delta) {
-    checkWeights(weights_);
-    if (delta_ <= Scalar(0.)) {
-      throw_pretty(
-          "Invalid argument: delta should be a strictly positive value");
-    }
-  }
+      const VectorXs& weights, const Scalar delta = Scalar(1.));
   virtual ~ActivationModelWeightedSmooth1NormTpl() = default;
 
   /**
@@ -189,6 +182,8 @@ struct ActivationDataWeightedSmooth1NormTpl
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/core/activations/weighted-smooth-1norm.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(
     crocoddyl::ActivationModelWeightedSmooth1NormTpl)

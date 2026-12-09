@@ -91,12 +91,7 @@ class ResidualModelInertialParametersTpl
   ResidualModelInertialParametersTpl(
       std::shared_ptr<typename Base::StateAbstract> state,
       const VectorXs& psi_ref, const std::size_t nu, const std::size_t np,
-      const std::string& param_name)
-      : Base(state, static_cast<std::size_t>(psi_ref.size()), nu,
-             /*q_dependent=*/false, /*v_dependent=*/false,
-             /*u_dependent=*/false, np),
-        psi_ref_(psi_ref),
-        param_name_(param_name) {}
+      const std::string& param_name);
 
   ~ResidualModelInertialParametersTpl() override = default;
 

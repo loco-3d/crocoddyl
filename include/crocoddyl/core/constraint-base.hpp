@@ -268,8 +268,7 @@ class ConstraintModelAbstractTpl : public ConstraintModelBase {
   bool T_constraint_;  //!< Label that indicates if the constraint is imposed in
                        //!< terminal nodes as well
   VectorXs unone_;     //!< No control vector
-  ConstraintModelAbstractTpl()
-      : state_(nullptr), residual_(nullptr), nu_(0), ng_(0), nh_(0) {}
+  ConstraintModelAbstractTpl();
 };
 
 template <typename _Scalar>

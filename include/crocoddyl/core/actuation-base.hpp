@@ -194,7 +194,7 @@ class ActuationModelAbstractTpl : public ActuationModelBase {
   std::shared_ptr<StateAbstract> state_;  //!< Model of the state
   VectorXs u_lb_;                         //!< Lower actuation limits
   VectorXs u_ub_;                         //!< Upper actuation limits
-  ActuationModelAbstractTpl() : nu_(0), state_(nullptr) {};
+  ActuationModelAbstractTpl();
 };
 
 template <typename _Scalar>

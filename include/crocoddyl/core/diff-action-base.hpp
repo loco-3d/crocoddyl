@@ -372,8 +372,7 @@ class DifferentialActionModelAbstractTpl : public DifferentialActionModelBase {
   VectorXs u_ub_;            //!< Upper control limits
   bool has_control_limits_;  //!< Indicates whether any of the control limits is
                              //!< finite
-  DifferentialActionModelAbstractTpl()
-      : nu_(0), nr_(0), ng_(0), nh_(0), ng_T_(0), nh_T_(0), state_(nullptr) {}
+  DifferentialActionModelAbstractTpl();
 
   /**
    * @brief Update the status of the control limits (i.e. if there are defined

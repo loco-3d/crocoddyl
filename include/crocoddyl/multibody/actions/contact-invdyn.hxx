@@ -54,6 +54,24 @@ DifferentialActionModelContactInvDynamicsTpl<Scalar>::
 }
 
 template <typename Scalar>
+DifferentialActionModelContactInvDynamicsTpl<Scalar>::ResidualModelActuation::
+    ResidualModelActuation(std::shared_ptr<StateMultibody> state,
+                           const std::size_t nu, const std::size_t nc)
+    : Base(state, state->get_nv() - nu, state->get_nv() + nc, true, true, true),
+      na_(nu),
+      nc_(nc) {}
+
+template <typename Scalar>
+DifferentialActionModelContactInvDynamicsTpl<Scalar>::ResidualModelContact::
+    ResidualModelContact(std::shared_ptr<StateMultibody> state,
+                         const pinocchio::FrameIndex id, const std::size_t nr,
+                         const std::size_t nc)
+    : Base(state, nr, state->get_nv() + nc, true, true, true),
+      id_(id),
+      frame_name_(state->get_pinocchio()->frames[id].name),
+      nc_(nc) {}
+
+template <typename Scalar>
 void DifferentialActionModelContactInvDynamicsTpl<Scalar>::init(
     const std::shared_ptr<StateMultibody>& state) {
   if (contacts_->get_nu() != nu_) {

@@ -107,7 +107,7 @@ ImpulseModelAbstractTpl : public ImpulseModelBase {
   std::size_t nc_;
   pinocchio::FrameIndex id_;        //!< Reference frame id of the contact
   pinocchio::ReferenceFrame type_;  //!< Type of contact
-  ImpulseModelAbstractTpl() : state_(nullptr), nc_(0), id_(0) {};
+  ImpulseModelAbstractTpl();
 };
 
 template <typename _Scalar>

@@ -165,7 +165,7 @@ class JointDynamicsModelAbstractTpl : public JointDynamicsModelBase {
   std::size_t nq_;            //!< Joint configuration dimension
   std::size_t nv_;            //!< Joint velocity and torque dimension
   std::size_t nu_;            //!< Joint command dimension
-  JointDynamicsModelAbstractTpl() : id_(0), nq_(0), nv_(0), nu_(0) {}
+  JointDynamicsModelAbstractTpl();
 };
 
 /**

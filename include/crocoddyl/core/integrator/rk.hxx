@@ -39,6 +39,13 @@ IntegratedActionModelRKTpl<Scalar>::IntegratedActionModelRKTpl(
 }
 
 template <typename Scalar>
+IntegratedActionModelRKTpl<Scalar>::IntegratedActionModelRKTpl(
+    const IntegratedActionModelRKTpl<Scalar>& other)
+    : Base(other), rk_type_(other.rk_type_) {
+  set_rk_type(rk_type_);
+}
+
+template <typename Scalar>
 void IntegratedActionModelRKTpl<Scalar>::calc(
     const std::shared_ptr<ActionDataAbstract>& data,
     const Eigen::Ref<const VectorXs>& x, const Eigen::Ref<const VectorXs>& u) {

@@ -417,13 +417,7 @@ class DynamicsModelAbstractTpl : public DynamicsModelBase {
   VectorXs p_ub_;          //!< Parameter upper bounds
   DynamicsType dyn_type_;  //!< Type of dynamics behavior
 
-  DynamicsModelAbstractTpl()
-      : nu_(0),
-        np_(0),
-        ng_(0),
-        nh_(0),
-        state_(nullptr),
-        dyn_type_(DynamicsType::ContinuousControl) {}
+  DynamicsModelAbstractTpl();
 };
 
 /**

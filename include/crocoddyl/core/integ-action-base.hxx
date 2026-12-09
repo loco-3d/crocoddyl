@@ -101,6 +101,19 @@ IntegratedActionModelAbstractTpl<Scalar>::IntegratedActionModelAbstractTpl(
 }
 
 template <typename Scalar>
+IntegratedActionModelAbstractTpl<Scalar>::IntegratedActionModelAbstractTpl()
+    : differential_(nullptr),
+      dynamics_(nullptr),
+      costs_(nullptr),
+      constraints_(nullptr),
+      control_(nullptr),
+      params_(nullptr),
+      integrator_time_(std::make_shared<IntegratorTime>(Scalar(0.), false)),
+      time_step_(0.),
+      time_step2_(0.),
+      with_cost_residual_(false) {}
+
+template <typename Scalar>
 void IntegratedActionModelAbstractTpl<Scalar>::init() {
   if (integrator_time_ == nullptr) {
     throw_pretty("Invalid argument: integrator_time is null");

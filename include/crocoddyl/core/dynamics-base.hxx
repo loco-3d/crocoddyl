@@ -27,6 +27,15 @@ DynamicsModelAbstractTpl<Scalar>::DynamicsModelAbstractTpl(
       dyn_type_(dyn_type) {}
 
 template <typename Scalar>
+DynamicsModelAbstractTpl<Scalar>::DynamicsModelAbstractTpl()
+    : nu_(0),
+      np_(0),
+      ng_(0),
+      nh_(0),
+      state_(nullptr),
+      dyn_type_(DynamicsType::ContinuousControl) {}
+
+template <typename Scalar>
 void DynamicsModelAbstractTpl<Scalar>::calc(
     const std::shared_ptr<DynamicsDataAbstract>& data,
     const Eigen::Ref<const VectorXs>& x) {

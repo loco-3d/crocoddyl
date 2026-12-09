@@ -61,12 +61,7 @@ class ActivationModel2NormBarrierTpl
    */
   explicit ActivationModel2NormBarrierTpl(const std::size_t nr,
                                           const Scalar alpha = Scalar(0.1),
-                                          const bool true_hessian = false)
-      : Base(nr), alpha_(alpha), true_hessian_(true_hessian) {
-    if (alpha < Scalar(0.)) {
-      throw_pretty("Invalid argument: " << "alpha should be a positive value");
-    }
-  };
+                                          const bool true_hessian = false);
   virtual ~ActivationModel2NormBarrierTpl() = default;
 
   /**
@@ -187,6 +182,8 @@ struct ActivationData2NormBarrierTpl
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/core/activations/2norm-barrier.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(
     crocoddyl::ActivationModel2NormBarrierTpl)

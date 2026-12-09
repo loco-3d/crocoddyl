@@ -311,11 +311,7 @@ class DifferentialActionModelContactInvDynamicsTpl
      * @param[in] nc     Dimension of all the contacts
      */
     ResidualModelActuation(std::shared_ptr<StateMultibody> state,
-                           const std::size_t nu, const std::size_t nc)
-        : Base(state, state->get_nv() - nu, state->get_nv() + nc, true, true,
-               true),
-          na_(nu),
-          nc_(nc) {}
+                           const std::size_t nu, const std::size_t nc);
     virtual ~ResidualModelActuation() = default;
 
     /**
@@ -488,11 +484,7 @@ class DifferentialActionModelContactInvDynamicsTpl
      */
     ResidualModelContact(std::shared_ptr<StateMultibody> state,
                          const pinocchio::FrameIndex id, const std::size_t nr,
-                         const std::size_t nc)
-        : Base(state, nr, state->get_nv() + nc, true, true, true),
-          id_(id),
-          frame_name_(state->get_pinocchio()->frames[id].name),
-          nc_(nc) {}
+                         const std::size_t nc);
     virtual ~ResidualModelContact() = default;
 
     /**

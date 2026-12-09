@@ -20,6 +20,10 @@ ActuationModelAbstractTpl<Scalar>::ActuationModelAbstractTpl(
           nu, std::numeric_limits<Scalar>::infinity())) {}
 
 template <typename Scalar>
+ActuationModelAbstractTpl<Scalar>::ActuationModelAbstractTpl()
+    : nu_(0), state_(nullptr) {}
+
+template <typename Scalar>
 std::shared_ptr<ActuationDataAbstractTpl<Scalar> >
 ActuationModelAbstractTpl<Scalar>::createData() {
   return std::allocate_shared<ActuationDataAbstract>(
