@@ -6,6 +6,7 @@
 // All rights reserved.
 ///////////////////////////////////////////////////////////////////////////////
 
+#include "crocoddyl/multibody/residuals/energy-jacobian.hpp"
 #include "crocoddyl/multibody/residuals/kinetic-energy.hpp"
 
 namespace crocoddyl {
@@ -18,8 +19,13 @@ ResidualModelKineticEnergyTpl<Scalar>::ResidualModelKineticEnergyTpl(
            /*q_dependent=*/true, /*v_dependent=*/true,
            /*u_dependent=*/false, np),
       T_ref_(T_ref),
-      param_name_(param_name),
-      pin_model_(internal::getMultibodyState<Scalar>(state)->get_pinocchio()) {}
+      param_name_(param_name) {
+  const auto multibody = std::dynamic_pointer_cast<StateMultibody>(state);
+  if (multibody == nullptr) {
+    throw_pretty("Invalid argument: state must be StateMultibodyTpl");
+  }
+  pin_model_ = multibody->get_pinocchio();
+}
 
 template <typename Scalar>
 void ResidualModelKineticEnergyTpl<Scalar>::calc(
@@ -27,7 +33,8 @@ void ResidualModelKineticEnergyTpl<Scalar>::calc(
     const Eigen::Ref<const VectorXs>& x, const Eigen::Ref<const VectorXs>&) {
   Data* d = static_cast<Data*>(data.get());
   if (d->inertial_data != nullptr) {
-    internal::getDynamicsParamOffset<Scalar>(d->parameter_data, param_name_);
+    internal::ParameterDataManagerAccessTpl<Scalar>::getActiveOffset(
+        *d->parameter_data, param_name_);
   }
   const std::size_t nq = state_->get_nq();
   const std::size_t nv = state_->get_nv();
@@ -55,13 +62,14 @@ void ResidualModelKineticEnergyTpl<Scalar>::calcDiff(
   data->Rp.setZero();
 
   if (d->inertial_data != nullptr) {
-    d->np_offset = internal::getDynamicsParamOffset<Scalar>(d->parameter_data,
-                                                            param_name_);
+    d->np_offset =
+        internal::ParameterDataManagerAccessTpl<Scalar>::getActiveOffset(
+            *d->parameter_data, param_name_);
     const typename pinocchio::DataTpl<Scalar>::RowVectorXs& dT_dp =
         pinocchio::computeKineticEnergyRegressor(*pin_model_, *d->pinocchio,
                                                  x.head(nq), x.segment(nq, nv));
     internal::addInertialEnergyRegressor<Scalar>(
-        data.get(), d->inertial_data, dT_dp, d->np_offset, Scalar(1));
+        data->Rp, *d->inertial_data, dT_dp, d->np_offset, Scalar(1));
   }
 
   internal::computeKineticEnergyJacobian<Scalar>(

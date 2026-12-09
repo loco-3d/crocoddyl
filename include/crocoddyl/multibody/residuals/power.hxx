@@ -6,6 +6,7 @@
 // All rights reserved.
 ///////////////////////////////////////////////////////////////////////////////
 
+#include "crocoddyl/multibody/residuals/energy-jacobian.hpp"
 #include "crocoddyl/multibody/residuals/power.hpp"
 
 namespace crocoddyl {
@@ -21,8 +22,13 @@ ResidualModelPowerTpl<Scalar>::ResidualModelPowerTpl(
            /*u_dependent=*/true, np),
       P_ref_(P_ref),
       inertial_param_name_(inertial_param_name),
-      actuation_param_name_(actuation_param_name),
-      pin_model_(internal::getMultibodyState<Scalar>(state)->get_pinocchio()) {}
+      actuation_param_name_(actuation_param_name) {
+  const auto multibody = std::dynamic_pointer_cast<StateMultibody>(state);
+  if (multibody == nullptr) {
+    throw_pretty("Invalid argument: state must be StateMultibodyTpl");
+  }
+  pin_model_ = multibody->get_pinocchio();
+}
 
 template <typename Scalar>
 void ResidualModelPowerTpl<Scalar>::calc(
@@ -34,8 +40,8 @@ void ResidualModelPowerTpl<Scalar>::calc(
     return;
   }
   if (d->inertial_data != nullptr) {
-    internal::getDynamicsParamOffset<Scalar>(d->parameter_data,
-                                             inertial_param_name_);
+    internal::ParameterDataManagerAccessTpl<Scalar>::getActiveOffset(
+        *d->parameter_data, inertial_param_name_);
   }
   if (d->actuation_data != nullptr) {
     internal::ParameterDataManagerAccessTpl<Scalar>::getActiveOffset(
@@ -114,31 +120,30 @@ void ResidualModelPowerTpl<Scalar>::calcDiff(
   d->dEp_dx += d->dTp_dqv;
 
   if (d->inertial_data != nullptr) {
-    d->inertial_np_offset = internal::getDynamicsParamOffset<Scalar>(
-        d->parameter_data, inertial_param_name_);
+    d->inertial_np_offset =
+        internal::ParameterDataManagerAccessTpl<Scalar>::getActiveOffset(
+            *d->parameter_data, inertial_param_name_);
     const typename pinocchio::DataTpl<Scalar>::RowVectorXs& dT_dp_p =
         pinocchio::computeKineticEnergyRegressor(*pin_model_, *d->pinocchio, qp,
                                                  vp);
-    internal::addInertialEnergyRegressor<Scalar>(data.get(), d->inertial_data,
-                                                 dT_dp_p, d->inertial_np_offset,
-                                                 Scalar(1));
+    internal::addInertialEnergyRegressor<Scalar>(
+        data->Rp, *d->inertial_data, dT_dp_p, d->inertial_np_offset, Scalar(1));
     const typename pinocchio::DataTpl<Scalar>::RowVectorXs& dU_dp_p =
         pinocchio::computePotentialEnergyRegressor(*pin_model_, *d->pinocchio,
                                                    qp);
-    internal::addInertialEnergyRegressor<Scalar>(data.get(), d->inertial_data,
-                                                 dU_dp_p, d->inertial_np_offset,
-                                                 Scalar(1));
+    internal::addInertialEnergyRegressor<Scalar>(
+        data->Rp, *d->inertial_data, dU_dp_p, d->inertial_np_offset, Scalar(1));
 
     const typename pinocchio::DataTpl<Scalar>::RowVectorXs& dT_dp_m =
         pinocchio::computeKineticEnergyRegressor(*pin_model_, *d->pinocchio, qm,
                                                  vm);
-    internal::addInertialEnergyRegressor<Scalar>(data.get(), d->inertial_data,
+    internal::addInertialEnergyRegressor<Scalar>(data->Rp, *d->inertial_data,
                                                  dT_dp_m, d->inertial_np_offset,
                                                  Scalar(-1));
     const typename pinocchio::DataTpl<Scalar>::RowVectorXs& dU_dp_m =
         pinocchio::computePotentialEnergyRegressor(*pin_model_, *d->pinocchio,
                                                    qm);
-    internal::addInertialEnergyRegressor<Scalar>(data.get(), d->inertial_data,
+    internal::addInertialEnergyRegressor<Scalar>(data->Rp, *d->inertial_data,
                                                  dU_dp_m, d->inertial_np_offset,
                                                  Scalar(-1));
   }

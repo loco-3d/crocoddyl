@@ -15,10 +15,13 @@
 #include <string>
 
 #include "crocoddyl/core/data/observer.hpp"
+#include "crocoddyl/core/params/parameter-manager.hpp"
 #include "crocoddyl/core/residual-base.hpp"
 #include "crocoddyl/core/utils/conversions.hpp"
+#include "crocoddyl/multibody/data/multibody.hpp"
 #include "crocoddyl/multibody/fwd.hpp"
-#include "crocoddyl/multibody/residuals/energy-utils.hpp"
+#include "crocoddyl/multibody/params/actuation.hpp"
+#include "crocoddyl/multibody/params/inertial.hpp"
 #include "crocoddyl/multibody/states/multibody.hpp"
 
 namespace crocoddyl {
@@ -125,9 +128,9 @@ struct ResidualDataPowerTpl : public ResidualDataAbstractTpl<_Scalar> {
   ResidualDataPowerTpl(Model<Scalar>* const model,
                        DataCollectorAbstract* const data)
       : Base(model, data),
-        pinocchio(internal::getMultibodyPinocchio<Scalar>(data)),
+        pinocchio(nullptr),
         observer(dynamic_cast<DataCollectorObserver*>(data)),
-        parameter_data(internal::getParameterDataManager<Scalar>(data)),
+        parameter_data(nullptr),
         inertial_data(nullptr),
         actuation_data(nullptr),
         inertial_np_offset(0),
@@ -142,6 +145,17 @@ struct ResidualDataPowerTpl : public ResidualDataAbstractTpl<_Scalar> {
         dUm_dq(model->get_state()->get_nv()),
         dUp_dq(model->get_state()->get_nv()),
         tmp6(Vector6s::Zero()) {
+    const auto* multibody =
+        dynamic_cast<DataCollectorMultibodyTpl<Scalar>*>(data);
+    if (multibody == nullptr || multibody->pinocchio == nullptr) {
+      throw_pretty(
+          "Invalid argument: shared data must provide "
+          "DataCollectorMultibodyTpl");
+    }
+    pinocchio = multibody->pinocchio;
+
+    const auto* collector = dynamic_cast<DataCollectorParamsTpl<Scalar>*>(data);
+    parameter_data = collector == nullptr ? nullptr : collector->parameter_data;
     if (parameter_data != nullptr) {
       if (parameter_data->params == nullptr) {
         throw_pretty("Invalid argument: aggregate parameter data is null");
@@ -159,10 +173,12 @@ struct ResidualDataPowerTpl : public ResidualDataAbstractTpl<_Scalar> {
             "Invalid argument: named inertial parameters require "
             "ParameterDataManagerTpl");
       }
-      inertial_data = internal::getInertialParamsData<Scalar>(
-          parameter_data, model->get_inertial_param_name());
-      inertial_np_offset = internal::getDynamicsParamOffset<Scalar>(
-          parameter_data, model->get_inertial_param_name());
+      inertial_data = internal::ParameterDataManagerAccessTpl<Scalar>::
+          template getDynamicsParamData<MultibodyInertialParamsData>(
+              *parameter_data, model->get_inertial_param_name());
+      inertial_np_offset =
+          internal::ParameterDataManagerAccessTpl<Scalar>::getActiveOffset(
+              *parameter_data, model->get_inertial_param_name());
     }
     if (!model->get_actuation_param_name().empty()) {
       if (parameter_data == nullptr) {
@@ -172,19 +188,9 @@ struct ResidualDataPowerTpl : public ResidualDataAbstractTpl<_Scalar> {
       }
       internal::ParameterDataManagerAccessTpl<Scalar>::getActiveOffset(
           *parameter_data, model->get_actuation_param_name());
-      typename ParameterDataManager::ParameterDataContainer::iterator it =
-          parameter_data->dynamics_params.find(
-              model->get_actuation_param_name());
-      if (it == parameter_data->dynamics_params.end()) {
-        throw_pretty("Invalid argument: dynamics_params does not contain '" +
-                     model->get_actuation_param_name() + "'");
-      }
-      actuation_data =
-          dynamic_cast<ActuationMultibodyParamsData*>(it->second.get());
-      if (actuation_data == nullptr) {
-        throw_pretty("Invalid argument: '" + model->get_actuation_param_name() +
-                     "' is not an ActuationMultibodyParamsData");
-      }
+      actuation_data = internal::ParameterDataManagerAccessTpl<Scalar>::
+          template getDynamicsParamData<ActuationMultibodyParamsData>(
+              *parameter_data, model->get_actuation_param_name());
     }
     J.setZero();
     Jout.setZero();

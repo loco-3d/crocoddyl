@@ -6,6 +6,7 @@
 // All rights reserved.
 ///////////////////////////////////////////////////////////////////////////////
 
+#include "crocoddyl/multibody/residuals/energy-jacobian.hpp"
 #include "crocoddyl/multibody/residuals/potential-energy.hpp"
 
 namespace crocoddyl {
@@ -18,8 +19,13 @@ ResidualModelPotentialEnergyTpl<Scalar>::ResidualModelPotentialEnergyTpl(
            /*q_dependent=*/true, /*v_dependent=*/false,
            /*u_dependent=*/false, np),
       U_ref_(U_ref),
-      param_name_(param_name),
-      pin_model_(internal::getMultibodyState<Scalar>(state)->get_pinocchio()) {}
+      param_name_(param_name) {
+  const auto multibody = std::dynamic_pointer_cast<StateMultibody>(state);
+  if (multibody == nullptr) {
+    throw_pretty("Invalid argument: state must be StateMultibodyTpl");
+  }
+  pin_model_ = multibody->get_pinocchio();
+}
 
 template <typename Scalar>
 void ResidualModelPotentialEnergyTpl<Scalar>::calc(
@@ -27,7 +33,8 @@ void ResidualModelPotentialEnergyTpl<Scalar>::calc(
     const Eigen::Ref<const VectorXs>& x, const Eigen::Ref<const VectorXs>&) {
   Data* d = static_cast<Data*>(data.get());
   if (d->inertial_data != nullptr) {
-    internal::getDynamicsParamOffset<Scalar>(d->parameter_data, param_name_);
+    internal::ParameterDataManagerAccessTpl<Scalar>::getActiveOffset(
+        *d->parameter_data, param_name_);
   }
   const std::size_t nq = state_->get_nq();
   data->r[0] = pinocchio::computePotentialEnergy(*pin_model_, *d->pinocchio,
@@ -54,13 +61,14 @@ void ResidualModelPotentialEnergyTpl<Scalar>::calcDiff(
   data->Rp.setZero();
 
   if (d->inertial_data != nullptr) {
-    d->np_offset = internal::getDynamicsParamOffset<Scalar>(d->parameter_data,
-                                                            param_name_);
+    d->np_offset =
+        internal::ParameterDataManagerAccessTpl<Scalar>::getActiveOffset(
+            *d->parameter_data, param_name_);
     const typename pinocchio::DataTpl<Scalar>::RowVectorXs& dU_dp =
         pinocchio::computePotentialEnergyRegressor(*pin_model_, *d->pinocchio,
                                                    x.head(nq));
     internal::addInertialEnergyRegressor<Scalar>(
-        data.get(), d->inertial_data, dU_dp, d->np_offset, Scalar(1));
+        data->Rp, *d->inertial_data, dU_dp, d->np_offset, Scalar(1));
   }
 
   const VectorXs& g = pinocchio::computeGeneralizedGravity(

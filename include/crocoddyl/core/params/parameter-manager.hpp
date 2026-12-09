@@ -400,7 +400,7 @@ struct ParameterDataManagerTpl : public DataCollectorParamsTpl<_Scalar> {
 
 namespace internal {
 
-/** @brief Internal read access to the frozen active parameter layout. */
+/** @brief Internal lookups for parameter data and its active layout. */
 template <typename Scalar>
 struct ParameterDataManagerAccessTpl {
   static std::size_t getActiveOffset(
@@ -416,6 +416,23 @@ struct ParameterDataManagerAccessTpl {
       throw_pretty("Invalid argument: parameter '" << name << "' is inactive");
     }
     return it->second;
+  }
+
+  template <typename Data>
+  static Data* getDynamicsParamData(const ParameterDataManagerTpl<Scalar>& data,
+                                    const std::string& name) {
+    const auto it = data.dynamics_params.find(name);
+    if (it == data.dynamics_params.end()) {
+      throw_pretty("Invalid argument: dynamics_params does not contain '"
+                   << name << "'");
+    }
+    Data* param_data = dynamic_cast<Data*>(it->second.get());
+    if (param_data == nullptr) {
+      throw_pretty("Invalid argument: '" << name
+                                         << "' has an unexpected dynamics "
+                                            "parameter data type");
+    }
+    return param_data;
   }
 };
 

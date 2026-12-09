@@ -13,10 +13,12 @@
 #include <pinocchio/algorithm/regressor.hpp>
 #include <string>
 
+#include "crocoddyl/core/params/parameter-manager.hpp"
 #include "crocoddyl/core/residual-base.hpp"
 #include "crocoddyl/core/utils/conversions.hpp"
+#include "crocoddyl/multibody/data/multibody.hpp"
 #include "crocoddyl/multibody/fwd.hpp"
-#include "crocoddyl/multibody/residuals/energy-utils.hpp"
+#include "crocoddyl/multibody/params/inertial.hpp"
 #include "crocoddyl/multibody/states/multibody.hpp"
 
 namespace crocoddyl {
@@ -115,8 +117,8 @@ struct ResidualDataKineticEnergyTpl : public ResidualDataAbstractTpl<_Scalar> {
   ResidualDataKineticEnergyTpl(Model<Scalar>* const model,
                                DataCollectorAbstract* const data)
       : Base(model, data),
-        pinocchio(internal::getMultibodyPinocchio<Scalar>(data)),
-        parameter_data(internal::getParameterDataManager<Scalar>(data)),
+        pinocchio(nullptr),
+        parameter_data(nullptr),
         inertial_data(nullptr),
         np_offset(0),
         anone(VectorXs::Zero(model->get_state()->get_nv())),
@@ -125,6 +127,17 @@ struct ResidualDataKineticEnergyTpl : public ResidualDataAbstractTpl<_Scalar> {
         dV_dqv(6 * model->get_state()->get_nv(), model->get_state()->get_ndx()),
         dT_dqv(model->get_state()->get_ndx()),
         tmp6(Vector6s::Zero()) {
+    const auto* multibody =
+        dynamic_cast<DataCollectorMultibodyTpl<Scalar>*>(data);
+    if (multibody == nullptr || multibody->pinocchio == nullptr) {
+      throw_pretty(
+          "Invalid argument: shared data must provide "
+          "DataCollectorMultibodyTpl");
+    }
+    pinocchio = multibody->pinocchio;
+
+    const auto* collector = dynamic_cast<DataCollectorParamsTpl<Scalar>*>(data);
+    parameter_data = collector == nullptr ? nullptr : collector->parameter_data;
     if (parameter_data != nullptr) {
       if (parameter_data->params == nullptr) {
         throw_pretty("Invalid argument: aggregate parameter data is null");
@@ -142,10 +155,12 @@ struct ResidualDataKineticEnergyTpl : public ResidualDataAbstractTpl<_Scalar> {
             "Invalid argument: named inertial parameters require "
             "ParameterDataManagerTpl");
       }
-      inertial_data = internal::getInertialParamsData<Scalar>(
-          parameter_data, model->get_param_name());
-      np_offset = internal::getDynamicsParamOffset<Scalar>(
-          parameter_data, model->get_param_name());
+      inertial_data = internal::ParameterDataManagerAccessTpl<Scalar>::
+          template getDynamicsParamData<MultibodyInertialParamsData>(
+              *parameter_data, model->get_param_name());
+      np_offset =
+          internal::ParameterDataManagerAccessTpl<Scalar>::getActiveOffset(
+              *parameter_data, model->get_param_name());
     }
     J.setZero();
     Jout.setZero();
