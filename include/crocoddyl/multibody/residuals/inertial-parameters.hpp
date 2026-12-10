@@ -121,6 +121,8 @@ class ResidualModelInertialParametersTpl
    * Sets \f$\mathbf{R_p}\f$ to the block-diagonal matrix of per-body
    * parametrization Jacobians
    * \f$\partial\boldsymbol{\psi}_i/\partial\mathbf{p}_i\f$.
+   * Run `calc()` on the same data after resizing the manager's active layout
+   * so it refreshes the cached offset.
    *
    * @param[in] data  Residual data
    * @param[in] x     State point (unused)
@@ -183,8 +185,8 @@ class ResidualModelInertialParametersTpl
 /**
  * @brief Data for ResidualModelInertialParametersTpl
  *
- * The data retains the current D075 active offset of the named parameter. The
- * shared collector remains non-owning through ResidualDataAbstractTpl.
+ * The data retains the active offset of the named parameter from `calc()`.
+ * The shared collector is non-owning through ResidualDataAbstractTpl.
  */
 template <typename _Scalar>
 struct ResidualDataInertialParametersTpl
@@ -201,7 +203,7 @@ struct ResidualDataInertialParametersTpl
 
   ~ResidualDataInertialParametersTpl() override = default;
 
-  std::size_t np_offset;  //!< D075 active offset in the global parameter vector
+  std::size_t np_offset;  //!< Starting column of the named parameter in Rp
 };
 
 }  // namespace crocoddyl

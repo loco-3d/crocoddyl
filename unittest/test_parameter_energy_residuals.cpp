@@ -523,6 +523,33 @@ void test_parameter_residuals() {
                     crocoddyl::Exception);
   BOOST_CHECK_THROW(inertial_model.set_reference(VectorXs::Zero(19)),
                     crocoddyl::Exception);
+
+  typename ResidualFixtureTpl<Scalar>::Manager shifted_manager(
+      *fixture.manager);
+  shifted_manager.addParam("zz_actuation", fixture.actuation_params, false);
+  const auto shifted_manager_data = shifted_manager.createData();
+  const auto shifted_base =
+      inertial_model.createData(shifted_manager_data.get());
+  const auto shifted_data =
+      std::static_pointer_cast<InertialData>(shifted_base);
+  BOOST_CHECK_EQUAL(shifted_data->np_offset, 3);
+
+  shifted_manager.changeParamStatus("a_actuation", false);
+  shifted_manager.changeParamStatus("zz_actuation", true);
+  BOOST_REQUIRE_EQUAL(shifted_manager.get_np(), np);
+  shifted_manager_data->resize(&shifted_manager);
+  shifted_manager.update(shifted_manager_data, shifted_manager.zero());
+  inertial_model.calc(shifted_base, fixture.x, fixture.u);
+  BOOST_CHECK_EQUAL(shifted_data->np_offset, 1);
+  inertial_model.calcDiff(shifted_base, fixture.x, fixture.u);
+  const auto shifted_inertial = std::static_pointer_cast<
+      crocoddyl::MultibodyInertialParamsDataTpl<Scalar> >(
+      shifted_manager_data->dynamics_params.at("z_inertial"));
+  for (std::size_t i = 0; i < shifted_inertial->dpsi_dp.size(); ++i) {
+    BOOST_CHECK(shifted_data->Rp.block(10 * i, 1 + 10 * i, 10, 10)
+                    .isApprox(shifted_inertial->dpsi_dp[i], tol));
+  }
+  BOOST_CHECK(shifted_data->Rp.rightCols(2).isZero());
 }
 
 template <typename Scalar>

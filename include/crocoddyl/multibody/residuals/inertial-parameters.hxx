@@ -44,8 +44,11 @@ void ResidualModelInertialParametersTpl<Scalar>::calc(
     throw_pretty(
         "Invalid argument: shared data must provide ParameterDataManagerTpl");
   }
-  internal::ParameterDataManagerAccessTpl<Scalar>::getActiveOffset(*d,
-                                                                   param_name_);
+  ResidualDataInertialParameters* rd =
+      static_cast<ResidualDataInertialParameters*>(data.get());
+  rd->np_offset =
+      internal::ParameterDataManagerAccessTpl<Scalar>::getActiveOffset(
+          *d, param_name_);
   auto it = d->dynamics_params.find(param_name_);
   if (it == d->dynamics_params.end()) {
     throw_pretty("Invalid argument: dynamics_params does not contain '" +
@@ -87,9 +90,6 @@ void ResidualModelInertialParametersTpl<Scalar>::calcDiff(
     throw_pretty(
         "Invalid argument: shared data must provide ParameterDataManagerTpl");
   }
-  rd->np_offset =
-      internal::ParameterDataManagerAccessTpl<Scalar>::getActiveOffset(
-          *d, param_name_);
   auto it = d->dynamics_params.find(param_name_);
   if (it == d->dynamics_params.end()) {
     throw_pretty("Invalid argument: dynamics_params does not contain '" +
