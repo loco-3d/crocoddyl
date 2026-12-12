@@ -184,7 +184,6 @@ void ActionModelNumDiffTpl<Scalar>::calcDiff(
   }
   data->Fu /= d->uh_jac;
 
-#ifdef NDEBUG
   // Computing the d^2 cost(x,u) / dx^2
   d->xh_hess = e_hess_ * std::max(Scalar(1.), d->x_norm);
   d->xh_hess_pow2 = d->xh_hess * d->xh_hess;
@@ -278,7 +277,6 @@ void ActionModelNumDiffTpl<Scalar>::calcDiff(
       d->du(ju) = Scalar(0.);
     }
   }
-#endif
 
   if (get_with_gauss_approx()) {
     data->Lxx = d->Rx.transpose() * d->Rx;
@@ -305,7 +303,6 @@ void ActionModelNumDiffTpl<Scalar>::calcDiff(
       perturbed_ip = this->np_;
     }
 
-#ifdef NDEBUG
     d->ph_hess = e_hess_ * std::max(Scalar(1.), d->p.norm());
     d->ph_hess_pow2 = d->ph_hess * d->ph_hess;
     d->xph_hess_pow2 = Scalar(4.) * d->xh_hess * d->ph_hess;
@@ -406,7 +403,6 @@ void ActionModelNumDiffTpl<Scalar>::calcDiff(
       model_->update_p(d->data_p[ip], d->p);
       perturbed_ip = this->np_;
     }
-#endif
   }
   restore.restore();
 }
@@ -462,7 +458,6 @@ void ActionModelNumDiffTpl<Scalar>::calcDiff(
     d->dx(ix) = Scalar(0.);
   }
 
-#ifdef NDEBUG
   // Computing the d^2 cost(x,u) / dx^2
   d->xh_hess = e_hess_ * std::max(Scalar(1.), d->x_norm);
   d->xh_hess_pow2 = d->xh_hess * d->xh_hess;
@@ -497,7 +492,6 @@ void ActionModelNumDiffTpl<Scalar>::calcDiff(
     }
     d->dx(ix) = Scalar(0.);
   }
-#endif
 
   if (get_with_gauss_approx()) {
     data->Lxx = d->Rx.transpose() * d->Rx;
@@ -520,7 +514,6 @@ void ActionModelNumDiffTpl<Scalar>::calcDiff(
       perturbed_ip = this->np_;
     }
 
-#ifdef NDEBUG
     d->ph_hess = e_hess_ * std::max(Scalar(1.), d->p.norm());
     d->ph_hess_pow2 = d->ph_hess * d->ph_hess;
     d->xph_hess_pow2 = Scalar(4.) * d->xh_hess * d->ph_hess;
@@ -590,7 +583,6 @@ void ActionModelNumDiffTpl<Scalar>::calcDiff(
       model_->update_p(d->data_p[ip], d->p);
       perturbed_ip = this->np_;
     }
-#endif
   }
   restore.restore();
 }

@@ -111,229 +111,6 @@ assemble_terminal_cost_hessian(
   return H;
 }
 
-template <typename ModelTpl, typename Scalar>
-Scalar evaluate_running_cost_tangent(
-    const std::shared_ptr<ModelTpl>& model,
-    const std::shared_ptr<crocoddyl::ActionDataAbstractTpl<Scalar>>& data,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        x,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        u,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        p,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        z) {
-  typedef typename crocoddyl::MathBaseTpl<Scalar>::VectorXs VectorXs;
-  const std::size_t ndx = model->get_state()->get_ndx();
-  const std::size_t nu = model->get_nu();
-  const std::size_t np = model->get_np();
-  VectorXs x_eval(model->get_state()->get_nx());
-  VectorXs u_eval(nu);
-  model->get_state()->integrate(x, z.head(ndx), x_eval);
-  u_eval = u + z.segment(ndx, nu);
-  if (np != 0u) {
-    const VectorXs p_eval = p + z.tail(np);
-    model->update_p(data, p_eval);
-  }
-  model->calc(data, x_eval, u_eval);
-  return data->cost;
-}
-
-template <typename ModelTpl, typename Scalar>
-Scalar evaluate_terminal_cost_tangent(
-    const std::shared_ptr<ModelTpl>& model,
-    const std::shared_ptr<crocoddyl::ActionDataAbstractTpl<Scalar>>& data,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        x,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        p,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        z) {
-  typedef typename crocoddyl::MathBaseTpl<Scalar>::VectorXs VectorXs;
-  const std::size_t ndx = model->get_state()->get_ndx();
-  const std::size_t np = model->get_np();
-  VectorXs x_eval(model->get_state()->get_nx());
-  model->get_state()->integrate(x, z.head(ndx), x_eval);
-  if (np != 0u) {
-    const VectorXs p_eval = p + z.tail(np);
-    model->update_p(data, p_eval);
-  }
-  model->calc(data, x_eval);
-  return data->cost;
-}
-
-template <typename ModelTpl, typename Scalar>
-typename crocoddyl::MathBaseTpl<Scalar>::VectorXs
-finite_difference_running_cost_gradient(
-    const std::shared_ptr<ModelTpl>& model,
-    const std::shared_ptr<crocoddyl::ActionDataAbstractTpl<Scalar>>& data,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        x,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        u,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        p,
-    const Scalar h) {
-  typedef typename crocoddyl::MathBaseTpl<Scalar>::VectorXs VectorXs;
-  const std::size_t n =
-      model->get_state()->get_ndx() + model->get_nu() + model->get_np();
-  VectorXs grad = VectorXs::Zero(n);
-  VectorXs z = VectorXs::Zero(n);
-  for (std::size_t i = 0; i < n; ++i) {
-    z.setZero();
-    z[i] = h;
-    const Scalar fp = evaluate_running_cost_tangent(model, data, x, u, p, z);
-    z[i] = -h;
-    const Scalar fm = evaluate_running_cost_tangent(model, data, x, u, p, z);
-    grad[i] = (fp - fm) / (Scalar(2.) * h);
-  }
-  if (model->get_np() != 0u) {
-    model->update_p(data, p);
-  }
-  return grad;
-}
-
-template <typename ModelTpl, typename Scalar>
-typename crocoddyl::MathBaseTpl<Scalar>::VectorXs
-finite_difference_terminal_cost_gradient(
-    const std::shared_ptr<ModelTpl>& model,
-    const std::shared_ptr<crocoddyl::ActionDataAbstractTpl<Scalar>>& data,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        x,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        p,
-    const Scalar h) {
-  typedef typename crocoddyl::MathBaseTpl<Scalar>::VectorXs VectorXs;
-  const std::size_t n = model->get_state()->get_ndx() + model->get_np();
-  VectorXs grad = VectorXs::Zero(n);
-  VectorXs z = VectorXs::Zero(n);
-  for (std::size_t i = 0; i < n; ++i) {
-    z.setZero();
-    z[i] = h;
-    const Scalar fp = evaluate_terminal_cost_tangent(model, data, x, p, z);
-    z[i] = -h;
-    const Scalar fm = evaluate_terminal_cost_tangent(model, data, x, p, z);
-    grad[i] = (fp - fm) / (Scalar(2.) * h);
-  }
-  if (model->get_np() != 0u) {
-    model->update_p(data, p);
-  }
-  return grad;
-}
-
-template <typename ModelTpl, typename Scalar>
-typename crocoddyl::MathBaseTpl<Scalar>::MatrixXs
-finite_difference_running_cost_hessian(
-    const std::shared_ptr<ModelTpl>& model,
-    const std::shared_ptr<crocoddyl::ActionDataAbstractTpl<Scalar>>& data,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        x,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        u,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        p,
-    const Scalar h) {
-  typedef typename crocoddyl::MathBaseTpl<Scalar>::VectorXs VectorXs;
-  typedef typename crocoddyl::MathBaseTpl<Scalar>::MatrixXs MatrixXs;
-  const std::size_t n =
-      model->get_state()->get_ndx() + model->get_nu() + model->get_np();
-  MatrixXs H = MatrixXs::Zero(n, n);
-  VectorXs zi = VectorXs::Zero(n);
-  VectorXs zj = VectorXs::Zero(n);
-  const Scalar f0 = evaluate_running_cost_tangent(model, data, x, u, p, zi);
-  for (std::size_t i = 0; i < n; ++i) {
-    zi.setZero();
-    zi[i] = h;
-    const Scalar fp = evaluate_running_cost_tangent(model, data, x, u, p, zi);
-    zi[i] = -h;
-    const Scalar fm = evaluate_running_cost_tangent(model, data, x, u, p, zi);
-    H(i, i) = (fp - Scalar(2.) * f0 + fm) / (h * h);
-    for (std::size_t j = i + 1; j < n; ++j) {
-      zi.setZero();
-      zj.setZero();
-      zi[i] = h;
-      zj[j] = h;
-      VectorXs zsum = zi + zj;
-      const Scalar fpp =
-          evaluate_running_cost_tangent(model, data, x, u, p, zsum);
-      zj[j] = -h;
-      zsum = zi + zj;
-      const Scalar fpm =
-          evaluate_running_cost_tangent(model, data, x, u, p, zsum);
-      zi[i] = -h;
-      zj[j] = h;
-      zsum = zi + zj;
-      const Scalar fmp =
-          evaluate_running_cost_tangent(model, data, x, u, p, zsum);
-      zj[j] = -h;
-      zsum = zi + zj;
-      const Scalar fmm =
-          evaluate_running_cost_tangent(model, data, x, u, p, zsum);
-      H(i, j) = (fpp - fpm - fmp + fmm) / (Scalar(4.) * h * h);
-      H(j, i) = H(i, j);
-    }
-  }
-  if (model->get_np() != 0u) {
-    model->update_p(data, p);
-  }
-  return H;
-}
-
-template <typename ModelTpl, typename Scalar>
-typename crocoddyl::MathBaseTpl<Scalar>::MatrixXs
-finite_difference_terminal_cost_hessian(
-    const std::shared_ptr<ModelTpl>& model,
-    const std::shared_ptr<crocoddyl::ActionDataAbstractTpl<Scalar>>& data,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        x,
-    const Eigen::Ref<const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs>&
-        p,
-    const Scalar h) {
-  typedef typename crocoddyl::MathBaseTpl<Scalar>::VectorXs VectorXs;
-  typedef typename crocoddyl::MathBaseTpl<Scalar>::MatrixXs MatrixXs;
-  const std::size_t n = model->get_state()->get_ndx() + model->get_np();
-  MatrixXs H = MatrixXs::Zero(n, n);
-  VectorXs zi = VectorXs::Zero(n);
-  VectorXs zj = VectorXs::Zero(n);
-  const Scalar f0 = evaluate_terminal_cost_tangent(model, data, x, p, zi);
-  for (std::size_t i = 0; i < n; ++i) {
-    zi.setZero();
-    zi[i] = h;
-    const Scalar fp = evaluate_terminal_cost_tangent(model, data, x, p, zi);
-    zi[i] = -h;
-    const Scalar fm = evaluate_terminal_cost_tangent(model, data, x, p, zi);
-    H(i, i) = (fp - Scalar(2.) * f0 + fm) / (h * h);
-    for (std::size_t j = i + 1; j < n; ++j) {
-      zi.setZero();
-      zj.setZero();
-      zi[i] = h;
-      zj[j] = h;
-      VectorXs zsum = zi + zj;
-      const Scalar fpp =
-          evaluate_terminal_cost_tangent(model, data, x, p, zsum);
-      zj[j] = -h;
-      zsum = zi + zj;
-      const Scalar fpm =
-          evaluate_terminal_cost_tangent(model, data, x, p, zsum);
-      zi[i] = -h;
-      zj[j] = h;
-      zsum = zi + zj;
-      const Scalar fmp =
-          evaluate_terminal_cost_tangent(model, data, x, p, zsum);
-      zj[j] = -h;
-      zsum = zi + zj;
-      const Scalar fmm =
-          evaluate_terminal_cost_tangent(model, data, x, p, zsum);
-      H(i, j) = (fpp - fpm - fmp + fmm) / (Scalar(4.) * h * h);
-      H(j, i) = H(i, j);
-    }
-  }
-  if (model->get_np() != 0u) {
-    model->update_p(data, p);
-  }
-  return H;
-}
-
 template <typename Scalar>
 const std::shared_ptr<crocoddyl::ActionModelAbstractTpl<Scalar>>
 build_freeflyer_manifold_action_model() {
@@ -806,8 +583,7 @@ void compare_codegen_observer_data(
         direct_data,
     const std::shared_ptr<crocoddyl::ActionDataAbstractTpl<Scalar>>&
         numdiff_data,
-    const Scalar tol, const std::string& prefix,
-    const bool check_cost_gradients = true) {
+    const Scalar tol, const std::string& prefix, const bool terminal = false) {
   const std::shared_ptr<crocoddyl::ObserverDataAbstractTpl<Scalar>>
       codegen_observer_data =
           std::dynamic_pointer_cast<crocoddyl::ObserverDataAbstractTpl<Scalar>>(
@@ -840,14 +616,14 @@ void compare_codegen_observer_data(
                               prefix + " Fu");
   check_codegen_matrix_approx(codegen_data->Fp, direct_data->Fp, tol,
                               prefix + " Fp");
-  if (check_cost_gradients) {
-    check_codegen_matrix_abs_approx(codegen_data->Lx, numdiff_data->Lx, tol,
-                                    prefix + " Lx");
+  check_codegen_matrix_abs_approx(codegen_data->Lx, numdiff_data->Lx, tol,
+                                  prefix + " Lx");
+  if (!terminal) {
     check_codegen_matrix_abs_approx(codegen_data->Lu, numdiff_data->Lu, tol,
                                     prefix + " Lu");
-    check_codegen_matrix_abs_approx(codegen_data->Lp, numdiff_data->Lp, tol,
-                                    prefix + " Lp");
   }
+  check_codegen_matrix_abs_approx(codegen_data->Lp, numdiff_data->Lp, tol,
+                                  prefix + " Lp");
   check_codegen_matrix_finite(codegen_data->Lxx, prefix + " Lxx");
   check_codegen_matrix_finite(codegen_data->Lxu, prefix + " Lxu");
   check_codegen_matrix_finite(codegen_data->Luu, prefix + " Luu");
@@ -978,7 +754,7 @@ void test_codegen_observer_parameterized_power_impl(const std::string& name) {
   codegen_model->calc(codegen_data, x_terminal);
   codegen_model->calcDiff(codegen_data, x_terminal);
   compare_codegen_observer_data(codegen_data, direct_data, numdiff_data, tol,
-                                name + " terminal");
+                                name + " terminal", true);
   const MatrixXs terminal_H_codegen =
       assemble_terminal_cost_hessian(codegen_model, codegen_data);
   const MatrixXs terminal_H_direct =
@@ -1559,8 +1335,6 @@ void test_codegen_observer_state_environment_autodiff_impl(
 
   const Scalar tol =
       std::is_same<Scalar, float>::value ? Scalar(5e-3) : Scalar(1e-7);
-  const Scalar fd_step =
-      std::is_same<Scalar, float>::value ? Scalar(3e-3) : Scalar(1e-5);
   const pinocchio::ModelTpl<double> modeld = build_codegen_freeflyer_model();
   std::shared_ptr<ParameterManager> direct_params;
   std::shared_ptr<crocoddyl::ParameterManagerTpl<ADScalar>> ad_params;
@@ -1632,20 +1406,7 @@ void test_codegen_observer_state_environment_autodiff_impl(
   codegen_model->calc(codegen_data, x, w);
   codegen_model->calcDiff(codegen_data, x, w);
   compare_codegen_observer_data(codegen_data, direct_data, numdiff_data, tol,
-                                "observer-state-env", false);
-  const VectorXs running_grad_fd = finite_difference_running_cost_gradient(
-      direct_model, direct_data, x, w, p, fd_step);
-  const std::size_t ndx = direct_model->get_state()->get_ndx();
-  const std::size_t nu = direct_model->get_nu();
-  check_codegen_matrix_abs_approx(codegen_data->Lx,
-                                  VectorXs(running_grad_fd.head(ndx)), tol,
-                                  "observer-state-env Lx");
-  check_codegen_matrix_abs_approx(codegen_data->Lu,
-                                  VectorXs(running_grad_fd.segment(ndx, nu)),
-                                  tol, "observer-state-env Lu");
-  check_codegen_matrix_abs_approx(
-      codegen_data->Lp, VectorXs(running_grad_fd.tail(direct_model->get_np())),
-      tol, "observer-state-env Lp");
+                                "observer-state-env");
 
   codegen_terminal_data->Fu.setConstant(Scalar(31));
   codegen_terminal_data->Lu.setConstant(Scalar(32));
@@ -1676,16 +1437,7 @@ void test_codegen_observer_state_environment_autodiff_impl(
   BOOST_CHECK(codegen_terminal_data->Hu.isConstant(Scalar(37)));
   compare_codegen_observer_data(codegen_terminal_data, direct_data,
                                 numdiff_data, tol,
-                                "observer-state-env terminal", false);
-  const VectorXs terminal_grad_fd = finite_difference_terminal_cost_gradient(
-      direct_model, direct_data, x, p, fd_step);
-  check_codegen_matrix_abs_approx(codegen_terminal_data->Lx,
-                                  VectorXs(terminal_grad_fd.head(ndx)), tol,
-                                  "observer-state-env terminal Lx");
-  check_codegen_matrix_abs_approx(
-      codegen_terminal_data->Lp,
-      VectorXs(terminal_grad_fd.tail(direct_model->get_np())), tol,
-      "observer-state-env terminal Lp");
+                                "observer-state-env terminal", true);
 
   const bool malloc_was_allowed = Eigen::internal::is_malloc_allowed();
   Eigen::internal::set_is_malloc_allowed(false);

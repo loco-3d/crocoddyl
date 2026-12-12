@@ -14,6 +14,7 @@
 #include <type_traits>
 
 #include "crocoddyl/core/integrator/time.hpp"
+#include "crocoddyl/core/numdiff/residual.hpp"
 #include "crocoddyl/core/params/integrator-timeopt.hpp"
 #include "crocoddyl/core/params/parameter-manager.hpp"
 #include "crocoddyl/core/residuals/parameters.hpp"
@@ -80,7 +81,7 @@ struct ResidualCollectorTpl : crocoddyl::DataCollectorMultibodyTpl<Scalar>,
                               crocoddyl::DataCollectorObserverTpl<Scalar> {
   ResidualCollectorTpl(
       pinocchio::DataTpl<Scalar>* const pinocchio,
-      const std::shared_ptr<crocoddyl::ParameterDataManagerTpl<Scalar> >& data)
+      const std::shared_ptr<crocoddyl::ParameterDataManagerTpl<Scalar>>& data)
       : crocoddyl::DataCollectorAbstractTpl<Scalar>(),
         crocoddyl::DataCollectorMultibodyTpl<Scalar>(pinocchio),
         crocoddyl::DataCollectorParamsTpl<Scalar>(data->params, data.get()),
@@ -126,7 +127,7 @@ struct ResidualFixtureTpl {
     const crocoddyl::StateMultibody state_double(model_double);
     state = std::make_shared<State>(state_double.template cast<Scalar>());
     pinocchio =
-        std::make_shared<pinocchio::DataTpl<Scalar> >(*state->get_pinocchio());
+        std::make_shared<pinocchio::DataTpl<Scalar>>(*state->get_pinocchio());
 
     pinocchio::JointIndex joint_id = 1;
     for (; joint_id <
@@ -145,7 +146,7 @@ struct ResidualFixtureTpl {
         joint_id,
         static_cast<std::size_t>(state->get_pinocchio()->joints[joint_id].nq()),
         friction_p, crocoddyl::JointFrictionType::Coulomb);
-    std::vector<std::shared_ptr<JointModel> > joints(1, friction);
+    std::vector<std::shared_ptr<JointModel>> joints(1, friction);
     actuation = std::make_shared<Actuation>(state, joints);
     actuation_params = std::make_shared<ActuationParams>(actuation);
 
@@ -195,8 +196,8 @@ struct ResidualFixtureTpl {
     p[2] -= Scalar(0.03);
     p.tail(20).array() += Scalar(0.01);
     manager->update(manager_data, p);
-    collector = std::make_shared<ResidualCollectorTpl<Scalar> >(pinocchio.get(),
-                                                                manager_data);
+    collector = std::make_shared<ResidualCollectorTpl<Scalar>>(pinocchio.get(),
+                                                               manager_data);
 
     x = state->zero();
     VectorXs dx =
@@ -209,7 +210,7 @@ struct ResidualFixtureTpl {
 
   std::shared_ptr<pinocchio::Model> model_double;
   std::shared_ptr<State> state;
-  std::shared_ptr<pinocchio::DataTpl<Scalar> > pinocchio;
+  std::shared_ptr<pinocchio::DataTpl<Scalar>> pinocchio;
   std::shared_ptr<Actuation> actuation;
   std::shared_ptr<ActuationParams> actuation_params;
   std::shared_ptr<InertialParams> inertial_params;
@@ -219,62 +220,11 @@ struct ResidualFixtureTpl {
   std::shared_ptr<TimeParams> inactive_time;
   std::shared_ptr<Manager> manager;
   std::shared_ptr<ManagerData> manager_data;
-  std::shared_ptr<ResidualCollectorTpl<Scalar> > collector;
+  std::shared_ptr<ResidualCollectorTpl<Scalar>> collector;
   VectorXs p;
   VectorXs x;
   VectorXs u;
 };
-
-template <typename Scalar, typename Model>
-typename Model::MatrixXs finiteDifferenceState(
-    Model& model,
-    const std::shared_ptr<typename Model::ResidualDataAbstract>& data,
-    const std::shared_ptr<typename Model::StateAbstract>& state,
-    const typename Model::VectorXs& x, const typename Model::VectorXs& u) {
-  typedef typename Model::VectorXs VectorXs;
-  typedef typename Model::MatrixXs MatrixXs;
-  const Scalar step = ScalarTraits<Scalar>::step();
-  MatrixXs numerical(model.get_nr(), state->get_ndx());
-  VectorXs dx = VectorXs::Zero(state->get_ndx());
-  VectorXs xp(state->get_nx()), xm(state->get_nx());
-  for (Eigen::Index i = 0; i < numerical.cols(); ++i) {
-    dx.setZero();
-    dx[i] = step;
-    state->integrate(x, dx, xp);
-    model.calc(data, xp, u);
-    const VectorXs rp = data->r;
-    dx[i] = -step;
-    state->integrate(x, dx, xm);
-    model.calc(data, xm, u);
-    numerical.col(i) = (rp - data->r) / (Scalar(2) * step);
-  }
-  return numerical;
-}
-
-template <typename Scalar, typename Model>
-typename Model::MatrixXs finiteDifferenceParameters(
-    Model& model,
-    const std::shared_ptr<typename Model::ResidualDataAbstract>& data,
-    ResidualFixtureTpl<Scalar>& fixture) {
-  typedef typename Model::VectorXs VectorXs;
-  typedef typename Model::MatrixXs MatrixXs;
-  const Scalar step = ScalarTraits<Scalar>::step();
-  MatrixXs numerical(model.get_nr(), fixture.manager->get_np());
-  for (Eigen::Index i = 0; i < numerical.cols(); ++i) {
-    VectorXs pp = fixture.p;
-    VectorXs pm = fixture.p;
-    pp[i] += step;
-    pm[i] -= step;
-    fixture.manager->update(fixture.manager_data, pp);
-    model.calc(data, fixture.x, fixture.u);
-    const VectorXs rp = data->r;
-    fixture.manager->update(fixture.manager_data, pm);
-    model.calc(data, fixture.x, fixture.u);
-    numerical.col(i) = (rp - data->r) / (Scalar(2) * step);
-  }
-  fixture.manager->update(fixture.manager_data, fixture.p);
-  return numerical;
-}
 
 template <typename Scalar>
 void test_parameter_residuals() {
@@ -300,9 +250,9 @@ void test_parameter_residuals() {
   parameters.calc(parameter_data, fixture.x);
   BOOST_CHECK(parameter_data->r.isApprox(VectorXs::Constant(np, Scalar(0.2))));
 
-  const std::shared_ptr<crocoddyl::ActuationMultibodyParamsDataTpl<Scalar> >
+  const std::shared_ptr<crocoddyl::ActuationMultibodyParamsDataTpl<Scalar>>
       actuation = std::dynamic_pointer_cast<
-          crocoddyl::ActuationMultibodyParamsDataTpl<Scalar> >(
+          crocoddyl::ActuationMultibodyParamsDataTpl<Scalar>>(
           fixture.manager_data->dynamics_params.at("a_actuation"));
   BOOST_REQUIRE(actuation != nullptr);
   const VectorXs gamma_ref =
@@ -326,9 +276,9 @@ void test_parameter_residuals() {
   BOOST_CHECK(actuation_base->r.isApprox(
       VectorXs::Constant(actuation->np, Scalar(0.15)), tol));
 
-  const std::shared_ptr<crocoddyl::MultibodyInertialParamsDataTpl<Scalar> >
+  const std::shared_ptr<crocoddyl::MultibodyInertialParamsDataTpl<Scalar>>
       inertial = std::dynamic_pointer_cast<
-          crocoddyl::MultibodyInertialParamsDataTpl<Scalar> >(
+          crocoddyl::MultibodyInertialParamsDataTpl<Scalar>>(
           fixture.manager_data->dynamics_params.at("z_inertial"));
   BOOST_REQUIRE(inertial != nullptr);
   VectorXs psi(20);
@@ -360,9 +310,8 @@ void test_parameter_residuals() {
       fixture.state, S_generic, fixture.actuation->get_nu(), np);
   std::shared_ptr<typename decltype(generic_linear)::ResidualDataAbstract>
       generic_linear_data;
-  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar> >
-      plain_params =
-          std::make_shared<crocoddyl::ParamsDataAbstractTpl<Scalar> >(np, 0);
+  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar>> plain_params =
+      std::make_shared<crocoddyl::ParamsDataAbstractTpl<Scalar>>(np, 0);
   plain_params->p = fixture.manager_data->params->p;
   crocoddyl::DataCollectorParamsTpl<Scalar> plain_collector(plain_params);
   BOOST_REQUIRE(plain_collector.parameter_data == nullptr);
@@ -491,8 +440,8 @@ void test_parameter_residuals() {
       linear_model.calcDiff(wrong_linear_data, fixture.x, fixture.u),
       crocoddyl::Exception);
 
-  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar> >
-      saved_params = fixture.manager_data->params;
+  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar>> saved_params =
+      fixture.manager_data->params;
   fixture.manager_data->params.reset();
   BOOST_CHECK_THROW(mass_model.createData(fixture.collector.get()),
                     crocoddyl::Exception);
@@ -508,8 +457,8 @@ void test_parameter_residuals() {
                     crocoddyl::Exception);
   fixture.manager_data->params = saved_params;
 
-  const std::shared_ptr<crocoddyl::StateVectorTpl<Scalar> > vector_state =
-      std::make_shared<crocoddyl::StateVectorTpl<Scalar> >(4);
+  const std::shared_ptr<crocoddyl::StateVectorTpl<Scalar>> vector_state =
+      std::make_shared<crocoddyl::StateVectorTpl<Scalar>>(4);
   BOOST_CHECK_THROW(crocoddyl::ResidualModelTotalMassTpl<Scalar>(
                         vector_state, Scalar(0), 2, np, "z_inertial"),
                     crocoddyl::Exception);
@@ -539,7 +488,7 @@ void test_parameter_residuals() {
   BOOST_CHECK_EQUAL(shifted_data->np_offset, 1);
   inertial_model.calcDiff(shifted_base, fixture.x, fixture.u);
   const auto shifted_inertial = std::static_pointer_cast<
-      crocoddyl::MultibodyInertialParamsDataTpl<Scalar> >(
+      crocoddyl::MultibodyInertialParamsDataTpl<Scalar>>(
       shifted_manager_data->dynamics_params.at("z_inertial"));
   for (std::size_t i = 0; i < shifted_inertial->dpsi_dp.size(); ++i) {
     BOOST_CHECK(shifted_data->Rp.block(10 * i, 1 + 10 * i, 10, 10)
@@ -556,52 +505,45 @@ void test_energy_residuals() {
   const Scalar tol = ScalarTraits<Scalar>::tolerance();
   const std::size_t np = fixture.manager->get_np();
 
-  Potential potential(fixture.state, fixture.actuation->get_nu(), np,
-                      Scalar(0.3), "z_inertial");
-  const std::shared_ptr<typename Potential::ResidualDataAbstract>
-      potential_data = potential.createData(fixture.collector.get());
-  potential.calc(potential_data, fixture.x, fixture.u);
-  potential.calcDiff(potential_data, fixture.x, fixture.u);
-  const typename Potential::MatrixXs potential_rx =
-      finiteDifferenceState<Scalar>(potential, potential_data, fixture.state,
-                                    fixture.x, fixture.u);
-  const typename Potential::MatrixXs potential_rp =
-      finiteDifferenceParameters<Scalar>(potential, potential_data, fixture);
-  potential.calc(potential_data, fixture.x, fixture.u);
-  potential.calcDiff(potential_data, fixture.x, fixture.u);
-  BOOST_CHECK(potential_data->Rx.isApprox(potential_rx, tol));
-  BOOST_CHECK(potential_data->Rp.isApprox(potential_rp, Scalar(2) * tol));
-  const typename Potential::VectorXs potential_running = potential_data->r;
-  potential.calc(potential_data, fixture.x);
-  BOOST_CHECK(potential_data->r.isApprox(potential_running, tol));
+  const auto check_derivatives =
+      [&](const std::shared_ptr<crocoddyl::ResidualModelAbstractTpl<Scalar>>&
+              model,
+          const Scalar state_tol) {
+        crocoddyl::ResidualModelNumDiffTpl<Scalar> numdiff(model,
+                                                           fixture.manager);
+        const auto data = model->createData(fixture.collector.get());
+        const auto numerical =
+            numdiff.createData(fixture.collector.get(), fixture.manager_data);
+        model->calc(data, fixture.x, fixture.u);
+        model->calcDiff(data, fixture.x, fixture.u);
+        numdiff.calc(numerical, fixture.x, fixture.u);
+        numdiff.calcDiff(numerical, fixture.x, fixture.u);
+        BOOST_CHECK(data->Rx.isApprox(numerical->Rx, state_tol));
+        BOOST_CHECK(data->Rp.isApprox(numerical->Rp, Scalar(2) * tol));
 
-  Kinetic kinetic(fixture.state, fixture.actuation->get_nu(), np, Scalar(0.4),
-                  "z_inertial");
-  const std::shared_ptr<typename Kinetic::ResidualDataAbstract> kinetic_data =
-      kinetic.createData(fixture.collector.get());
-  kinetic.calc(kinetic_data, fixture.x, fixture.u);
-  kinetic.calcDiff(kinetic_data, fixture.x, fixture.u);
-  const typename Kinetic::MatrixXs kinetic_rx = finiteDifferenceState<Scalar>(
-      kinetic, kinetic_data, fixture.state, fixture.x, fixture.u);
-  const typename Kinetic::MatrixXs kinetic_rp =
-      finiteDifferenceParameters<Scalar>(kinetic, kinetic_data, fixture);
-  kinetic.calc(kinetic_data, fixture.x, fixture.u);
-  kinetic.calcDiff(kinetic_data, fixture.x, fixture.u);
-  BOOST_CHECK(kinetic_data->Rx.isApprox(kinetic_rx, Scalar(3) * tol));
-  BOOST_CHECK(kinetic_data->Rp.isApprox(kinetic_rp, Scalar(2) * tol));
-  const typename Kinetic::VectorXs kinetic_running = kinetic_data->r;
-  kinetic.calc(kinetic_data, fixture.x);
-  BOOST_CHECK(kinetic_data->r.isApprox(kinetic_running, tol));
+        const auto running = data->r;
+        model->calc(data, fixture.x);
+        BOOST_CHECK(data->r.isApprox(running, tol));
+        return data;
+      };
+  const auto potential =
+      std::make_shared<Potential>(fixture.state, fixture.actuation->get_nu(),
+                                  np, Scalar(0.3), "z_inertial");
+  const auto kinetic =
+      std::make_shared<Kinetic>(fixture.state, fixture.actuation->get_nu(), np,
+                                Scalar(0.4), "z_inertial");
+  const auto potential_data = check_derivatives(potential, tol);
+  check_derivatives(kinetic, Scalar(3) * tol);
 
-  Potential potential_copy(potential);
+  Potential potential_copy(*potential);
   potential_copy.set_reference(Scalar(-1));
-  BOOST_CHECK_NE(potential_copy.get_reference(), potential.get_reference());
+  BOOST_CHECK_NE(potential_copy.get_reference(), potential->get_reference());
   const auto potential_cast =
-      potential.template cast<typename ScalarTraits<Scalar>::OtherScalar>();
-  BOOST_CHECK_EQUAL(potential_cast.get_np(), potential.get_np());
+      potential->template cast<typename ScalarTraits<Scalar>::OtherScalar>();
+  BOOST_CHECK_EQUAL(potential_cast.get_np(), potential->get_np());
 
-  const std::shared_ptr<crocoddyl::StateVectorTpl<Scalar> > vector_state =
-      std::make_shared<crocoddyl::StateVectorTpl<Scalar> >(4);
+  const std::shared_ptr<crocoddyl::StateVectorTpl<Scalar>> vector_state =
+      std::make_shared<crocoddyl::StateVectorTpl<Scalar>>(4);
   BOOST_CHECK_THROW(Potential(vector_state, 2, 0), crocoddyl::Exception);
   crocoddyl::DataCollectorMultibodyTpl<Scalar> no_params(
       fixture.pinocchio.get());
@@ -616,12 +558,12 @@ void test_energy_residuals() {
 
   fixture.manager->changeParamStatus("z_inertial", false);
   fixture.manager_data->resize(fixture.manager.get());
-  BOOST_CHECK_THROW(potential.calc(potential_data, fixture.x, fixture.u),
+  BOOST_CHECK_THROW(potential->calc(potential_data, fixture.x, fixture.u),
                     crocoddyl::Exception);
   fixture.manager->changeParamStatus("z_inertial", true);
   fixture.manager_data->resize(fixture.manager.get());
   fixture.manager->update(fixture.manager_data, fixture.p);
-  BOOST_CHECK_NO_THROW(potential.calc(potential_data, fixture.x, fixture.u));
+  BOOST_CHECK_NO_THROW(potential->calc(potential_data, fixture.x, fixture.u));
 }
 
 template <typename Scalar>
@@ -674,77 +616,34 @@ void test_power_and_no_allocation() {
   ObserverPayloadTpl<Scalar> observer(fixture.state->get_nx(), ndx, nu, np);
   prepareObserver(fixture, observer, xnext);
 
-  Power power(fixture.state, nu, np, Scalar(0.025), "z_inertial",
-              "a_actuation");
-  const std::shared_ptr<typename Power::ResidualDataAbstract> data =
-      power.createData(fixture.collector.get());
-  power.calc(data, fixture.x, fixture.u);
-  power.calcDiff(data, fixture.x, fixture.u);
-  const MatrixXs analytical_x = data->Rx;
-  const MatrixXs analytical_u = data->Ru;
-  const MatrixXs analytical_p = data->Rp;
+  const auto power = std::make_shared<Power>(
+      fixture.state, nu, np, Scalar(0.025), "z_inertial", "a_actuation");
+  const auto data = power->createData(fixture.collector.get());
+  power->calc(data, fixture.x, fixture.u);
+  power->calcDiff(data, fixture.x, fixture.u);
 
   const VectorXs base_xnext = observer.xnext;
   const Scalar base_dissipation = observer.dissipative_E[0];
-  MatrixXs numerical_x(1, ndx);
-  MatrixXs numerical_u(1, nu);
-  MatrixXs numerical_p(1, np);
-  VectorXs delta = VectorXs::Zero(ndx);
-  VectorXs xpert(fixture.state->get_nx());
-  VectorXs next_pert(fixture.state->get_nx());
-  for (Eigen::Index i = 0; i < static_cast<Eigen::Index>(ndx); ++i) {
-    delta.setZero();
-    delta[i] = step;
-    fixture.state->integrate(fixture.x, delta, xpert);
-    fixture.state->integrate(base_xnext, observer.Fx * delta, next_pert);
-    observer.xnext = next_pert;
-    observer.dissipative_E[0] = base_dissipation + (observer.Ex * delta)[0];
-    power.calc(data, xpert, fixture.u);
-    const Scalar rp = data->r[0];
-    delta[i] = -step;
-    fixture.state->integrate(fixture.x, delta, xpert);
-    fixture.state->integrate(base_xnext, observer.Fx * delta, next_pert);
-    observer.xnext = next_pert;
-    observer.dissipative_E[0] = base_dissipation + (observer.Ex * delta)[0];
-    power.calc(data, xpert, fixture.u);
-    numerical_x(0, i) = (rp - data->r[0]) / (Scalar(2) * step);
-  }
-  for (Eigen::Index i = 0; i < static_cast<Eigen::Index>(nu); ++i) {
-    VectorXs du = VectorXs::Zero(nu);
-    du[i] = step;
-    fixture.state->integrate(base_xnext, observer.Fu * du, observer.xnext);
-    observer.dissipative_E[0] = base_dissipation + (observer.Eu * du)[0];
-    power.calc(data, fixture.x, fixture.u + du);
-    const Scalar rp = data->r[0];
-    du[i] = -step;
-    fixture.state->integrate(base_xnext, observer.Fu * du, observer.xnext);
-    observer.dissipative_E[0] = base_dissipation + (observer.Eu * du)[0];
-    power.calc(data, fixture.x, fixture.u + du);
-    numerical_u(0, i) = (rp - data->r[0]) / (Scalar(2) * step);
-  }
-  for (Eigen::Index i = 0; i < static_cast<Eigen::Index>(np); ++i) {
-    VectorXs dp = VectorXs::Zero(np);
-    dp[i] = step;
-    fixture.manager->update(fixture.manager_data, fixture.p + dp);
-    fixture.state->integrate(base_xnext, observer.Fp * dp, observer.xnext);
-    observer.dissipative_E[0] = base_dissipation + (observer.Ep * dp)[0];
-    power.calc(data, fixture.x, fixture.u);
-    const Scalar rp = data->r[0];
-    dp[i] = -step;
-    fixture.manager->update(fixture.manager_data, fixture.p + dp);
-    fixture.state->integrate(base_xnext, observer.Fp * dp, observer.xnext);
-    observer.dissipative_E[0] = base_dissipation + (observer.Ep * dp)[0];
-    power.calc(data, fixture.x, fixture.u);
-    numerical_p(0, i) = (rp - data->r[0]) / (Scalar(2) * step);
-  }
-  fixture.manager->update(fixture.manager_data, fixture.p);
-  observer.xnext = base_xnext;
-  observer.dissipative_E[0] = base_dissipation;
-  power.calc(data, fixture.x, fixture.u);
-  power.calcDiff(data, fixture.x, fixture.u);
-  BOOST_CHECK(analytical_x.isApprox(numerical_x, Scalar(5) * tol));
-  BOOST_CHECK(analytical_u.isApprox(numerical_u, Scalar(5) * tol));
-  BOOST_CHECK(analytical_p.isApprox(numerical_p, Scalar(8) * tol));
+  crocoddyl::ResidualModelNumDiffTpl<Scalar> numdiff(power, fixture.manager);
+  numdiff.set_reevals({[&](const VectorXs& x, const VectorXs& u) {
+    VectorXs dx(ndx);
+    fixture.state->diff(fixture.x, x, dx);
+    const VectorXs du = u - fixture.u;
+    const VectorXs dp = fixture.manager_data->params->p - fixture.p;
+    const VectorXs dxnext =
+        observer.Fx * dx + observer.Fu * du + observer.Fp * dp;
+    fixture.state->integrate(base_xnext, dxnext, observer.xnext);
+    observer.dissipative_E[0] =
+        base_dissipation +
+        (observer.Ex * dx + observer.Eu * du + observer.Ep * dp)[0];
+  }});
+  const auto numerical =
+      numdiff.createData(fixture.collector.get(), fixture.manager_data);
+  numdiff.calc(numerical, fixture.x, fixture.u);
+  numdiff.calcDiff(numerical, fixture.x, fixture.u);
+  BOOST_CHECK(data->Rx.isApprox(numerical->Rx, Scalar(5) * tol));
+  BOOST_CHECK(data->Ru.isApprox(numerical->Ru, Scalar(5) * tol));
+  BOOST_CHECK(data->Rp.isApprox(numerical->Rp, Scalar(8) * tol));
 
   typedef typename ResidualFixtureTpl<Scalar>::Manager Manager;
   typedef typename ResidualFixtureTpl<Scalar>::ManagerData ManagerData;
@@ -783,8 +682,8 @@ void test_power_and_no_allocation() {
       static_cast<double>(analytical_action_p - numerical_action_p),
       static_cast<double>(Scalar(8) * tol));
 
-  power.calc(data, fixture.x);
-  power.calcDiff(data, fixture.x);
+  power->calc(data, fixture.x);
+  power->calcDiff(data, fixture.x);
   BOOST_CHECK(data->r.isZero());
   BOOST_CHECK(data->Rx.isZero());
   BOOST_CHECK(data->Ru.isZero());
@@ -802,18 +701,18 @@ void test_power_and_no_allocation() {
   potential.calcDiff(potential_data, fixture.x, fixture.u);
   kinetic.calc(kinetic_data, fixture.x, fixture.u);
   kinetic.calcDiff(kinetic_data, fixture.x, fixture.u);
-  power.calc(data, fixture.x, fixture.u);
-  power.calcDiff(data, fixture.x, fixture.u);
+  power->calc(data, fixture.x, fixture.u);
+  power->calcDiff(data, fixture.x, fixture.u);
 
   typedef crocoddyl::ResidualModelLinearParametersTpl<Scalar> Linear;
   typedef crocoddyl::ResidualModelTotalMassTpl<Scalar> TotalMass;
-  const std::shared_ptr<crocoddyl::ActuationMultibodyParamsDataTpl<Scalar> >
+  const std::shared_ptr<crocoddyl::ActuationMultibodyParamsDataTpl<Scalar>>
       actuation = std::dynamic_pointer_cast<
-          crocoddyl::ActuationMultibodyParamsDataTpl<Scalar> >(
+          crocoddyl::ActuationMultibodyParamsDataTpl<Scalar>>(
           fixture.manager_data->dynamics_params.at("a_actuation"));
-  const std::shared_ptr<crocoddyl::MultibodyInertialParamsDataTpl<Scalar> >
+  const std::shared_ptr<crocoddyl::MultibodyInertialParamsDataTpl<Scalar>>
       inertial = std::dynamic_pointer_cast<
-          crocoddyl::MultibodyInertialParamsDataTpl<Scalar> >(
+          crocoddyl::MultibodyInertialParamsDataTpl<Scalar>>(
           fixture.manager_data->dynamics_params.at("z_inertial"));
   BOOST_REQUIRE(actuation != nullptr);
   BOOST_REQUIRE(inertial != nullptr);
@@ -855,8 +754,8 @@ void test_power_and_no_allocation() {
       potential.calcDiff(potential_data, fixture.x, fixture.u);
       kinetic.calc(kinetic_data, fixture.x, fixture.u);
       kinetic.calcDiff(kinetic_data, fixture.x, fixture.u);
-      power.calc(data, fixture.x, fixture.u);
-      power.calcDiff(data, fixture.x, fixture.u);
+      power->calc(data, fixture.x, fixture.u);
+      power->calcDiff(data, fixture.x, fixture.u);
       generic_linear.calc(generic_data, fixture.x, fixture.u);
       generic_linear.calcDiff(generic_data, fixture.x, fixture.u);
       actuation_linear.calc(actuation_linear_data, fixture.x, fixture.u);
@@ -876,13 +775,13 @@ void test_power_and_no_allocation() {
       fixture.pinocchio.get(), fixture.manager_data->params,
       fixture.manager_data.get());
   const std::shared_ptr<typename Power::ResidualDataAbstract>
-      missing_observer_data = power.createData(&missing_observer);
+      missing_observer_data = power->createData(&missing_observer);
   missing_observer_data->r.setOnes();
   missing_observer_data->Rx.setOnes();
   missing_observer_data->Ru.setOnes();
   missing_observer_data->Rp.setOnes();
-  power.calc(missing_observer_data, fixture.x, fixture.u);
-  power.calcDiff(missing_observer_data, fixture.x, fixture.u);
+  power->calc(missing_observer_data, fixture.x, fixture.u);
+  power->calcDiff(missing_observer_data, fixture.x, fixture.u);
   BOOST_CHECK(missing_observer_data->r.isZero());
   BOOST_CHECK(missing_observer_data->Rx.isZero());
   BOOST_CHECK(missing_observer_data->Ru.isZero());
@@ -891,13 +790,13 @@ void test_power_and_no_allocation() {
   ResidualCollectorTpl<Scalar> incomplete_observer(fixture.pinocchio.get(),
                                                    fixture.manager_data);
   const std::shared_ptr<typename Power::ResidualDataAbstract>
-      incomplete_observer_data = power.createData(&incomplete_observer);
+      incomplete_observer_data = power->createData(&incomplete_observer);
   incomplete_observer_data->r.setOnes();
   incomplete_observer_data->Rx.setOnes();
   incomplete_observer_data->Ru.setOnes();
   incomplete_observer_data->Rp.setOnes();
-  power.calc(incomplete_observer_data, fixture.x, fixture.u);
-  power.calcDiff(incomplete_observer_data, fixture.x, fixture.u);
+  power->calc(incomplete_observer_data, fixture.x, fixture.u);
+  power->calcDiff(incomplete_observer_data, fixture.x, fixture.u);
   BOOST_CHECK(incomplete_observer_data->r.isZero());
   BOOST_CHECK(incomplete_observer_data->Rx.isZero());
   BOOST_CHECK(incomplete_observer_data->Ru.isZero());
@@ -907,7 +806,7 @@ void test_power_and_no_allocation() {
   incomplete_observer_data->Rx.setOnes();
   incomplete_observer_data->Ru.setOnes();
   incomplete_observer_data->Rp.setOnes();
-  power.calcDiff(incomplete_observer_data, fixture.x, fixture.u);
+  power->calcDiff(incomplete_observer_data, fixture.x, fixture.u);
   BOOST_CHECK(incomplete_observer_data->Rx.isZero());
   BOOST_CHECK(incomplete_observer_data->Ru.isZero());
   BOOST_CHECK(incomplete_observer_data->Rp.isZero());

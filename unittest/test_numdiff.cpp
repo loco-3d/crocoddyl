@@ -646,7 +646,8 @@ void test_action_numdiff_parameter_blocks() {
                     std::exception);
 
   numdiff.calc(numerical, x, u);
-  const bool malloc_was_allowed = Eigen::internal::set_is_malloc_allowed(false);
+  const bool malloc_was_allowed = Eigen::internal::is_malloc_allowed();
+  Eigen::internal::set_is_malloc_allowed(false);
   try {
     for (std::size_t i = 0; i < 100; ++i) {
       numdiff.calcDiff(numerical, x, u);
@@ -742,7 +743,8 @@ void test_action_terminal_constraint_resize() {
 
   numdiff.calc(data, x);
   numdiff.calcDiff(data, x);
-  const bool malloc_was_allowed = Eigen::internal::set_is_malloc_allowed(false);
+  const bool malloc_was_allowed = Eigen::internal::is_malloc_allowed();
+  Eigen::internal::set_is_malloc_allowed(false);
   try {
     for (std::size_t i = 0; i < 100; ++i) {
       numdiff.calc(data, x);
@@ -846,7 +848,8 @@ void test_dynamics_numdiff_and_restoration() {
   }
   model->throw_on_perturbed = false;
   numdiff.calc(data, x, u);
-  const bool malloc_was_allowed = Eigen::internal::set_is_malloc_allowed(false);
+  const bool malloc_was_allowed = Eigen::internal::is_malloc_allowed();
+  Eigen::internal::set_is_malloc_allowed(false);
   try {
     for (std::size_t i = 0; i < 100; ++i) {
       numdiff.calcDiff(data, x, u);
@@ -916,7 +919,8 @@ void test_actuation_and_residual_numdiff() {
   actuation->throw_on_perturbed = false;
 
   act_numdiff.calc(adata, x, u);
-  bool malloc_was_allowed = Eigen::internal::set_is_malloc_allowed(false);
+  bool malloc_was_allowed = Eigen::internal::is_malloc_allowed();
+  Eigen::internal::set_is_malloc_allowed(false);
   try {
     for (std::size_t i = 0; i < 100; ++i) {
       act_numdiff.calcDiff(adata, x, u);
@@ -1010,7 +1014,8 @@ void test_actuation_and_residual_numdiff() {
   residual->throw_on_perturbed = false;
 
   res_numdiff.calc(rdata, x, u);
-  malloc_was_allowed = Eigen::internal::set_is_malloc_allowed(false);
+  malloc_was_allowed = Eigen::internal::is_malloc_allowed();
+  Eigen::internal::set_is_malloc_allowed(false);
   try {
     for (std::size_t i = 0; i < 100; ++i) {
       res_numdiff.calcDiff(rdata, x, u);
@@ -1078,7 +1083,8 @@ void test_actuation_and_residual_numdiff() {
 
   callback_reevals[0](x, u);
   callback_numdiff.calc(callback_data, x, u);
-  malloc_was_allowed = Eigen::internal::set_is_malloc_allowed(false);
+  malloc_was_allowed = Eigen::internal::is_malloc_allowed();
+  Eigen::internal::set_is_malloc_allowed(false);
   try {
     for (std::size_t i = 0; i < 100; ++i) {
       callback_numdiff.calcDiff(callback_data, x, u);

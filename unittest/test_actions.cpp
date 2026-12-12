@@ -973,30 +973,21 @@ void test_rk_differential_numdiff() {
   const auto differential =
       std::make_shared<crocoddyl::DifferentialActionModelNumDiff>(lqr);
   CROCODDYL_DISABLE_WARNING_DEPRECATED
-  crocoddyl::IntegratedActionModelRK rk(differential, crocoddyl::three, 0.25);
+  const auto rk = std::make_shared<crocoddyl::IntegratedActionModelRK>(
+      differential, crocoddyl::three, 0.25);
   CROCODDYL_ENABLE_WARNING_DEPRECATED
-  const auto data = rk.createData();
-  const auto plus = rk.createData();
-  const auto minus = rk.createData();
+  const auto data = rk->createData();
+  crocoddyl::ActionModelNumDiff numdiff(rk);
+  const auto numerical = numdiff.createData();
   const Eigen::Vector2d x(0.4, -0.3);
   const Eigen::VectorXd u = Eigen::VectorXd::Constant(1, 0.8);
-  const double step = 1e-6;
 
-  BOOST_REQUIRE(rk.checkData(data));
-  rk.calc(data, x, u);
-  rk.calcDiff(data, x, u);
-  for (Eigen::Index i = 0; i < x.size(); ++i) {
-    const Eigen::Vector2d dx = step * Eigen::Vector2d::Unit(i);
-    rk.calc(plus, x + dx, u);
-    rk.calc(minus, x - dx, u);
-    BOOST_CHECK(data->Fx.col(i).isApprox(
-        (plus->xnext - minus->xnext) / (2. * step), 1e-7));
-  }
-}
-
-template <typename Scalar>
-Scalar parameter_step() {
-  return std::is_same<Scalar, float>::value ? Scalar(2e-3) : Scalar(1e-6);
+  BOOST_REQUIRE(rk->checkData(data));
+  rk->calc(data, x, u);
+  rk->calcDiff(data, x, u);
+  numdiff.calc(numerical, x, u);
+  numdiff.calcDiff(numerical, x, u);
+  BOOST_CHECK(data->Fx.isApprox(numerical->Fx, 1e-7));
 }
 
 template <typename Scalar>
@@ -1006,114 +997,46 @@ void check_nonzero_parameter_derivatives(
     const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs& p,
     const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs& x,
     const typename crocoddyl::MathBaseTpl<Scalar>::VectorXs& u) {
-  typedef typename crocoddyl::MathBaseTpl<Scalar>::VectorXs VectorXs;
-  typedef typename crocoddyl::MathBaseTpl<Scalar>::MatrixXs MatrixXs;
+  crocoddyl::ActionModelNumDiffTpl<Scalar> numdiff(model, manager);
+  const auto numerical = numdiff.createData();
   const auto data = model->createData();
   model->set_params(data, manager);
   model->update_p(data, p);
+  numdiff.update_p(numerical, p);
   model->calc(data, x, u);
   model->calcDiff(data, x, u);
+  numdiff.calc(numerical, x, u);
+  numdiff.calcDiff(numerical, x, u);
 
-  const MatrixXs Fp = data->Fp;
-  const VectorXs Lp = data->Lp;
-  const MatrixXs Lpp = data->Lpp;
-  const MatrixXs Lpx = data->Lpx;
-  const MatrixXs Lpu = data->Lpu;
-  const MatrixXs Gp = data->Gp;
-  const MatrixXs Hp = data->Hp;
-  BOOST_CHECK_GT(Fp.norm(), Scalar(0));
-  BOOST_CHECK_GT(Lp.norm(), Scalar(0));
-  BOOST_CHECK_GT(Lpp.norm(), Scalar(0));
-  BOOST_CHECK_GT(Lpx.norm(), Scalar(0));
+  BOOST_CHECK_GT(data->Fp.norm(), Scalar(0));
+  BOOST_CHECK_GT(data->Lp.norm(), Scalar(0));
+  BOOST_CHECK_GT(data->Lpp.norm(), Scalar(0));
+  BOOST_CHECK_GT(data->Lpx.norm(), Scalar(0));
   if (u.size() != 0) {
-    BOOST_CHECK_GT(Lpu.norm(), Scalar(0));
+    BOOST_CHECK_GT(data->Lpu.norm(), Scalar(0));
   }
-  BOOST_CHECK_GT(Gp.norm(), Scalar(0));
-  BOOST_CHECK_GT(Hp.norm(), Scalar(0));
-
-  const Scalar eps = parameter_step<Scalar>();
-  MatrixXs Fp_num = MatrixXs::Zero(Fp.rows(), Fp.cols());
-  VectorXs Lp_num = VectorXs::Zero(Lp.size());
-  MatrixXs Lpp_num = MatrixXs::Zero(Lpp.rows(), Lpp.cols());
-  MatrixXs Gp_num = MatrixXs::Zero(Gp.rows(), Gp.cols());
-  MatrixXs Hp_num = MatrixXs::Zero(Hp.rows(), Hp.cols());
-  for (Eigen::Index ip = 0; ip < p.size(); ++ip) {
-    VectorXs pm = p;
-    VectorXs pp = p;
-    pm[ip] -= eps;
-    pp[ip] += eps;
-    model->update_p(data, pm);
-    model->calc(data, x, u);
-    const VectorXs xm = data->xnext;
-    const Scalar cm = data->cost;
-    const VectorXs gm = data->g;
-    const VectorXs hm = data->h;
-    model->calcDiff(data, x, u);
-    const VectorXs lpm = data->Lp;
-    model->update_p(data, pp);
-    model->calc(data, x, u);
-    const VectorXs xp = data->xnext;
-    const Scalar cp = data->cost;
-    const VectorXs gp = data->g;
-    const VectorXs hp = data->h;
-    model->calcDiff(data, x, u);
-    VectorXs dx(model->get_state()->get_ndx());
-    model->get_state()->diff(xm, xp, dx);
-    Fp_num.col(ip) = dx / (Scalar(2) * eps);
-    Lp_num[ip] = (cp - cm) / (Scalar(2) * eps);
-    Lpp_num.col(ip) = (data->Lp - lpm) / (Scalar(2) * eps);
-    Gp_num.col(ip) = (gp - gm) / (Scalar(2) * eps);
-    Hp_num.col(ip) = (hp - hm) / (Scalar(2) * eps);
-  }
-
-  model->update_p(data, p);
-  MatrixXs Lpx_num = MatrixXs::Zero(Lpx.rows(), Lpx.cols());
-  for (Eigen::Index ix = 0; ix < Lpx.cols(); ++ix) {
-    VectorXs dx = VectorXs::Zero(model->get_state()->get_ndx());
-    dx[ix] = eps;
-    VectorXs xm(model->get_state()->get_nx());
-    VectorXs xp(model->get_state()->get_nx());
-    model->get_state()->integrate(x, -dx, xm);
-    model->get_state()->integrate(x, dx, xp);
-    model->calc(data, xm, u);
-    model->calcDiff(data, xm, u);
-    const VectorXs lpm = data->Lp;
-    model->calc(data, xp, u);
-    model->calcDiff(data, xp, u);
-    Lpx_num.col(ix) = (data->Lp - lpm) / (Scalar(2) * eps);
-  }
-  MatrixXs Lpu_num = MatrixXs::Zero(Lpu.rows(), Lpu.cols());
-  for (Eigen::Index iu = 0; iu < Lpu.cols(); ++iu) {
-    VectorXs um = u;
-    VectorXs up = u;
-    um[iu] -= eps;
-    up[iu] += eps;
-    model->calc(data, x, um);
-    model->calcDiff(data, x, um);
-    const VectorXs lpm = data->Lp;
-    model->calc(data, x, up);
-    model->calcDiff(data, x, up);
-    Lpu_num.col(iu) = (data->Lp - lpm) / (Scalar(2) * eps);
-  }
+  BOOST_CHECK_GT(data->Gp.norm(), Scalar(0));
+  BOOST_CHECK_GT(data->Hp.norm(), Scalar(0));
 
   const Scalar tol =
       std::is_same<Scalar, float>::value ? Scalar(5e-2) : Scalar(5e-5);
-  BOOST_CHECK_MESSAGE((Fp - Fp_num).isZero(tol),
-                      "Fp error " << (Fp - Fp_num).norm());
-  BOOST_CHECK_MESSAGE((Lp - Lp_num).isZero(tol),
-                      "Lp error " << (Lp - Lp_num).norm());
-  BOOST_CHECK_MESSAGE((Lpp - Lpp_num).isZero(Scalar(4) * tol),
-                      "Lpp error " << (Lpp - Lpp_num).norm());
-  BOOST_CHECK_MESSAGE((Lpx - Lpx_num).isZero(Scalar(4) * tol),
-                      "Lpx error " << (Lpx - Lpx_num).norm());
-  BOOST_CHECK_MESSAGE((Lpu - Lpu_num).isZero(Scalar(4) * tol),
-                      "Lpu error " << (Lpu - Lpu_num).norm());
-  BOOST_CHECK_MESSAGE((Gp - Gp_num).isZero(tol),
-                      "Gp error " << (Gp - Gp_num).norm());
-  BOOST_CHECK_MESSAGE((Hp - Hp_num).isZero(tol),
-                      "Hp error " << (Hp - Hp_num).norm());
-  model->update_p(data, p);
+  BOOST_CHECK_MESSAGE((data->Fp - numerical->Fp).isZero(tol),
+                      "Fp error " << (data->Fp - numerical->Fp).norm());
+  BOOST_CHECK_MESSAGE((data->Lp - numerical->Lp).isZero(tol),
+                      "Lp error " << (data->Lp - numerical->Lp).norm());
+  BOOST_CHECK_MESSAGE((data->Gp - numerical->Gp).isZero(tol),
+                      "Gp error " << (data->Gp - numerical->Gp).norm());
+  BOOST_CHECK_MESSAGE((data->Hp - numerical->Hp).isZero(tol),
+                      "Hp error " << (data->Hp - numerical->Hp).norm());
+  const Scalar hessian_tol = Scalar(4) * tol;
+  BOOST_CHECK_MESSAGE((data->Lpp - numerical->Lpp).isZero(hessian_tol),
+                      "Lpp error " << (data->Lpp - numerical->Lpp).norm());
+  BOOST_CHECK_MESSAGE((data->Lpx - numerical->Lpx).isZero(hessian_tol),
+                      "Lpx error " << (data->Lpx - numerical->Lpx).norm());
+  BOOST_CHECK_MESSAGE((data->Lpu - numerical->Lpu).isZero(hessian_tol),
+                      "Lpu error " << (data->Lpu - numerical->Lpu).norm());
 
+  model->update_p(data, p);
   model->calc(data, x, u);
   model->calcDiff(data, x, u);
   const bool malloc_allowed = Eigen::internal::is_malloc_allowed();
@@ -1246,7 +1169,7 @@ void test_parameterized_integration_backends() {
     } else {
       using std::log;
       // Keep stage curvature small when comparing RK's Gauss-Newton terms
-      // against finite differences of the gradient.
+      // against finite differences of the cost.
       p[0] = log(Scalar(5e-4));
       models.push_back(std::make_shared<IntegratedActionModelEulerTpl<Scalar>>(
           dynamics, costs, constraints, nullptr, time));

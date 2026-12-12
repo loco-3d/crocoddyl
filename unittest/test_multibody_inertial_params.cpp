@@ -10,10 +10,12 @@
 #define BOOST_TEST_ALTERNATIVE_INIT_API
 
 #include <Eigen/Eigenvalues>
+#include <algorithm>
 #include <limits>
 #include <pinocchio/algorithm/regressor.hpp>
 #include <pinocchio/multibody/sample-models.hpp>
 
+#include "crocoddyl/core/numdiff/dynamics.hpp"
 #include "crocoddyl/core/params/parameter-manager.hpp"
 #include "crocoddyl/multibody/actuations/multibody.hpp"
 #include "crocoddyl/multibody/dynamics/constrained-forward.hpp"
@@ -46,7 +48,7 @@ struct ScalarTraits {
 };
 
 template <typename Scalar>
-std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar> > createState() {
+std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar>> createState() {
   typedef crocoddyl::StateMultibodyTpl<Scalar> StateMultibody;
   std::shared_ptr<pinocchio::Model> model =
       std::make_shared<pinocchio::Model>();
@@ -59,7 +61,7 @@ std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar> > createState() {
 
 template <typename Scalar>
 std::vector<std::string> firstBodyNames(
-    const std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar> >& state,
+    const std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar>>& state,
     const std::size_t nbodies) {
   const std::vector<std::string>& names = state->get_pinocchio()->names;
   BOOST_REQUIRE_GT(names.size(), nbodies);
@@ -100,7 +102,7 @@ void checkPhysicalVector(const Eigen::Matrix<Scalar, Eigen::Dynamic, 1>& psi) {
   const pinocchio::InertiaTpl<Scalar> inertia =
       pinocchio::InertiaTpl<Scalar>::FromDynamicParameters(psi);
   BOOST_CHECK_GT(static_cast<double>(inertia.mass()), 0.);
-  Eigen::SelfAdjointEigenSolver<Eigen::Matrix<Scalar, 3, 3> > solver(
+  Eigen::SelfAdjointEigenSolver<Eigen::Matrix<Scalar, 3, 3>> solver(
       inertia.inertia().matrix());
   BOOST_REQUIRE_EQUAL(solver.info(), Eigen::Success);
   BOOST_CHECK_GT(static_cast<double>(solver.eigenvalues().minCoeff()), 0.);
@@ -118,7 +120,7 @@ void checkParametrization(const Eigen::Matrix<Scalar, Eigen::Dynamic, 1>& p) {
   BOOST_REQUIRE(parametrization.checkData(data));
   BOOST_CHECK(!parametrization.checkData(
       std::shared_ptr<
-          crocoddyl::InertialParametrizationDataAbstractTpl<Scalar> >()));
+          crocoddyl::InertialParametrizationDataAbstractTpl<Scalar>>()));
 
   VectorXs psi(10), recovered(10), psi_roundtrip(10);
   MatrixXs dpsi_dp(10, 10);
@@ -150,7 +152,7 @@ void checkParametrization(const Eigen::Matrix<Scalar, Eigen::Dynamic, 1>& p) {
   BOOST_CHECK_THROW(
       parametrization.fromParametrization(
           std::shared_ptr<
-              crocoddyl::InertialParametrizationDataAbstractTpl<Scalar> >(),
+              crocoddyl::InertialParametrizationDataAbstractTpl<Scalar>>(),
           psi, p),
       crocoddyl::Exception);
 
@@ -175,13 +177,13 @@ void test_log_cholesky_parametrization() {
   p << Scalar(0.2), Scalar(-0.1), Scalar(0.15), Scalar(-0.2), Scalar(0.1),
       Scalar(-0.25), Scalar(0.3), Scalar(0.05), Scalar(-0.08), Scalar(0.12);
   checkParametrization<Scalar,
-                       crocoddyl::LogCholeskyParametrizationTpl<Scalar> >(p);
+                       crocoddyl::LogCholeskyParametrizationTpl<Scalar>>(p);
 
   VectorXs edge = VectorXs::Zero(10);
   edge[0] = Scalar(-8);
   edge.segment(1, 3).setConstant(Scalar(-6));
   checkParametrization<Scalar,
-                       crocoddyl::LogCholeskyParametrizationTpl<Scalar> >(edge);
+                       crocoddyl::LogCholeskyParametrizationTpl<Scalar>>(edge);
 }
 
 template <typename Scalar>
@@ -193,20 +195,20 @@ void test_exp_eigenvalue_parametrization() {
       Scalar(-0.3), Scalar(0.2), log(Scalar(0.4)), log(Scalar(0.6)),
       log(Scalar(0.8));
   checkParametrization<Scalar,
-                       crocoddyl::ExpEigenValueParametrizationTpl<Scalar> >(p);
+                       crocoddyl::ExpEigenValueParametrizationTpl<Scalar>>(p);
 
   VectorXs repeated(10);
   repeated << log(Scalar(1e-4)), Scalar(1e-7), Scalar(-2e-7), Scalar(1e-7),
       Scalar(1e-8), Scalar(-1e-8), Scalar(2e-8), log(Scalar(0.5)),
       log(Scalar(0.5)), log(Scalar(0.5));
   checkParametrization<Scalar,
-                       crocoddyl::ExpEigenValueParametrizationTpl<Scalar> >(
+                       crocoddyl::ExpEigenValueParametrizationTpl<Scalar>>(
       repeated);
 }
 
 template <typename Scalar, typename Parametrization>
 void assignRepresentableInertias(
-    const std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar> >& state,
+    const std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar>>& state,
     Parametrization& parametrization,
     const std::vector<std::string>& body_names,
     const Eigen::Matrix<Scalar, Eigen::Dynamic, 1>& p) {
@@ -253,7 +255,7 @@ void test_multibody_layout_update_copy_and_cast() {
   BOOST_CHECK_EQUAL(all.get_np(), 10 * (state->get_pinocchio()->njoints - 1));
 
   Model toggled(state, parametrization, std::vector<std::string>(1, names[0]));
-  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar> > one_body =
+  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar>> one_body =
       toggled.createData();
   toggled.changeBodyStatus(names[0], false);
   BOOST_CHECK_EQUAL(toggled.get_np(), 0);
@@ -263,7 +265,7 @@ void test_multibody_layout_update_copy_and_cast() {
   BOOST_CHECK_EQUAL(toggled.zero().size(), 0);
   BOOST_CHECK_EQUAL(toggled.rand().size(), 0);
   BOOST_CHECK(!toggled.checkData(one_body));
-  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar> > no_bodies =
+  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar>> no_bodies =
       toggled.createData();
   const std::shared_ptr<Data> no_bodies_data =
       std::dynamic_pointer_cast<Data>(no_bodies);
@@ -304,12 +306,12 @@ void test_multibody_layout_update_copy_and_cast() {
   BOOST_CHECK((model.get_lb().array() == -max_value).all());
   BOOST_CHECK((model.get_ub().array() == max_value).all());
 
-  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar> > data_base =
+  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar>> data_base =
       model.createData();
   const std::shared_ptr<Data> data = std::dynamic_pointer_cast<Data>(data_base);
   BOOST_REQUIRE(data != nullptr);
   BOOST_REQUIRE(std::dynamic_pointer_cast<
-                    crocoddyl::DynamicsParamsDataAbstractTpl<Scalar> >(
+                    crocoddyl::DynamicsParamsDataAbstractTpl<Scalar>>(
                     data_base) != nullptr);
   BOOST_CHECK(model.checkData(data_base));
   BOOST_CHECK_EQUAL(data->np_action, 0);
@@ -408,7 +410,7 @@ void test_multibody_layout_update_copy_and_cast() {
                     crocoddyl::Exception);
   BOOST_CHECK_EQUAL(model.zero().size(), 30);
   BOOST_CHECK_EQUAL(model.rand().size(), 30);
-  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar> > expanded =
+  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar>> expanded =
       model.createData();
   const std::shared_ptr<Data> expanded_data =
       std::dynamic_pointer_cast<Data>(expanded);
@@ -427,7 +429,7 @@ void test_multibody_layout_update_copy_and_cast() {
   BOOST_CHECK((model.get_lb().tail(10).array() == -max_value).all());
   BOOST_CHECK((model.get_ub().tail(10).array() == max_value).all());
   BOOST_CHECK(!model.checkData(expanded));
-  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar> > reduced =
+  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar>> reduced =
       model.createData();
   model.changeBodyStatus(selected[1], false);
   BOOST_CHECK(model.checkData(reduced));
@@ -441,7 +443,7 @@ void test_multibody_layout_update_copy_and_cast() {
   BOOST_CHECK(model.get_ub().head(10).isApprox(original_ub.head(10)));
   BOOST_CHECK((model.get_lb().tail(20).array() == -max_value).all());
   BOOST_CHECK((model.get_ub().tail(20).array() == max_value).all());
-  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar> > final_data =
+  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar>> final_data =
       model.createData();
   BOOST_CHECK(model.checkData(final_data));
   const std::shared_ptr<Data> final_inertial_data =
@@ -498,7 +500,7 @@ void test_multibody_layout_update_copy_and_cast() {
           VectorXs::Zero(static_cast<Eigen::Index>(model.get_np()) - 1)),
       crocoddyl::Exception);
   BOOST_CHECK(!model.checkData(
-      std::make_shared<crocoddyl::DynamicsParamsDataAbstractTpl<Scalar> >(
+      std::make_shared<crocoddyl::DynamicsParamsDataAbstractTpl<Scalar>>(
           model.get_np())));
 }
 
@@ -536,7 +538,7 @@ void test_manager_dynamics_and_no_allocation() {
   BOOST_CHECK_EQUAL(manager->get_np(), 10);
   BOOST_CHECK_EQUAL(manager->get_np_action(), 0);
   BOOST_CHECK_EQUAL(manager->get_np_dynamics(), 10);
-  const std::shared_ptr<crocoddyl::ParameterDataManagerTpl<Scalar> >
+  const std::shared_ptr<crocoddyl::ParameterDataManagerTpl<Scalar>>
       manager_data = manager->createData();
   BOOST_REQUIRE(std::dynamic_pointer_cast<ParamsData>(
                     manager_data->dynamics_params.at("inertial")) != nullptr);
@@ -571,26 +573,25 @@ void test_manager_dynamics_and_no_allocation() {
   BOOST_CHECK_EQUAL(forward_data->Fp.rows(), state->get_nv());
   BOOST_CHECK_EQUAL(forward_data->Fp.cols(), 10);
 
-  const Scalar disturbance = ScalarTraits<Scalar>::derivativeDisturbance();
-  MatrixXs forward_num = MatrixXs::Zero(state->get_nv(), 10);
-  for (Eigen::Index i = 0; i < 10; ++i) {
-    VectorXs plus_p = p;
-    VectorXs minus_p = p;
-    plus_p[i] += disturbance;
-    minus_p[i] -= disturbance;
-    const std::shared_ptr<DynamicsData> plus = forward->createData();
-    const std::shared_ptr<DynamicsData> minus = forward->createData();
-    forward->update_p(plus, plus_p);
-    forward->calc(plus, x, u);
-    forward->update_p(minus, minus_p);
-    forward->calc(minus, x, u);
-    forward_num.col(i) = (plus->vdot - minus->vdot) / (Scalar(2) * disturbance);
-  }
-  forward->update_p(forward_data, p);
-  forward->calc(forward_data, x, u);
-  forward->calcDiff(forward_data, x, u);
-  BOOST_CHECK(forward_data->Fp.isApprox(
-      forward_num, Scalar(ScalarTraits<Scalar>::derivativeTolerance())));
+  const auto numerical_derivatives =
+      [&](const std::shared_ptr<crocoddyl::DynamicsModelAbstractTpl<Scalar>>&
+              model,
+          const VectorXs& control) {
+        crocoddyl::DynamicsModelNumDiffTpl<Scalar> numdiff(model, manager);
+        numdiff.set_disturbance(ScalarTraits<Scalar>::derivativeDisturbance() /
+                                std::max(Scalar(1), p.norm()));
+        const auto data = numdiff.createData();
+        numdiff.update_p(data, p);
+        numdiff.calc(data, x, control);
+        numdiff.calcDiff_p(data, x, control);
+        return data;
+      };
+  const Scalar tol = Scalar(ScalarTraits<Scalar>::derivativeTolerance());
+  const auto forward_num = numerical_derivatives(forward, u);
+  BOOST_CHECK_MESSAGE(
+      forward_data->Fp.isApprox(forward_num->Fp, tol),
+      "forward Fp error=" << (forward_data->Fp - forward_num->Fp).norm()
+                          << ", analytical=" << forward_data->Fp.norm());
 
   const std::shared_ptr<Constraints> inverse_constraints =
       std::make_shared<Constraints>(state, state->get_nv());
@@ -608,25 +609,8 @@ void test_manager_dynamics_and_no_allocation() {
                           Scalar(-0.05), Scalar(0.08));
   inverse->calc(inverse_data, x, inverse_u);
   inverse->calcDiff(inverse_data, x, inverse_u);
-  MatrixXs inverse_num = MatrixXs::Zero(inverse_data->h.size(), 10);
-  for (Eigen::Index i = 0; i < 10; ++i) {
-    VectorXs plus_p = p;
-    VectorXs minus_p = p;
-    plus_p[i] += disturbance;
-    minus_p[i] -= disturbance;
-    const std::shared_ptr<DynamicsData> plus = inverse->createData();
-    const std::shared_ptr<DynamicsData> minus = inverse->createData();
-    inverse->update_p(plus, plus_p);
-    inverse->calc(plus, x, inverse_u);
-    inverse->update_p(minus, minus_p);
-    inverse->calc(minus, x, inverse_u);
-    inverse_num.col(i) = (plus->h - minus->h) / (Scalar(2) * disturbance);
-  }
-  inverse->update_p(inverse_data, p);
-  inverse->calc(inverse_data, x, inverse_u);
-  inverse->calcDiff(inverse_data, x, inverse_u);
-  BOOST_CHECK(inverse_data->Hp.isApprox(
-      inverse_num, Scalar(ScalarTraits<Scalar>::derivativeTolerance())));
+  const auto inverse_num = numerical_derivatives(inverse, inverse_u);
+  BOOST_CHECK(inverse_data->Hp.isApprox(inverse_num->Hp, tol));
 
   const std::shared_ptr<Constraints> impulse_constraints =
       std::make_shared<Constraints>(state, 0);
@@ -647,31 +631,12 @@ void test_manager_dynamics_and_no_allocation() {
   const VectorXs empty_u(0);
   impulse->calc(impulse_data, x, empty_u);
   impulse->calcDiff(impulse_data, x, empty_u);
-  MatrixXs impulse_num = MatrixXs::Zero(impulse_data->Fp.rows(), 10);
-  for (Eigen::Index i = 0; i < 10; ++i) {
-    VectorXs plus_p = p;
-    VectorXs minus_p = p;
-    plus_p[i] += disturbance;
-    minus_p[i] -= disturbance;
-    const std::shared_ptr<DynamicsData> plus = impulse->createData();
-    const std::shared_ptr<DynamicsData> minus = impulse->createData();
-    impulse->update_p(plus, plus_p);
-    impulse->calc(plus, x, empty_u);
-    impulse->update_p(minus, minus_p);
-    impulse->calc(minus, x, empty_u);
-    impulse_num.bottomRows(state->get_nv()).col(i) =
-        (plus->vdot.tail(state->get_nv()) - minus->vdot.tail(state->get_nv())) /
-        (Scalar(2) * disturbance);
-  }
-  impulse->update_p(impulse_data, p);
-  impulse->calc(impulse_data, x, empty_u);
-  impulse->calcDiff(impulse_data, x, empty_u);
+  const auto impulse_num = numerical_derivatives(impulse, empty_u);
   BOOST_CHECK_MESSAGE(
-      impulse_data->Fp.isApprox(
-          impulse_num, Scalar(ScalarTraits<Scalar>::derivativeTolerance())),
-      "impulse Fp error=" << (impulse_data->Fp - impulse_num).norm()
+      impulse_data->Fp.isApprox(impulse_num->Fp, tol),
+      "impulse Fp error=" << (impulse_data->Fp - impulse_num->Fp).norm()
                           << ", analytical=" << impulse_data->Fp.norm()
-                          << ", numerical=" << impulse_num.norm());
+                          << ", numerical=" << impulse_num->Fp.norm());
 
 #ifdef NDEBUG
   typedef typename ScalarTraits<Scalar>::OtherScalar OtherScalar;
@@ -778,7 +743,7 @@ void test_manager_dynamics_and_no_allocation() {
       std::vector<std::string>(two_names.begin(), two_names.begin() + 1));
   ParameterManager rebuilt_manager(state);
   rebuilt_manager.addParam("inertial", reconfigured);
-  const std::shared_ptr<crocoddyl::ParameterDataManagerTpl<Scalar> > old_data =
+  const std::shared_ptr<crocoddyl::ParameterDataManagerTpl<Scalar>> old_data =
       rebuilt_manager.createData();
   rebuilt_manager.removeParam("inertial");
   reconfigured->changeBodyStatus(two_names[1], true);
@@ -786,7 +751,7 @@ void test_manager_dynamics_and_no_allocation() {
   BOOST_CHECK_EQUAL(rebuilt_manager.get_np(), 20);
   BOOST_CHECK_THROW(rebuilt_manager.update(old_data, VectorXs::Zero(20)),
                     crocoddyl::Exception);
-  const std::shared_ptr<crocoddyl::ParameterDataManagerTpl<Scalar> >
+  const std::shared_ptr<crocoddyl::ParameterDataManagerTpl<Scalar>>
       rebuilt_data = rebuilt_manager.createData();
   const VectorXs rebuilt_p = VectorXs::Zero(20);
   rebuilt_manager.update(rebuilt_data, rebuilt_p);

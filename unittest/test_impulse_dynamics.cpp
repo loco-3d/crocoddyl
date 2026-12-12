@@ -11,6 +11,7 @@
 
 #include <type_traits>
 
+#include "crocoddyl/core/numdiff/dynamics.hpp"
 #include "crocoddyl/core/params/parameter-manager.hpp"
 #include "crocoddyl/multibody/actuations/joint-friction.hpp"
 #include "crocoddyl/multibody/actuations/multibody.hpp"
@@ -226,7 +227,6 @@ void test_zero_full_reduced_and_parameters() {
   typedef crocoddyl::ParameterManagerTpl<Scalar> ParameterManager;
   typedef crocoddyl::ActuationMultibodyParamsTpl<Scalar> ActuationParams;
   typedef typename Fixture::VectorXs VectorXs;
-  typedef typename Fixture::MatrixXs MatrixXs;
 
   const std::shared_ptr<State> state = Fixture::state();
   const VectorXs x = state->rand();
@@ -247,11 +247,11 @@ void test_zero_full_reduced_and_parameters() {
       std::make_shared<Constraints>(state, 0);
   full->addConstraint("contact", Fixture::contact(state, 6));
   full->addConstraint("loop", Fixture::loop(state, 2), false);
-  Model full_model(state, full);
+  const auto full_model = std::make_shared<Model>(state, full);
   const std::shared_ptr<Data> full_data =
-      std::dynamic_pointer_cast<Data>(full_model.createData());
-  full_model.calc(full_data, x, u);
-  full_model.calcDiff(full_data, x, u);
+      std::dynamic_pointer_cast<Data>(full_model->createData());
+  full_model->calc(full_data, x, u);
+  full_model->calcDiff(full_data, x, u);
   BOOST_CHECK_EQUAL(full->get_nc(), 6u);
   BOOST_CHECK_EQUAL(full->get_nc_total(), 8u);
   BOOST_CHECK(full_data->vdot.allFinite());
@@ -262,61 +262,45 @@ void test_zero_full_reduced_and_parameters() {
       Fixture::friction_actuation(state);
   params->addParam("actuation", std::make_shared<ActuationParams>(actuation));
   const std::shared_ptr<Data> forwarded = std::dynamic_pointer_cast<Data>(
-      full_model.createData(params->createData()));
+      full_model->createData(params->createData()));
   BOOST_REQUIRE(forwarded != nullptr);
   BOOST_CHECK(forwarded->params != nullptr);
-  full_model.set_params(full_data, params);
+  full_model->set_params(full_data, params);
   VectorXs p = params->zero();
   p.array() += Scalar(0.06);
-  full_model.update_p(full_data, p);
-  full_model.calc(full_data, x, u);
-  full_model.calcDiff(full_data, x, u);
-  BOOST_CHECK_EQUAL(full_model.get_np(), params->get_np());
+  full_model->update_p(full_data, p);
+  full_model->calc(full_data, x, u);
+  full_model->calcDiff(full_data, x, u);
+  BOOST_CHECK_EQUAL(full_model->get_np(), params->get_np());
   BOOST_CHECK(full_data->shared_params->p.isApprox(p));
   BOOST_CHECK(full_data->Fp.isZero(fd_tolerance<Scalar>()));
   BOOST_CHECK(full_data->dP_dp.isZero(fd_tolerance<Scalar>()));
 
-  const Scalar eps = fd_step<Scalar>();
-  MatrixXs Fp(full_data->Fp.rows(), full_data->Fp.cols());
-  const std::shared_ptr<Data> plus =
-      std::dynamic_pointer_cast<Data>(full_model.createData());
-  const std::shared_ptr<Data> minus =
-      std::dynamic_pointer_cast<Data>(full_model.createData());
-  for (Eigen::Index i = 0; i < p.size(); ++i) {
-    VectorXs pp = p;
-    VectorXs pm = p;
-    pp[i] += eps;
-    pm[i] -= eps;
-    full_model.update_p(plus, pp);
-    full_model.calc(plus, x, u);
-    full_model.update_p(minus, pm);
-    full_model.calc(minus, x, u);
-    Fp.col(i).noalias() = (plus->vdot - minus->vdot) / (Scalar(2) * eps);
-  }
-  full_model.update_p(full_data, p);
-  full_model.calc(full_data, x, u);
-  full_model.calcDiff(full_data, x, u);
-  BOOST_CHECK_SMALL((full_data->Fp - Fp).cwiseAbs().maxCoeff(),
-                    fd_tolerance<Scalar>());
+  crocoddyl::DynamicsModelNumDiffTpl<Scalar> numdiff(full_model, params);
+  const auto numerical = numdiff.createData();
+  numdiff.update_p(numerical, p);
+  numdiff.calc(numerical, x, u);
+  numdiff.calcDiff_p(numerical, x, u);
+  BOOST_CHECK((full_data->Fp - numerical->Fp).isZero(fd_tolerance<Scalar>()));
 
 #ifdef NDEBUG
   typedef typename std::conditional<std::is_same<Scalar, double>::value, float,
                                     double>::type NewScalar;
   const crocoddyl::DynamicsModelImpulseForwardTpl<NewScalar> casted =
-      full_model.template cast<NewScalar>();
-  BOOST_CHECK_EQUAL(casted.get_np(), full_model.get_np());
+      full_model->template cast<NewScalar>();
+  BOOST_CHECK_EQUAL(casted.get_np(), full_model->get_np());
   BOOST_CHECK(casted.get_params() != nullptr);
   BOOST_CHECK_EQUAL(casted.get_damping_factor(),
-                    static_cast<NewScalar>(full_model.get_damping_factor()));
+                    static_cast<NewScalar>(full_model->get_damping_factor()));
 #endif
 
   const bool was_malloc_allowed = Eigen::internal::is_malloc_allowed();
   try {
     Eigen::internal::set_is_malloc_allowed(false);
     for (std::size_t i = 0; i < 100; ++i) {
-      full_model.update_p(full_data, p);
-      full_model.calc(full_data, x, u);
-      full_model.calcDiff(full_data, x, u);
+      full_model->update_p(full_data, p);
+      full_model->calc(full_data, x, u);
+      full_model->calcDiff(full_data, x, u);
     }
     Eigen::internal::set_is_malloc_allowed(was_malloc_allowed);
   } catch (...) {

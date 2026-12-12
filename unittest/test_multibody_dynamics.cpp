@@ -13,6 +13,7 @@
 #include <type_traits>
 
 #include "crocoddyl/core/integrator/time.hpp"
+#include "crocoddyl/core/numdiff/dynamics.hpp"
 #include "crocoddyl/core/params/integrator-timeopt.hpp"
 #include "crocoddyl/core/params/parameter-manager.hpp"
 #include "crocoddyl/multibody/actuations/joint-friction.hpp"
@@ -122,11 +123,6 @@ Scalar derivative_tolerance() {
   return std::is_same<Scalar, float>::value ? Scalar(2e-2) : Scalar(8e-4);
 }
 
-template <typename Scalar>
-Scalar finite_difference_step() {
-  return std::is_same<Scalar, float>::value ? Scalar(5e-3) : Scalar(1e-6);
-}
-
 template <typename Scalar, typename Model, typename Data>
 void check_forward_finite_differences(const std::shared_ptr<Model>& model,
                                       const std::shared_ptr<Data>& data,
@@ -134,7 +130,8 @@ void check_forward_finite_differences(const std::shared_ptr<Model>& model,
                                       const typename Model::VectorXs& u) {
   typedef typename Model::VectorXs VectorXs;
   typedef typename Model::MatrixXs MatrixXs;
-  const Scalar eps = finite_difference_step<Scalar>();
+  const Scalar eps =
+      std::is_same<Scalar, float>::value ? Scalar(5e-3) : Scalar(1e-6);
   MatrixXs Fx(data->Fx.rows(), data->Fx.cols());
   MatrixXs Fu(data->Fu.rows(), data->Fu.cols());
   const std::shared_ptr<Data> plus =
@@ -330,7 +327,6 @@ void test_constrained_inverse() {
   typedef crocoddyl::DynamicsDataConstrainedInverseTpl<Scalar> Data;
   typedef crocoddyl::ParameterManagerTpl<Scalar> ParameterManager;
   typedef typename Fixture::VectorXs VectorXs;
-  typedef typename Fixture::MatrixXs MatrixXs;
 
   const std::shared_ptr<State> state = Fixture::state();
   const std::shared_ptr<Actuation> actuation =
@@ -341,57 +337,36 @@ void test_constrained_inverse() {
       std::make_shared<Constraints>(state, nu);
   constraints->addConstraint("contact", Fixture::contact(state, nu, nc));
   constraints->addConstraint("loop", Fixture::loop(state, nu, 2), false);
-  Model model(state, actuation, constraints);
+  const auto model = std::make_shared<Model>(state, actuation, constraints);
   const std::shared_ptr<Data> data =
-      std::dynamic_pointer_cast<Data>(model.createData());
+      std::dynamic_pointer_cast<Data>(model->createData());
   BOOST_REQUIRE(data != nullptr);
   const std::shared_ptr<ParameterManager> params =
       std::make_shared<ParameterManager>(state);
   const std::shared_ptr<Data> forwarded =
-      std::dynamic_pointer_cast<Data>(model.createData(params->createData()));
+      std::dynamic_pointer_cast<Data>(model->createData(params->createData()));
   BOOST_REQUIRE(forwarded != nullptr);
   BOOST_CHECK(forwarded->params != nullptr);
-  BOOST_CHECK_EQUAL(model.get_nu(), nu);
-  BOOST_CHECK_EQUAL(model.get_nh(), nc);
+  BOOST_CHECK_EQUAL(model->get_nu(), nu);
+  BOOST_CHECK_EQUAL(model->get_nh(), nc);
 
   const VectorXs x = state->rand();
   const VectorXs u = VectorXs::LinSpaced(nu, Scalar(-0.2), Scalar(0.3));
-  model.calc(data, x, u);
-  model.calcDiff(data, x, u);
+  model->calc(data, x, u);
+  model->calcDiff(data, x, u);
   BOOST_CHECK(data->h.allFinite());
   BOOST_CHECK(data->Hx.allFinite());
   BOOST_CHECK(data->Hu.allFinite());
   BOOST_CHECK(data->Fu.isIdentity());
 
-  const Scalar eps = finite_difference_step<Scalar>();
-  MatrixXs Hx(data->Hx.rows(), data->Hx.cols());
-  MatrixXs Hu(data->Hu.rows(), data->Hu.cols());
-  const std::shared_ptr<Data> plus =
-      std::dynamic_pointer_cast<Data>(model.createData());
-  const std::shared_ptr<Data> minus =
-      std::dynamic_pointer_cast<Data>(model.createData());
-  for (Eigen::Index i = 0; i < Hx.cols(); ++i) {
-    VectorXs dx = VectorXs::Zero(state->get_ndx());
-    dx[i] = eps;
-    VectorXs xp(state->get_nx());
-    VectorXs xm(state->get_nx());
-    state->integrate(x, dx, xp);
-    state->integrate(x, -dx, xm);
-    model.calc(plus, xp, u);
-    model.calc(minus, xm, u);
-    Hx.col(i).noalias() = (plus->h - minus->h) / (Scalar(2) * eps);
-  }
-  for (Eigen::Index i = 0; i < Hu.cols(); ++i) {
-    VectorXs up = u;
-    VectorXs um = u;
-    up[i] += eps;
-    um[i] -= eps;
-    model.calc(plus, x, up);
-    model.calc(minus, x, um);
-    Hu.col(i).noalias() = (plus->h - minus->h) / (Scalar(2) * eps);
-  }
-  BOOST_CHECK((data->Hx - Hx).isZero(derivative_tolerance<Scalar>()));
-  BOOST_CHECK((data->Hu - Hu).isZero(derivative_tolerance<Scalar>()));
+  crocoddyl::DynamicsModelNumDiffTpl<Scalar> numdiff(model);
+  const auto numerical = numdiff.createData();
+  numdiff.calc(numerical, x, u);
+  numdiff.calcDiff(numerical, x, u);
+  BOOST_CHECK(
+      (data->Hx - numerical->Hx).isZero(derivative_tolerance<Scalar>()));
+  BOOST_CHECK(
+      (data->Hu - numerical->Hu).isZero(derivative_tolerance<Scalar>()));
 
   Data copied(*data);
   BOOST_CHECK(copied.shared == &copied.multibody);
@@ -399,8 +374,8 @@ void test_constrained_inverse() {
   BOOST_CHECK(copied.Hx.isApprox(data->Hx));
 
   data->Hu.setConstant(Scalar(5));
-  model.calc(data, x);
-  model.calcDiff(data, x);
+  model->calc(data, x);
+  model->calcDiff(data, x);
   BOOST_CHECK(data->Hu.isConstant(Scalar(5)));
 
   Model estimation(state, actuation, constraints, 0,
@@ -413,8 +388,8 @@ void test_constrained_inverse() {
   BOOST_CHECK_EQUAL(estimation.get_nh(), state->get_nv() + nc);
   BOOST_CHECK(estimation_data->h.allFinite());
 
-  VectorXs ustatic = VectorXs::Zero(model.get_nu());
-  model.quasiStatic(data, ustatic, x);
+  VectorXs ustatic = VectorXs::Zero(model->get_nu());
+  model->quasiStatic(data, ustatic, x);
   BOOST_CHECK(ustatic.allFinite());
 }
 
@@ -429,7 +404,6 @@ void test_parameters_and_no_allocation() {
   typedef crocoddyl::ParameterManagerTpl<Scalar> ParameterManager;
   typedef crocoddyl::ActuationMultibodyParamsTpl<Scalar> ActuationParams;
   typedef typename Fixture::VectorXs VectorXs;
-  typedef typename Fixture::MatrixXs MatrixXs;
 
   const std::shared_ptr<State> state = Fixture::state();
   const std::shared_ptr<Actuation> actuation =
@@ -462,30 +436,6 @@ void test_parameters_and_no_allocation() {
   BOOST_CHECK(data->Fp.allFinite());
   BOOST_CHECK(data->dP_dp.allFinite());
 
-  const Scalar eps = finite_difference_step<Scalar>();
-  MatrixXs Fp(data->Fp.rows(), data->Fp.cols());
-  const std::shared_ptr<Data> plus =
-      std::dynamic_pointer_cast<Data>(model.createData());
-  const std::shared_ptr<Data> minus =
-      std::dynamic_pointer_cast<Data>(model.createData());
-  model.set_params(plus, params);
-  model.set_params(minus, params);
-  for (Eigen::Index i = 0; i < p.size(); ++i) {
-    VectorXs pp = p;
-    VectorXs pm = p;
-    pp[i] += eps;
-    pm[i] -= eps;
-    model.update_p(plus, pp);
-    model.calc(plus, x, u);
-    model.update_p(minus, pm);
-    model.calc(minus, x, u);
-    Fp.col(i).noalias() = (plus->vdot - minus->vdot) / (Scalar(2) * eps);
-  }
-  model.update_p(data, p);
-  model.calc(data, x, u);
-  model.calcDiff(data, x, u);
-  BOOST_CHECK((data->Fp - Fp).isZero(derivative_tolerance<Scalar>()));
-
   const bool was_malloc_allowed = Eigen::internal::is_malloc_allowed();
   try {
     Eigen::internal::set_is_malloc_allowed(false);
@@ -515,7 +465,6 @@ void test_parameterized_control_and_estimation_modes() {
   typedef crocoddyl::ParameterDataManagerTpl<Scalar> ParameterDataManager;
   typedef crocoddyl::ActuationMultibodyParamsTpl<Scalar> ActuationParams;
   typedef typename Fixture::VectorXs VectorXs;
-  typedef typename Fixture::MatrixXs MatrixXs;
 
   const std::shared_ptr<State> state = Fixture::state();
   const std::shared_ptr<Actuation> actuation =
@@ -534,7 +483,6 @@ void test_parameterized_control_and_estimation_modes() {
   VectorXs dx =
       VectorXs::LinSpaced(state->get_ndx(), Scalar(-0.03), Scalar(0.04));
   state->integrate(x, dx, x);
-  const Scalar eps = finite_difference_step<Scalar>();
 
   const crocoddyl::DynamicsType modes[] = {
       crocoddyl::DynamicsType::ContinuousControl,
@@ -561,32 +509,15 @@ void test_parameterized_control_and_estimation_modes() {
     forward->calc(data, x, u);
     forward->calcDiff(data, x, u);
     BOOST_CHECK(!data->Fp.isZero());
-    MatrixXs Fp(data->Fp.rows(), data->Fp.cols());
-    MatrixXs dP_dp(data->dP_dp.rows(), data->dP_dp.cols());
-    const std::shared_ptr<ForwardData> plus =
-        std::dynamic_pointer_cast<ForwardData>(forward->createData());
-    const std::shared_ptr<ForwardData> minus =
-        std::dynamic_pointer_cast<ForwardData>(forward->createData());
-    for (Eigen::Index i = 0; i < p.size(); ++i) {
-      VectorXs pp = p;
-      VectorXs pm = p;
-      pp[i] += eps;
-      pm[i] -= eps;
-      forward->update_p(plus, pp);
-      forward->calc(plus, x, u);
-      forward->update_p(minus, pm);
-      forward->calc(minus, x, u);
-      Fp.col(i).noalias() = (plus->vdot - minus->vdot) / (Scalar(2) * eps);
-      dP_dp.col(i).noalias() =
-          (plus->dissipative_P - minus->dissipative_P) / (Scalar(2) * eps);
-    }
-    forward->update_p(data, p);
-    forward->calc(data, x, u);
-    forward->calcDiff(data, x, u);
-    BOOST_CHECK_SMALL((data->Fp - Fp).cwiseAbs().maxCoeff(),
-                      derivative_tolerance<Scalar>());
-    BOOST_CHECK_SMALL((data->dP_dp - dP_dp).cwiseAbs().maxCoeff(),
-                      derivative_tolerance<Scalar>());
+    crocoddyl::DynamicsModelNumDiffTpl<Scalar> forward_numdiff(forward, params);
+    const auto numerical = forward_numdiff.createData();
+    forward_numdiff.update_p(numerical, p);
+    forward_numdiff.calc(numerical, x, u);
+    forward_numdiff.calcDiff_p(numerical, x, u);
+    BOOST_CHECK(
+        (data->Fp - numerical->Fp).isZero(derivative_tolerance<Scalar>()));
+    BOOST_CHECK((data->dP_dp - numerical->dP_dp)
+                    .isZero(derivative_tolerance<Scalar>()));
 
 #ifdef NDEBUG
     typedef typename std::conditional<std::is_same<Scalar, double>::value,
@@ -632,29 +563,15 @@ void test_parameterized_control_and_estimation_modes() {
     if (mode == crocoddyl::DynamicsType::ContinuousEstimation) {
       BOOST_CHECK(!inverse_data->Hp.isZero());
     }
-    MatrixXs Hp(inverse_data->Hp.rows(), inverse_data->Hp.cols());
-    const std::shared_ptr<InverseData> inverse_plus =
-        std::dynamic_pointer_cast<InverseData>(inverse->createData());
-    const std::shared_ptr<InverseData> inverse_minus =
-        std::dynamic_pointer_cast<InverseData>(inverse->createData());
-    for (Eigen::Index i = 0; i < p.size(); ++i) {
-      VectorXs pp = p;
-      VectorXs pm = p;
-      pp[i] += eps;
-      pm[i] -= eps;
-      inverse->update_p(inverse_plus, pp);
-      inverse->calc(inverse_plus, x, inverse_u);
-      inverse->update_p(inverse_minus, pm);
-      inverse->calc(inverse_minus, x, inverse_u);
-      Hp.col(i).noalias() =
-          (inverse_plus->h - inverse_minus->h) / (Scalar(2) * eps);
-    }
-    inverse->update_p(inverse_data, p);
-    inverse->calc(inverse_data, x, inverse_u);
-    inverse->calcDiff(inverse_data, x, inverse_u);
-    if (Hp.size() != 0) {
-      BOOST_CHECK_SMALL((inverse_data->Hp - Hp).cwiseAbs().maxCoeff(),
-                        derivative_tolerance<Scalar>());
+    if (inverse_data->Hp.size() != 0) {
+      crocoddyl::DynamicsModelNumDiffTpl<Scalar> inverse_numdiff(inverse,
+                                                                 params);
+      const auto inverse_numerical = inverse_numdiff.createData();
+      inverse_numdiff.update_p(inverse_numerical, p);
+      inverse_numdiff.calc(inverse_numerical, x, inverse_u);
+      inverse_numdiff.calcDiff_p(inverse_numerical, x, inverse_u);
+      BOOST_CHECK((inverse_data->Hp - inverse_numerical->Hp)
+                      .isZero(derivative_tolerance<Scalar>()));
     }
 
     const bool malloc_was_allowed = Eigen::internal::is_malloc_allowed();
