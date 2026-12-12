@@ -12,6 +12,14 @@
 #include "../random_generator.hpp"
 #include "crocoddyl/core/actions/lqr.hpp"
 #include "crocoddyl/core/actions/unicycle.hpp"
+#include "crocoddyl/core/constraints/residual.hpp"
+#include "crocoddyl/core/costs/residual.hpp"
+#include "crocoddyl/core/integrator/discretized.hpp"
+#include "crocoddyl/multibody/dynamics/impulse-forward.hpp"
+#include "crocoddyl/multibody/implicit-constraints/bilateral-contact.hpp"
+#include "crocoddyl/multibody/implicit-constraints/multiple-implicit-constraints.hpp"
+#include "crocoddyl/multibody/residuals/state.hpp"
+#include "state.hpp"
 
 namespace crocoddyl {
 namespace unittest {
@@ -129,6 +137,32 @@ std::shared_ptr<crocoddyl::ActionModelAbstract> ActionModelFactory::create(
       throw_pretty(__FILE__ ": Wrong ActionModelTypes::Type given");
   }
   return action;
+}
+
+std::shared_ptr<crocoddyl::DiscretizedActionModel>
+ActionModelFactory::create_discretized() const {
+  const auto state = std::static_pointer_cast<StateMultibody>(
+      StateModelFactory().create(StateModelTypes::StateMultibody_TalosArm));
+  const auto contacts =
+      std::make_shared<ImplicitConstraintModelMultiple>(state, 0);
+  const ContactModel::MaskArray mask = {
+      {true, true, true, false, false, false}};
+  contacts->addConstraint(
+      "contact", std::make_shared<ContactModel>(
+                     state, state->get_pinocchio()->frames.size() - 1,
+                     pinocchio::SE3::Identity(), pinocchio::LOCAL_WORLD_ALIGNED,
+                     0, Eigen::Vector2d::Zero(), mask));
+  const auto dynamics =
+      std::make_shared<DynamicsModelImpulseForward>(state, contacts);
+  const auto costs = std::make_shared<CostModelSum>(state, 0);
+  const auto residual = std::make_shared<ResidualModelState>(state, 0);
+  costs->addCost("state", std::make_shared<CostModelResidual>(state, residual),
+                 0.7);
+  const auto constraints = std::make_shared<ConstraintModelManager>(state, 0);
+  constraints->addConstraint(
+      "terminal",
+      std::make_shared<ConstraintModelResidual>(state, residual, true));
+  return std::make_shared<DiscretizedActionModel>(dynamics, costs, constraints);
 }
 
 }  // namespace unittest

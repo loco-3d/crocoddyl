@@ -13,6 +13,7 @@
 #include <iterator>
 
 #include "crocoddyl/core/action-base.hpp"
+#include "crocoddyl/core/fwd.hpp"
 #include "crocoddyl/core/numdiff/action.hpp"
 
 namespace crocoddyl {
@@ -55,6 +56,8 @@ class ActionModelFactory {
 
   std::shared_ptr<crocoddyl::ActionModelAbstract> create(
       ActionModelTypes::Type type, Instance instance = Instance::First) const;
+
+  std::shared_ptr<crocoddyl::DiscretizedActionModel> create_discretized() const;
 };
 
 }  // namespace unittest
