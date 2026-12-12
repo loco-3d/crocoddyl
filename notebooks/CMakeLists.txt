@@ -36,3 +36,6 @@ foreach(NOTEBOOK ${${PROJECT_NAME}_NOTEBOOK_TESTS})
   install(FILES ${NOTEBOOK}.ipynb
           DESTINATION ${PYTHON_SITELIB}/${PROJECT_NAME}/notebooks)
 endforeach(NOTEBOOK ${${PROJECT_NAME}_NOTEBOOK_TESTS})
+
+install(FILES utils/__init__.py utils/cartpole.py utils/unicycle.py
+        DESTINATION ${PYTHON_SITELIB}/${PROJECT_NAME}/notebooks/utils)

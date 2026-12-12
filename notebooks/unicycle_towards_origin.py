@@ -1,5 +1,5 @@
 import numpy as np
-from unicycle_utils import plotUnicycleSolution
+from utils.unicycle import plotUnicycleSolution
 
 import crocoddyl
 
