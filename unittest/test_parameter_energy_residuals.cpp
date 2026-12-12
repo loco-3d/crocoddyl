@@ -26,9 +26,9 @@
 #include "crocoddyl/multibody/residuals/actuation-parameters.hpp"
 #include "crocoddyl/multibody/residuals/inertial-parameters.hpp"
 #include "crocoddyl/multibody/residuals/kinetic-energy.hpp"
+#include "crocoddyl/multibody/residuals/linear-parameters.hpp"
 #include "crocoddyl/multibody/residuals/potential-energy.hpp"
 #include "crocoddyl/multibody/residuals/power.hpp"
-#include "crocoddyl/multibody/residuals/symmetry-parameters.hpp"
 #include "crocoddyl/multibody/residuals/total-mass.hpp"
 #include "unittest_common.hpp"
 
@@ -282,7 +282,7 @@ void test_parameter_residuals() {
   typedef Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic> MatrixXs;
   typedef crocoddyl::ResidualDataActuationParametersTpl<Scalar> ActuationData;
   typedef crocoddyl::ResidualDataInertialParametersTpl<Scalar> InertialData;
-  typedef crocoddyl::ResidualDataSymmetryParametersTpl<Scalar> SymmetryData;
+  typedef crocoddyl::ResidualDataLinearParametersTpl<Scalar> LinearData;
   typedef crocoddyl::ResidualDataTotalMassTpl<Scalar> MassData;
   ResidualFixtureTpl<Scalar> fixture;
   const std::size_t np = fixture.manager->get_np();
@@ -356,46 +356,46 @@ void test_parameter_residuals() {
 
   MatrixXs S_generic = MatrixXs::Identity(np, np);
   S_generic.diagonal() = VectorXs::LinSpaced(np, Scalar(0.25), Scalar(1.25));
-  crocoddyl::ResidualModelSymmetryParametersTpl<Scalar> generic_symmetry(
+  crocoddyl::ResidualModelLinearParametersTpl<Scalar> generic_linear(
       fixture.state, S_generic, fixture.actuation->get_nu(), np);
-  std::shared_ptr<typename decltype(generic_symmetry)::ResidualDataAbstract>
-      generic_symmetry_data;
+  std::shared_ptr<typename decltype(generic_linear)::ResidualDataAbstract>
+      generic_linear_data;
   const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar> >
       plain_params =
           std::make_shared<crocoddyl::ParamsDataAbstractTpl<Scalar> >(np, 0);
   plain_params->p = fixture.manager_data->params->p;
   crocoddyl::DataCollectorParamsTpl<Scalar> plain_collector(plain_params);
   BOOST_REQUIRE(plain_collector.parameter_data == nullptr);
-  generic_symmetry_data = generic_symmetry.createData(&plain_collector);
-  BOOST_CHECK(generic_symmetry_data->Rp.isApprox(S_generic));
-  generic_symmetry.calc(generic_symmetry_data, fixture.x, fixture.u);
-  generic_symmetry_data->Rp *= Scalar(2);
-  const MatrixXs generic_Rp = generic_symmetry_data->Rp;
-  generic_symmetry.calcDiff(generic_symmetry_data, fixture.x, fixture.u);
-  BOOST_CHECK(generic_symmetry_data->r.isApprox(S_generic * plain_params->p));
-  BOOST_CHECK(generic_symmetry_data->Rp.isApprox(generic_Rp));
-  const auto generic_symmetry_cast =
-      generic_symmetry
+  generic_linear_data = generic_linear.createData(&plain_collector);
+  BOOST_CHECK(generic_linear_data->Rp.isApprox(S_generic));
+  generic_linear.calc(generic_linear_data, fixture.x, fixture.u);
+  generic_linear_data->Rp *= Scalar(2);
+  const MatrixXs generic_Rp = generic_linear_data->Rp;
+  generic_linear.calcDiff(generic_linear_data, fixture.x, fixture.u);
+  BOOST_CHECK(generic_linear_data->r.isApprox(S_generic * plain_params->p));
+  BOOST_CHECK(generic_linear_data->Rp.isApprox(generic_Rp));
+  const auto generic_linear_cast =
+      generic_linear
           .template cast<typename ScalarTraits<Scalar>::OtherScalar>();
-  BOOST_CHECK(generic_symmetry_cast.get_param_name().empty());
-  BOOST_CHECK_EQUAL(generic_symmetry_cast.get_np(), np);
+  BOOST_CHECK(generic_linear_cast.get_param_name().empty());
+  BOOST_CHECK_EQUAL(generic_linear_cast.get_np(), np);
 
   MatrixXs S_actuation = MatrixXs::Identity(actuation->np, actuation->np);
   S_actuation.diagonal() =
       VectorXs::LinSpaced(actuation->np, Scalar(0.4), Scalar(0.8));
-  crocoddyl::ResidualModelSymmetryParametersTpl<Scalar> actuation_symmetry(
+  crocoddyl::ResidualModelLinearParametersTpl<Scalar> actuation_linear(
       fixture.state, S_actuation, fixture.actuation->get_nu(), np,
       "a_actuation");
   const std::shared_ptr<
-      typename decltype(actuation_symmetry)::ResidualDataAbstract>
-      actuation_symmetry_data =
-          actuation_symmetry.createData(fixture.collector.get());
-  actuation_symmetry.calc(actuation_symmetry_data, fixture.x, fixture.u);
-  actuation_symmetry.calcDiff(actuation_symmetry_data, fixture.x, fixture.u);
+      typename decltype(actuation_linear)::ResidualDataAbstract>
+      actuation_linear_data =
+          actuation_linear.createData(fixture.collector.get());
+  actuation_linear.calc(actuation_linear_data, fixture.x, fixture.u);
+  actuation_linear.calcDiff(actuation_linear_data, fixture.x, fixture.u);
   BOOST_CHECK(
-      actuation_symmetry_data->r.isApprox(S_actuation * actuation->gamma, tol));
+      actuation_linear_data->r.isApprox(S_actuation * actuation->gamma, tol));
   BOOST_CHECK(
-      actuation_symmetry_data->Rp.block(0, 1, actuation->np, actuation->np)
+      actuation_linear_data->Rp.block(0, 1, actuation->np, actuation->np)
           .isApprox(S_actuation * actuation->dgamma_dp, tol));
 
   MatrixXs S = MatrixXs::Zero(20, 20);
@@ -405,29 +405,27 @@ void test_parameter_residuals() {
   S.bottomLeftCorner(10, 10).diagonal().fill(Scalar(-0.2));
   S.bottomRightCorner(10, 10).diagonal() =
       VectorXs::LinSpaced(10, Scalar(1.5), Scalar(2.4));
-  crocoddyl::ResidualModelSymmetryParametersTpl<Scalar> symmetry_model(
+  crocoddyl::ResidualModelLinearParametersTpl<Scalar> linear_model(
       fixture.state, S, fixture.actuation->get_nu(), np, "z_inertial");
-  const std::shared_ptr<typename decltype(symmetry_model)::ResidualDataAbstract>
-      symmetry_base = symmetry_model.createData(fixture.collector.get());
-  const std::shared_ptr<SymmetryData> symmetry_data =
-      std::dynamic_pointer_cast<SymmetryData>(symmetry_base);
-  BOOST_REQUIRE(symmetry_data != nullptr);
-  BOOST_CHECK_EQUAL(symmetry_data->np_offset, 3);
-  symmetry_model.calc(symmetry_base, fixture.x, fixture.u);
-  symmetry_model.calcDiff(symmetry_base, fixture.x, fixture.u);
-  const VectorXs expected_symmetry =
+  const std::shared_ptr<typename decltype(linear_model)::ResidualDataAbstract>
+      linear_base = linear_model.createData(fixture.collector.get());
+  const std::shared_ptr<LinearData> linear_data =
+      std::dynamic_pointer_cast<LinearData>(linear_base);
+  BOOST_REQUIRE(linear_data != nullptr);
+  BOOST_CHECK_EQUAL(linear_data->np_offset, 3);
+  linear_model.calc(linear_base, fixture.x, fixture.u);
+  linear_model.calcDiff(linear_base, fixture.x, fixture.u);
+  const VectorXs expected_linear =
       S.leftCols(10) * inertial->psi[0] + S.rightCols(10) * inertial->psi[1];
-  BOOST_CHECK(
-      symmetry_base->r.head(10).isApprox(expected_symmetry.head(10), tol));
-  BOOST_CHECK(
-      symmetry_base->r.tail(10).isApprox(expected_symmetry.tail(10), tol));
+  BOOST_CHECK(linear_base->r.head(10).isApprox(expected_linear.head(10), tol));
+  BOOST_CHECK(linear_base->r.tail(10).isApprox(expected_linear.tail(10), tol));
   for (std::size_t i = 0; i < 2; ++i) {
     BOOST_CHECK(
-        symmetry_base->Rp.block(0, 3 + 10 * i, 20, 10)
+        linear_base->Rp.block(0, 3 + 10 * i, 20, 10)
             .isApprox(S.middleCols(10 * i, 10) * inertial->dpsi_dp[i], tol));
   }
-  symmetry_model.calc(symmetry_base, fixture.x);
-  BOOST_CHECK(symmetry_base->r.isApprox(expected_symmetry, tol));
+  linear_model.calc(linear_base, fixture.x);
+  BOOST_CHECK(linear_base->r.isApprox(expected_linear, tol));
 
   const Scalar selected_mass = inertial->psi[0][0] + inertial->psi[1][0];
   const Scalar total_mass =
@@ -477,7 +475,7 @@ void test_parameter_residuals() {
                     crocoddyl::Exception);
   BOOST_CHECK_THROW(mass_model.createData(&wrong_collector),
                     crocoddyl::Exception);
-  BOOST_CHECK_THROW(symmetry_model.createData(&wrong_collector),
+  BOOST_CHECK_THROW(linear_model.createData(&wrong_collector),
                     crocoddyl::Exception);
   const std::shared_ptr<MassData> wrong_mass_data =
       std::make_shared<MassData>(&mass_model, &wrong_collector);
@@ -485,13 +483,12 @@ void test_parameter_residuals() {
                     crocoddyl::Exception);
   BOOST_CHECK_THROW(mass_model.calcDiff(wrong_mass_data, fixture.x, fixture.u),
                     crocoddyl::Exception);
-  const std::shared_ptr<SymmetryData> wrong_symmetry_data =
-      std::make_shared<SymmetryData>(&symmetry_model, &wrong_collector);
+  const std::shared_ptr<LinearData> wrong_linear_data =
+      std::make_shared<LinearData>(&linear_model, &wrong_collector);
+  BOOST_CHECK_THROW(linear_model.calc(wrong_linear_data, fixture.x, fixture.u),
+                    crocoddyl::Exception);
   BOOST_CHECK_THROW(
-      symmetry_model.calc(wrong_symmetry_data, fixture.x, fixture.u),
-      crocoddyl::Exception);
-  BOOST_CHECK_THROW(
-      symmetry_model.calcDiff(wrong_symmetry_data, fixture.x, fixture.u),
+      linear_model.calcDiff(wrong_linear_data, fixture.x, fixture.u),
       crocoddyl::Exception);
 
   const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar> >
@@ -503,13 +500,12 @@ void test_parameter_residuals() {
                     crocoddyl::Exception);
   BOOST_CHECK_THROW(mass_model.calcDiff(mass_base, fixture.x, fixture.u),
                     crocoddyl::Exception);
-  BOOST_CHECK_THROW(symmetry_model.createData(fixture.collector.get()),
+  BOOST_CHECK_THROW(linear_model.createData(fixture.collector.get()),
                     crocoddyl::Exception);
-  BOOST_CHECK_THROW(symmetry_model.calc(symmetry_base, fixture.x, fixture.u),
+  BOOST_CHECK_THROW(linear_model.calc(linear_base, fixture.x, fixture.u),
                     crocoddyl::Exception);
-  BOOST_CHECK_THROW(
-      symmetry_model.calcDiff(symmetry_base, fixture.x, fixture.u),
-      crocoddyl::Exception);
+  BOOST_CHECK_THROW(linear_model.calcDiff(linear_base, fixture.x, fixture.u),
+                    crocoddyl::Exception);
   fixture.manager_data->params = saved_params;
 
   const std::shared_ptr<crocoddyl::StateVectorTpl<Scalar> > vector_state =
@@ -517,7 +513,7 @@ void test_parameter_residuals() {
   BOOST_CHECK_THROW(crocoddyl::ResidualModelTotalMassTpl<Scalar>(
                         vector_state, Scalar(0), 2, np, "z_inertial"),
                     crocoddyl::Exception);
-  BOOST_CHECK_THROW(crocoddyl::ResidualModelSymmetryParametersTpl<Scalar>(
+  BOOST_CHECK_THROW(crocoddyl::ResidualModelLinearParametersTpl<Scalar>(
                         fixture.state, MatrixXs::Identity(np - 1, np - 1),
                         fixture.actuation->get_nu(), np),
                     crocoddyl::Exception);
@@ -809,7 +805,7 @@ void test_power_and_no_allocation() {
   power.calc(data, fixture.x, fixture.u);
   power.calcDiff(data, fixture.x, fixture.u);
 
-  typedef crocoddyl::ResidualModelSymmetryParametersTpl<Scalar> Symmetry;
+  typedef crocoddyl::ResidualModelLinearParametersTpl<Scalar> Linear;
   typedef crocoddyl::ResidualModelTotalMassTpl<Scalar> TotalMass;
   const std::shared_ptr<crocoddyl::ActuationMultibodyParamsDataTpl<Scalar> >
       actuation = std::dynamic_pointer_cast<
@@ -821,33 +817,33 @@ void test_power_and_no_allocation() {
           fixture.manager_data->dynamics_params.at("z_inertial"));
   BOOST_REQUIRE(actuation != nullptr);
   BOOST_REQUIRE(inertial != nullptr);
-  Symmetry generic_symmetry(fixture.state, MatrixXs::Identity(np, np), nu, np);
-  Symmetry actuation_symmetry(fixture.state,
-                              MatrixXs::Identity(actuation->np, actuation->np),
-                              nu, np, "a_actuation");
-  Symmetry inertial_symmetry(fixture.state,
-                             MatrixXs::Identity(inertial->np, inertial->np), nu,
-                             np, "z_inertial");
+  Linear generic_linear(fixture.state, MatrixXs::Identity(np, np), nu, np);
+  Linear actuation_linear(fixture.state,
+                          MatrixXs::Identity(actuation->np, actuation->np), nu,
+                          np, "a_actuation");
+  Linear inertial_linear(fixture.state,
+                         MatrixXs::Identity(inertial->np, inertial->np), nu, np,
+                         "z_inertial");
   TotalMass total_mass(
       fixture.state,
       pinocchio::computeTotalMass(*fixture.state->get_pinocchio()), nu, np,
       "z_inertial");
-  const std::shared_ptr<typename Symmetry::ResidualDataAbstract> generic_data =
-      generic_symmetry.createData(fixture.collector.get());
-  const std::shared_ptr<typename Symmetry::ResidualDataAbstract>
-      actuation_symmetry_data =
-          actuation_symmetry.createData(fixture.collector.get());
-  const std::shared_ptr<typename Symmetry::ResidualDataAbstract>
-      inertial_symmetry_data =
-          inertial_symmetry.createData(fixture.collector.get());
+  const std::shared_ptr<typename Linear::ResidualDataAbstract> generic_data =
+      generic_linear.createData(fixture.collector.get());
+  const std::shared_ptr<typename Linear::ResidualDataAbstract>
+      actuation_linear_data =
+          actuation_linear.createData(fixture.collector.get());
+  const std::shared_ptr<typename Linear::ResidualDataAbstract>
+      inertial_linear_data =
+          inertial_linear.createData(fixture.collector.get());
   const std::shared_ptr<typename TotalMass::ResidualDataAbstract>
       total_mass_data = total_mass.createData(fixture.collector.get());
-  generic_symmetry.calc(generic_data, fixture.x, fixture.u);
-  generic_symmetry.calcDiff(generic_data, fixture.x, fixture.u);
-  actuation_symmetry.calc(actuation_symmetry_data, fixture.x, fixture.u);
-  actuation_symmetry.calcDiff(actuation_symmetry_data, fixture.x, fixture.u);
-  inertial_symmetry.calc(inertial_symmetry_data, fixture.x, fixture.u);
-  inertial_symmetry.calcDiff(inertial_symmetry_data, fixture.x, fixture.u);
+  generic_linear.calc(generic_data, fixture.x, fixture.u);
+  generic_linear.calcDiff(generic_data, fixture.x, fixture.u);
+  actuation_linear.calc(actuation_linear_data, fixture.x, fixture.u);
+  actuation_linear.calcDiff(actuation_linear_data, fixture.x, fixture.u);
+  inertial_linear.calc(inertial_linear_data, fixture.x, fixture.u);
+  inertial_linear.calcDiff(inertial_linear_data, fixture.x, fixture.u);
   total_mass.calc(total_mass_data, fixture.x, fixture.u);
   total_mass.calcDiff(total_mass_data, fixture.x, fixture.u);
 
@@ -861,13 +857,12 @@ void test_power_and_no_allocation() {
       kinetic.calcDiff(kinetic_data, fixture.x, fixture.u);
       power.calc(data, fixture.x, fixture.u);
       power.calcDiff(data, fixture.x, fixture.u);
-      generic_symmetry.calc(generic_data, fixture.x, fixture.u);
-      generic_symmetry.calcDiff(generic_data, fixture.x, fixture.u);
-      actuation_symmetry.calc(actuation_symmetry_data, fixture.x, fixture.u);
-      actuation_symmetry.calcDiff(actuation_symmetry_data, fixture.x,
-                                  fixture.u);
-      inertial_symmetry.calc(inertial_symmetry_data, fixture.x, fixture.u);
-      inertial_symmetry.calcDiff(inertial_symmetry_data, fixture.x, fixture.u);
+      generic_linear.calc(generic_data, fixture.x, fixture.u);
+      generic_linear.calcDiff(generic_data, fixture.x, fixture.u);
+      actuation_linear.calc(actuation_linear_data, fixture.x, fixture.u);
+      actuation_linear.calcDiff(actuation_linear_data, fixture.x, fixture.u);
+      inertial_linear.calc(inertial_linear_data, fixture.x, fixture.u);
+      inertial_linear.calcDiff(inertial_linear_data, fixture.x, fixture.u);
       total_mass.calc(total_mass_data, fixture.x, fixture.u);
       total_mass.calcDiff(total_mass_data, fixture.x, fixture.u);
     }

@@ -212,9 +212,9 @@ class ResidualModelInertialParametersTpl;
 template <typename Scalar>
 struct ResidualDataInertialParametersTpl;
 template <typename Scalar>
-class ResidualModelSymmetryParametersTpl;
+class ResidualModelLinearParametersTpl;
 template <typename Scalar>
-struct ResidualDataSymmetryParametersTpl;
+struct ResidualDataLinearParametersTpl;
 template <typename Scalar>
 class ResidualModelTotalMassTpl;
 template <typename Scalar>
@@ -552,10 +552,8 @@ typedef ResidualModelInertialParametersTpl<double>
     ResidualModelInertialParameters;
 typedef ResidualDataInertialParametersTpl<double>
     ResidualDataInertialParameters;
-typedef ResidualModelSymmetryParametersTpl<double>
-    ResidualModelSymmetryParameters;
-typedef ResidualDataSymmetryParametersTpl<double>
-    ResidualDataSymmetryParameters;
+typedef ResidualModelLinearParametersTpl<double> ResidualModelLinearParameters;
+typedef ResidualDataLinearParametersTpl<double> ResidualDataLinearParameters;
 typedef ResidualModelTotalMassTpl<double> ResidualModelTotalMass;
 typedef ResidualDataTotalMassTpl<double> ResidualDataTotalMass;
 typedef ResidualModelPotentialEnergyTpl<double> ResidualModelPotentialEnergy;

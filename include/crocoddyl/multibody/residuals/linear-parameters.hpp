@@ -6,8 +6,8 @@
 // All rights reserved.
 ///////////////////////////////////////////////////////////////////////////////
 
-#ifndef CROCODDYL_MULTIBODY_RESIDUALS_SYMMETRY_PARAMETERS_HPP_
-#define CROCODDYL_MULTIBODY_RESIDUALS_SYMMETRY_PARAMETERS_HPP_
+#ifndef CROCODDYL_MULTIBODY_RESIDUALS_LINEAR_PARAMETERS_HPP_
+#define CROCODDYL_MULTIBODY_RESIDUALS_LINEAR_PARAMETERS_HPP_
 
 #include <string>
 
@@ -20,11 +20,11 @@
 namespace crocoddyl {
 
 /**
- * @brief Parameter symmetry residual
+ * @brief Linear parameter residual
  *
- * This residual encodes a symmetry constraint of the form
+ * This residual computes the linear map
  * \f$\mathbf{r} = \mathbf{S}\,\boldsymbol{\theta}\f$, where \f$\mathbf{S}\f$
- * is a user-supplied square symmetry matrix. In generic mode,
+ * is a user-supplied square coefficient matrix. In generic mode,
  * \f$\boldsymbol{\theta}=\mathbf{p}\f$ is the complete active parameter
  * vector. In named mode, \f$\boldsymbol{\theta}\f$ is the decoded parameter
  * vector read from a named entry in the shared \c ParameterDataManager.
@@ -41,11 +41,10 @@ namespace crocoddyl {
  * mode requires \f$\mathbf{S}\f$ to have side length \c np and has the
  * constant Jacobian \f$\mathbf{R_p}=\mathbf{S}\f$.
  *
- * The Jacobian \f$\mathbf{R_p}\f$ is an \f$nr \times np\f$ sparse matrix:
- * the \f$nr \times nr\f$ block \f$\mathbf{S}\,\partial\boldsymbol{\theta}/
- * \partial\mathbf{p}_\text{local}\f$ is placed at the column offset
- * corresponding to the named parameter's D075 active slice within the global
- * parameter vector. Inactive named parameters are rejected.
+ * The Jacobian \f$\mathbf{R_p}\f$ is an \f$nr \times np\f$ matrix. In named
+ * mode the \f$nr \times nr\f$ block \f$\mathbf{S}\,\partial\boldsymbol{\theta}/
+ * \partial\mathbf{p}_\text{local}\f$ starts at the named parameter's column
+ * offset in the full vector. Inactive named parameters are rejected.
  *
  * @note \c S must be square with side length equal to the local parameter
  *       dimension of the named entry. In generic mode, \c np must equal the
@@ -55,18 +54,17 @@ namespace crocoddyl {
  * \sa `ResidualModelAbstractTpl`, `calc()`, `calcDiff()`, `createData()`
  */
 template <typename _Scalar>
-class ResidualModelSymmetryParametersTpl
+class ResidualModelLinearParametersTpl
     : public ResidualModelAbstractTpl<_Scalar> {
  public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-  CROCODDYL_DERIVED_CAST(ResidualModelBase, ResidualModelSymmetryParametersTpl)
+  CROCODDYL_DERIVED_CAST(ResidualModelBase, ResidualModelLinearParametersTpl)
 
   typedef _Scalar Scalar;
   typedef MathBaseTpl<Scalar> MathBase;
   typedef ResidualModelAbstractTpl<Scalar> Base;
   typedef ResidualDataAbstractTpl<Scalar> ResidualDataAbstract;
-  typedef ResidualDataSymmetryParametersTpl<Scalar>
-      ResidualDataSymmetryParameters;
+  typedef ResidualDataLinearParametersTpl<Scalar> ResidualDataLinearParameters;
   typedef DataCollectorAbstractTpl<Scalar> DataCollectorAbstract;
   typedef DataCollectorParamsTpl<Scalar> DataCollectorParams;
   typedef ParameterDataManagerTpl<Scalar> ParameterDataManager;
@@ -76,23 +74,23 @@ class ResidualModelSymmetryParametersTpl
   typedef typename MathBase::MatrixXs MatrixXs;
 
   /**
-   * @brief Initialize a generic symmetry residual over the active parameter
+   * @brief Initialize a generic linear residual over the active parameter
    * vector
    *
    * @param[in] state  State of the system
-   * @param[in] S      Square symmetry matrix of size np x np
+   * @param[in] S      Square coefficient matrix of size np x np
    * @param[in] nu     Dimension of the control vector
    * @param[in] np     Aggregate parameter dimension
    */
-  ResidualModelSymmetryParametersTpl(
+  ResidualModelLinearParametersTpl(
       std::shared_ptr<typename Base::StateAbstract> state, const MatrixXs& S,
       const std::size_t nu, const std::size_t np);
 
   /**
-   * @brief Initialize the parameter symmetry residual model
+   * @brief Initialize the linear parameter residual model
    *
    * @param[in] state       State of the multibody system
-   * @param[in] S           Square symmetry matrix (nr x nr)
+   * @param[in] S           Square coefficient matrix (nr x nr)
    * @param[in] nu          Dimension of the control vector
    * @param[in] np          Total active parameter dimension of the
    *                        ParameterDataManager (action + dynamics combined)
@@ -100,12 +98,12 @@ class ResidualModelSymmetryParametersTpl
    *                        ParameterDataManager (must be either
    *                        ActuationMultibodyParams or MultibodyInertialParams)
    */
-  ResidualModelSymmetryParametersTpl(
+  ResidualModelLinearParametersTpl(
       std::shared_ptr<typename Base::StateAbstract> state, const MatrixXs& S,
       const std::size_t nu, const std::size_t np,
       const std::string& param_name);
 
-  ~ResidualModelSymmetryParametersTpl() override = default;
+  ~ResidualModelLinearParametersTpl() override = default;
 
   /**
    * @brief Compute \f$\mathbf{r} = \mathbf{S}\,\boldsymbol{\theta}\f$
@@ -128,11 +126,11 @@ class ResidualModelSymmetryParametersTpl
                     const Eigen::Ref<const VectorXs>& x) override;
 
   /**
-   * @brief Compute the Jacobians of the parameter symmetry residual
+   * @brief Compute the Jacobians of the linear parameter residual
    *
    * Generic mode has the constant \f$\mathbf{R_p}=\mathbf{S}\f$ initialized
    * by createData() and this method does nothing. Named mode sets the
-   * \f$nr \times nr\f$ block at the current D075 \c np_offset to
+   * \f$nr \times nr\f$ block at the current \c np_offset to
    * \f$\mathbf{S}\,\partial\boldsymbol{\theta}/\partial\mathbf{p}_\text{local}
    * \f$.
    *
@@ -145,29 +143,29 @@ class ResidualModelSymmetryParametersTpl
                         const Eigen::Ref<const VectorXs>& u) override;
 
   /**
-   * @brief Create the parameter symmetry residual data
+   * @brief Create the linear parameter residual data
    *
    * Generic mode requires only a valid \c DataCollectorParams aggregate and
    * initializes the constant \f$\mathbf{R_p}=\mathbf{S}\f$. Named mode
-   * additionally checks the manager, active decoded entry and D075 offset.
+   * additionally checks the manager, active decoded entry and column offset.
    */
   virtual std::shared_ptr<ResidualDataAbstract> createData(
       DataCollectorAbstract* const data) override;
 
   /**
-   * @brief Cast the parameter symmetry residual model to a different scalar
+   * @brief Cast the linear parameter residual model to a different scalar
    * type
    */
   template <typename NewScalar>
-  ResidualModelSymmetryParametersTpl<NewScalar> cast() const;
+  ResidualModelLinearParametersTpl<NewScalar> cast() const;
 
   /**
-   * @brief Return the symmetry matrix S
+   * @brief Return the coefficient matrix S
    */
   const MatrixXs& get_S() const;
 
   /**
-   * @brief Modify the symmetry matrix S
+   * @brief Modify the coefficient matrix S
    *
    * The new matrix must have the same shape as the current one.
    */
@@ -179,7 +177,7 @@ class ResidualModelSymmetryParametersTpl
   const std::string& get_param_name() const;
 
   /**
-   * @brief Print relevant information of the parameter symmetry residual
+   * @brief Print relevant information of the linear parameter residual
    *
    * @param[out] os  Output stream object
    */
@@ -193,18 +191,18 @@ class ResidualModelSymmetryParametersTpl
   using Base::unone_;
 
  private:
-  MatrixXs S_;              //!< Symmetry matrix
+  MatrixXs S_;              //!< Coefficient matrix
   std::string param_name_;  //!< Name of the dynamics parameter entry
 };
 
 /**
- * @brief Data for ResidualModelSymmetryParametersTpl
+ * @brief Data for ResidualModelLinearParametersTpl
  *
- * Stores the D075 column offset used by named mode and non-owning pointers to
+ * Stores the column offset used by named mode and non-owning pointers to
  * the detected parameter data objects.
  */
 template <typename _Scalar>
-struct ResidualDataSymmetryParametersTpl
+struct ResidualDataLinearParametersTpl
     : public ResidualDataAbstractTpl<_Scalar> {
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
@@ -214,14 +212,14 @@ struct ResidualDataSymmetryParametersTpl
   typedef MultibodyInertialParamsDataTpl<Scalar> MultibodyInertialParamsData;
 
   template <template <typename S> class Model>
-  ResidualDataSymmetryParametersTpl(
-      Model<Scalar>* const model, DataCollectorAbstractTpl<Scalar>* const data)
+  ResidualDataLinearParametersTpl(Model<Scalar>* const model,
+                                  DataCollectorAbstractTpl<Scalar>* const data)
       : Base(model, data),
         np_offset(0),
         actuation_data(nullptr),
         inertial_data(nullptr) {}
 
-  ~ResidualDataSymmetryParametersTpl() override = default;
+  ~ResidualDataLinearParametersTpl() override = default;
 
   using Base::r;
   using Base::Rp;
@@ -240,11 +238,11 @@ struct ResidualDataSymmetryParametersTpl
 }  // namespace crocoddyl
 
 /* --- Details -------------------------------------------------------------- */
-#include "crocoddyl/multibody/residuals/symmetry-parameters.hxx"
+#include "crocoddyl/multibody/residuals/linear-parameters.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(
-    crocoddyl::ResidualModelSymmetryParametersTpl)
+    crocoddyl::ResidualModelLinearParametersTpl)
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_STRUCT(
-    crocoddyl::ResidualDataSymmetryParametersTpl)
+    crocoddyl::ResidualDataLinearParametersTpl)
 
-#endif  // CROCODDYL_MULTIBODY_RESIDUALS_SYMMETRY_PARAMETERS_HPP_
+#endif  // CROCODDYL_MULTIBODY_RESIDUALS_LINEAR_PARAMETERS_HPP_

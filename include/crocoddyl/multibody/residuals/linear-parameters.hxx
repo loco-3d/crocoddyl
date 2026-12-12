@@ -6,18 +6,18 @@
 // All rights reserved.
 ///////////////////////////////////////////////////////////////////////////////
 
-#include "crocoddyl/multibody/residuals/symmetry-parameters.hpp"
+#include "crocoddyl/multibody/residuals/linear-parameters.hpp"
 
 namespace crocoddyl {
 
 template <typename Scalar>
-ResidualModelSymmetryParametersTpl<Scalar>::ResidualModelSymmetryParametersTpl(
+ResidualModelLinearParametersTpl<Scalar>::ResidualModelLinearParametersTpl(
     std::shared_ptr<typename Base::StateAbstract> state, const MatrixXs& S,
     const std::size_t nu, const std::size_t np)
-    : ResidualModelSymmetryParametersTpl(state, S, nu, np, std::string()) {}
+    : ResidualModelLinearParametersTpl(state, S, nu, np, std::string()) {}
 
 template <typename Scalar>
-ResidualModelSymmetryParametersTpl<Scalar>::ResidualModelSymmetryParametersTpl(
+ResidualModelLinearParametersTpl<Scalar>::ResidualModelLinearParametersTpl(
     std::shared_ptr<typename Base::StateAbstract> state, const MatrixXs& S,
     const std::size_t nu, const std::size_t np, const std::string& param_name)
     : Base(state, static_cast<std::size_t>(S.rows()), nu,
@@ -26,18 +26,19 @@ ResidualModelSymmetryParametersTpl<Scalar>::ResidualModelSymmetryParametersTpl(
       S_(S),
       param_name_(param_name) {
   if (S.rows() != S.cols()) {
-    throw_pretty("Invalid argument: symmetry matrix S must be square ("
+    throw_pretty("Invalid argument: coefficient matrix S must be square ("
                  << S.rows() << "x" << S.cols() << " provided)");
   }
   if (param_name_.empty() && static_cast<std::size_t>(S.rows()) != np_) {
-    throw_pretty("Invalid argument: generic symmetry matrix S must have size "
-                 << np_ << "x" << np_ << " (" << S.rows() << "x" << S.cols()
-                 << " provided)");
+    throw_pretty(
+        "Invalid argument: generic coefficient matrix S must have size "
+        << np_ << "x" << np_ << " (" << S.rows() << "x" << S.cols()
+        << " provided)");
   }
 }
 
 template <typename Scalar>
-void ResidualModelSymmetryParametersTpl<Scalar>::calc(
+void ResidualModelLinearParametersTpl<Scalar>::calc(
     const std::shared_ptr<ResidualDataAbstract>& data,
     const Eigen::Ref<const VectorXs>&, const Eigen::Ref<const VectorXs>&) {
   if (param_name_.empty()) {
@@ -55,8 +56,8 @@ void ResidualModelSymmetryParametersTpl<Scalar>::calc(
     data->r.noalias() = S_ * params->params->p;
     return;
   }
-  ResidualDataSymmetryParameters* d =
-      static_cast<ResidualDataSymmetryParameters*>(data.get());
+  ResidualDataLinearParameters* d =
+      static_cast<ResidualDataLinearParameters*>(data.get());
   ParameterDataManager* pm = dynamic_cast<ParameterDataManager*>(data->shared);
   if (pm == nullptr) {
     DataCollectorParams* collector =
@@ -86,26 +87,26 @@ void ResidualModelSymmetryParametersTpl<Scalar>::calc(
       data->r.noalias() += S_.middleCols(10 * i, 10) * d->inertial_data->psi[i];
     }
   } else {
-    throw_pretty("Invalid argument: named symmetry data is not initialized");
+    throw_pretty("Invalid argument: named parameter data is not initialized");
   }
 }
 
 template <typename Scalar>
-void ResidualModelSymmetryParametersTpl<Scalar>::calc(
+void ResidualModelLinearParametersTpl<Scalar>::calc(
     const std::shared_ptr<ResidualDataAbstract>& data,
     const Eigen::Ref<const VectorXs>& x) {
   calc(data, x, unone_);
 }
 
 template <typename Scalar>
-void ResidualModelSymmetryParametersTpl<Scalar>::calcDiff(
+void ResidualModelLinearParametersTpl<Scalar>::calcDiff(
     const std::shared_ptr<ResidualDataAbstract>& data,
     const Eigen::Ref<const VectorXs>&, const Eigen::Ref<const VectorXs>&) {
   if (param_name_.empty()) {
     return;
   }
-  ResidualDataSymmetryParameters* d =
-      static_cast<ResidualDataSymmetryParameters*>(data.get());
+  ResidualDataLinearParameters* d =
+      static_cast<ResidualDataLinearParameters*>(data.get());
   ParameterDataManager* pm = dynamic_cast<ParameterDataManager*>(data->shared);
   if (pm == nullptr) {
     DataCollectorParams* collector =
@@ -138,13 +139,13 @@ void ResidualModelSymmetryParametersTpl<Scalar>::calcDiff(
           S_.middleCols(10 * i, 10) * d->inertial_data->dpsi_dp[i];
     }
   } else {
-    throw_pretty("Invalid argument: named symmetry data is not initialized");
+    throw_pretty("Invalid argument: named parameter data is not initialized");
   }
 }
 
 template <typename Scalar>
 std::shared_ptr<ResidualDataAbstractTpl<Scalar>>
-ResidualModelSymmetryParametersTpl<Scalar>::createData(
+ResidualModelLinearParametersTpl<Scalar>::createData(
     DataCollectorAbstract* const data) {
   DataCollectorParams* params = dynamic_cast<DataCollectorParams*>(data);
   if (params == nullptr || params->params == nullptr) {
@@ -160,10 +161,9 @@ ResidualModelSymmetryParametersTpl<Scalar>::createData(
     throw_pretty("Invalid argument: aggregate p has wrong dimension");
   }
 
-  std::shared_ptr<ResidualDataSymmetryParameters> rd =
-      std::allocate_shared<ResidualDataSymmetryParameters>(
-          Eigen::aligned_allocator<ResidualDataSymmetryParameters>(), this,
-          data);
+  std::shared_ptr<ResidualDataLinearParameters> rd =
+      std::allocate_shared<ResidualDataLinearParameters>(
+          Eigen::aligned_allocator<ResidualDataLinearParameters>(), this, data);
   if (param_name_.empty()) {
     rd->Rp = S_;
     return rd;
@@ -223,34 +223,34 @@ ResidualModelSymmetryParametersTpl<Scalar>::createData(
 
 template <typename Scalar>
 template <typename NewScalar>
-ResidualModelSymmetryParametersTpl<NewScalar>
-ResidualModelSymmetryParametersTpl<Scalar>::cast() const {
-  typedef ResidualModelSymmetryParametersTpl<NewScalar> ReturnType;
+ResidualModelLinearParametersTpl<NewScalar>
+ResidualModelLinearParametersTpl<Scalar>::cast() const {
+  typedef ResidualModelLinearParametersTpl<NewScalar> ReturnType;
   ReturnType ret(state_->template cast<NewScalar>(),
                  S_.template cast<NewScalar>(), nu_, np_, param_name_);
   return ret;
 }
 
 template <typename Scalar>
-void ResidualModelSymmetryParametersTpl<Scalar>::print(std::ostream& os) const {
-  os << "ResidualModelSymmetryParameters {param=" << param_name_
-     << ", nr=" << nr_ << ", np=" << np_ << "}";
+void ResidualModelLinearParametersTpl<Scalar>::print(std::ostream& os) const {
+  os << "ResidualModelLinearParameters {param=" << param_name_ << ", nr=" << nr_
+     << ", np=" << np_ << "}";
 }
 
 template <typename Scalar>
 const typename MathBaseTpl<Scalar>::MatrixXs&
-ResidualModelSymmetryParametersTpl<Scalar>::get_S() const {
+ResidualModelLinearParametersTpl<Scalar>::get_S() const {
   return S_;
 }
 
 template <typename Scalar>
-void ResidualModelSymmetryParametersTpl<Scalar>::set_S(const MatrixXs& S) {
+void ResidualModelLinearParametersTpl<Scalar>::set_S(const MatrixXs& S) {
   if (S.rows() != S.cols()) {
-    throw_pretty("Invalid argument: symmetry matrix S must be square ("
+    throw_pretty("Invalid argument: coefficient matrix S must be square ("
                  << S.rows() << "x" << S.cols() << " provided)");
   }
   if (static_cast<std::size_t>(S.rows()) != nr_) {
-    throw_pretty("Invalid argument: symmetry matrix S has wrong size ("
+    throw_pretty("Invalid argument: coefficient matrix S has wrong size ("
                  << S.rows() << "x" << S.cols() << " provided - it should be "
                  << nr_ << "x" << nr_ << ")");
   }
@@ -258,7 +258,7 @@ void ResidualModelSymmetryParametersTpl<Scalar>::set_S(const MatrixXs& S) {
 }
 
 template <typename Scalar>
-const std::string& ResidualModelSymmetryParametersTpl<Scalar>::get_param_name()
+const std::string& ResidualModelLinearParametersTpl<Scalar>::get_param_name()
     const {
   return param_name_;
 }

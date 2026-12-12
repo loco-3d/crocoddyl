@@ -74,7 +74,7 @@ void exposeMultibody() {
   exposeTaskJointPosition();
   exposeResidualActuationParameters();
   exposeResidualInertialParameters();
-  exposeResidualSymmetryParameters();
+  exposeResidualLinearParameters();
   exposeResidualTotalMass();
   exposeResidualPotentialEnergy();
   exposeResidualKineticEnergy();

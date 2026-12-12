@@ -7,13 +7,13 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 // Auto-generated file for @SCALAR_TYPE@
-#include "crocoddyl/multibody/residuals/symmetry-parameters.hpp"
+#include "crocoddyl/multibody/residuals/linear-parameters.hpp"
 
 namespace crocoddyl {
 
 template class CROCODDYL_EXPLICIT_INSTANTIATION_DEFINITION_DLLAPI
-    ResidualModelSymmetryParametersTpl<@SCALAR_TYPE@>;
+    ResidualModelLinearParametersTpl<@SCALAR_TYPE@>;
 template struct CROCODDYL_EXPLICIT_INSTANTIATION_DEFINITION_DLLAPI
-    ResidualDataSymmetryParametersTpl<@SCALAR_TYPE@>;
+    ResidualDataLinearParametersTpl<@SCALAR_TYPE@>;
 
 }  // namespace crocoddyl

@@ -81,7 +81,7 @@ void exposeTaskCoMPosition();
 void exposeTaskJointPosition();
 void exposeResidualActuationParameters();
 void exposeResidualInertialParameters();
-void exposeResidualSymmetryParameters();
+void exposeResidualLinearParameters();
 void exposeResidualTotalMass();
 void exposeResidualPotentialEnergy();
 void exposeResidualKineticEnergy();

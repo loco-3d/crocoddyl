@@ -208,44 +208,44 @@ class ParameterEnergyResidualBindingsTest(unittest.TestCase):
                 np.testing.assert_allclose(inertial_data.r, dtype(0.1), atol=2e-5)
 
                 S_generic = np.diag(np.linspace(0.25, 1.25, np_total, dtype=dtype))
-                generic_symmetry = module.ResidualModelSymmetryParameters(
+                generic_linear = module.ResidualModelLinearParameters(
                     state, S_generic, fixture["actuation"].nu, np_total
                 )
                 plain_params = module.ParamsDataAbstract(np_total, 0)
                 plain_params.p = p.copy()
                 plain_collector = module.DataCollectorParams(plain_params)
-                generic_symmetry_data = generic_symmetry.createData(plain_collector)
-                np.testing.assert_allclose(generic_symmetry_data.Rp, S_generic)
-                generic_symmetry.calc(generic_symmetry_data, x, u)
-                generic_symmetry_data.Rp = dtype(2) * generic_symmetry_data.Rp
-                generic_Rp = generic_symmetry_data.Rp.copy()
-                generic_symmetry.calcDiff(generic_symmetry_data, x, u)
+                generic_linear_data = generic_linear.createData(plain_collector)
+                np.testing.assert_allclose(generic_linear_data.Rp, S_generic)
+                generic_linear.calc(generic_linear_data, x, u)
+                generic_linear_data.Rp = dtype(2) * generic_linear_data.Rp
+                generic_Rp = generic_linear_data.Rp.copy()
+                generic_linear.calcDiff(generic_linear_data, x, u)
                 np.testing.assert_allclose(
-                    generic_symmetry_data.r, S_generic @ p, atol=3e-5
+                    generic_linear_data.r, S_generic @ p, atol=3e-5
                 )
-                np.testing.assert_allclose(generic_symmetry_data.Rp, generic_Rp)
-                self.assertEqual(generic_symmetry.param_name, "")
-                self.assertEqual(generic_symmetry.cast(cast_dtype).np, np_total)
-                np.testing.assert_allclose(copy.copy(generic_symmetry).S, S_generic)
+                np.testing.assert_allclose(generic_linear_data.Rp, generic_Rp)
+                self.assertEqual(generic_linear.param_name, "")
+                self.assertEqual(generic_linear.cast(cast_dtype).np, np_total)
+                np.testing.assert_allclose(copy.copy(generic_linear).S, S_generic)
 
                 S_actuation = np.diag(np.array([0.4, 0.8], dtype=dtype))
-                actuation_symmetry = module.ResidualModelSymmetryParameters(
+                actuation_linear = module.ResidualModelLinearParameters(
                     state,
                     S_actuation,
                     fixture["actuation"].nu,
                     np_total,
                     "a_actuation",
                 )
-                actuation_symmetry_data = actuation_symmetry.createData(manager_data)
-                actuation_symmetry.calc(actuation_symmetry_data, x, u)
-                actuation_symmetry.calcDiff(actuation_symmetry_data, x, u)
+                actuation_linear_data = actuation_linear.createData(manager_data)
+                actuation_linear.calc(actuation_linear_data, x, u)
+                actuation_linear.calcDiff(actuation_linear_data, x, u)
                 np.testing.assert_allclose(
-                    actuation_symmetry_data.r,
+                    actuation_linear_data.r,
                     S_actuation @ actuation_payload.gamma,
                     atol=3e-5,
                 )
                 np.testing.assert_allclose(
-                    actuation_symmetry_data.Rp[:, 1:3],
+                    actuation_linear_data.Rp[:, 1:3],
                     S_actuation @ actuation_payload.dgamma_dp,
                     atol=3e-5,
                 )
@@ -255,24 +255,24 @@ class ParameterEnergyResidualBindingsTest(unittest.TestCase):
                 S[:10, 10:] = np.eye(10, dtype=dtype) * dtype(0.15)
                 S[10:, :10] = np.eye(10, dtype=dtype) * dtype(-0.2)
                 S[10:, 10:] = np.diag(np.linspace(1.5, 2.4, 10, dtype=dtype))
-                symmetry = module.ResidualModelSymmetryParameters(
+                linear = module.ResidualModelLinearParameters(
                     state, S, fixture["actuation"].nu, np_total, "z_inertial"
                 )
-                symmetry_data = symmetry.createData(manager_data)
-                self.assertEqual(symmetry_data.np_offset, 3)
-                symmetry.calc(symmetry_data, x, u)
-                symmetry.calcDiff(symmetry_data, x, u)
-                expected_symmetry = S[:, :10] @ inertial_payload.psi[0]
-                expected_symmetry += S[:, 10:] @ inertial_payload.psi[1]
+                linear_data = linear.createData(manager_data)
+                self.assertEqual(linear_data.np_offset, 3)
+                linear.calc(linear_data, x, u)
+                linear.calcDiff(linear_data, x, u)
+                expected_linear = S[:, :10] @ inertial_payload.psi[0]
+                expected_linear += S[:, 10:] @ inertial_payload.psi[1]
                 np.testing.assert_allclose(
-                    symmetry_data.r[:10], expected_symmetry[:10], atol=3e-5
+                    linear_data.r[:10], expected_linear[:10], atol=3e-5
                 )
                 np.testing.assert_allclose(
-                    symmetry_data.r[10:], expected_symmetry[10:], atol=3e-5
+                    linear_data.r[10:], expected_linear[10:], atol=3e-5
                 )
                 for i in range(2):
                     np.testing.assert_allclose(
-                        symmetry_data.Rp[:, 3 + 10 * i : 13 + 10 * i],
+                        linear_data.Rp[:, 3 + 10 * i : 13 + 10 * i],
                         S[:, 10 * i : 10 * (i + 1)] @ inertial_payload.dpsi_dp[i],
                         atol=3e-5,
                     )
@@ -304,8 +304,8 @@ class ParameterEnergyResidualBindingsTest(unittest.TestCase):
                 copied_data = copy.copy(inertial_data)
                 copied_data.Rp = np.zeros_like(copied_data.Rp)
                 self.assertFalse(np.array_equal(copied_data.Rp, inertial_data.Rp))
-                copied_model = copy.copy(symmetry)
-                np.testing.assert_allclose(copied_model.S, symmetry.S)
+                copied_model = copy.copy(linear)
+                np.testing.assert_allclose(copied_model.S, linear.S)
                 casted = inertial.cast(cast_dtype)
                 self.assertEqual(casted.np, inertial.np)
 
@@ -319,7 +319,7 @@ class ParameterEnergyResidualBindingsTest(unittest.TestCase):
                 actuation.calcDiff(actuation_data, x, u)
 
                 with self.assertRaises(crocoddyl.Exception):
-                    module.ResidualModelSymmetryParameters(
+                    module.ResidualModelLinearParameters(
                         state,
                         np.zeros((2, 3), dtype=dtype),
                         fixture["actuation"].nu,
@@ -327,7 +327,7 @@ class ParameterEnergyResidualBindingsTest(unittest.TestCase):
                         "z_inertial",
                     )
                 with self.assertRaises(crocoddyl.Exception):
-                    module.ResidualModelSymmetryParameters(
+                    module.ResidualModelLinearParameters(
                         state,
                         np.eye(np_total - 1, dtype=dtype),
                         fixture["actuation"].nu,
