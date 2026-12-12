@@ -1200,16 +1200,14 @@ void test_euler_and_rk_dynamics_backends() {
       Euler(fixture.create_discrete_dynamics(), fixture.create_costs(0)),
       crocoddyl::Exception);
   BOOST_CHECK_THROW(
-      std::make_shared<IntegratedData>(
+      IntegratedData{
           static_cast<crocoddyl::IntegratedActionModelAbstractTpl<Scalar>*>(
-              nullptr)),
+              nullptr)},
       crocoddyl::Exception);
-  BOOST_CHECK_THROW(
-      std::make_shared<typename Euler::Data>(static_cast<Euler*>(nullptr)),
-      crocoddyl::Exception);
-  BOOST_CHECK_THROW(
-      std::make_shared<typename RK::Data>(static_cast<RK*>(nullptr)),
-      crocoddyl::Exception);
+  BOOST_CHECK_THROW(typename Euler::Data{static_cast<Euler*>(nullptr)},
+                    crocoddyl::Exception);
+  BOOST_CHECK_THROW(typename RK::Data{static_cast<RK*>(nullptr)},
+                    crocoddyl::Exception);
 }
 
 template <typename Scalar>
@@ -1454,8 +1452,7 @@ void test_discretized_dynamics_backend() {
   BOOST_CHECK_THROW(
       Action(std::shared_ptr<typename Action::DynamicsModelAbstract>(), costs),
       crocoddyl::Exception);
-  BOOST_CHECK_THROW(std::make_shared<Data>(static_cast<Action*>(nullptr)),
-                    crocoddyl::Exception);
+  BOOST_CHECK_THROW(Data{static_cast<Action*>(nullptr)}, crocoddyl::Exception);
 }
 
 template <typename Scalar>

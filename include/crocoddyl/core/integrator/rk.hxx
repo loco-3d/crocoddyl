@@ -1024,7 +1024,9 @@ IntegratedActionModelRKTpl<NewScalar> IntegratedActionModelRKTpl<Scalar>::cast()
         control_->template cast<NewScalar>(), casted_time, rk_type_);
     this->template castParametersTo<NewScalar>(ret);
     return ret;
-  } else if (control_) {
+  }
+  CROCODDYL_DISABLE_WARNING_DEPRECATED
+  if (control_) {
     ReturnType ret(differential_->template cast<NewScalar>(),
                    control_->template cast<NewScalar>(), rk_type_,
                    scalar_cast<NewScalar>(integrator_time_->get_time_step()),
@@ -1036,6 +1038,7 @@ IntegratedActionModelRKTpl<NewScalar> IntegratedActionModelRKTpl<Scalar>::cast()
                    with_cost_residual_);
     return ret;
   }
+  CROCODDYL_ENABLE_WARNING_DEPRECATED
 }
 
 template <typename Scalar>

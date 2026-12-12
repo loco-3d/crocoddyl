@@ -604,7 +604,9 @@ IntegratedActionModelEulerTpl<Scalar>::cast() const {
         control_->template cast<NewScalar>(), casted_time);
     this->template castParametersTo<NewScalar>(ret);
     return ret;
-  } else if (control_) {
+  }
+  CROCODDYL_DISABLE_WARNING_DEPRECATED
+  if (control_) {
     ReturnType ret(differential_->template cast<NewScalar>(),
                    control_->template cast<NewScalar>(),
                    scalar_cast<NewScalar>(integrator_time_->get_time_step()),
@@ -616,6 +618,7 @@ IntegratedActionModelEulerTpl<Scalar>::cast() const {
                    with_cost_residual_);
     return ret;
   }
+  CROCODDYL_ENABLE_WARNING_DEPRECATED
 }
 
 template <typename Scalar>
