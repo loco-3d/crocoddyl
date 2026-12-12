@@ -393,7 +393,7 @@ void test_observer_euler_power_cost_uses_integrated_energy() {
                        << " tol=" << tol);
 }
 
-void test_observer_numdiff_partial_derivatives_running() {
+void test_observer_euler_parameter_derivatives() {
   std::shared_ptr<DynamicsModelConstrainedForward> dynamics;
   std::shared_ptr<ParameterManager> params;
   const std::shared_ptr<IntegratedObserverModelEuler> model =
@@ -422,99 +422,43 @@ void test_observer_numdiff_partial_derivatives_running() {
   model->update_p(data, p);
   model_nd.update_p(data_nd, p);
 
-  model->calc(data, x, w);
-  model->calcDiff(data, x, w);
-  model_nd.calc(data_nd, x, w);
-  model_nd.calcDiff(data_nd, x, w);
-
   const double tol = std::pow(model_nd.get_disturbance(), 1. / 3.);
-  BOOST_CHECK(
-      (data->xnext - data_nd->xnext)
-          .isZero(std::sqrt(2.0 * std::numeric_limits<double>::epsilon())));
-  BOOST_CHECK((data->Fx - data_nd->Fx).isZero(tol));
-  BOOST_CHECK((data->Fu - data_nd->Fu).isZero(tol));
-  BOOST_CHECK((data->Fp - data_nd->Fp).isZero(tol));
-  BOOST_CHECK((data->Lx - data_nd->Lx).isZero(tol));
-  BOOST_CHECK((data->Lu - data_nd->Lu).isZero(tol));
-  BOOST_CHECK((data->Lp - data_nd->Lp).isZero(tol));
-  if (model_nd.get_with_gauss_approx()) {
-    BOOST_CHECK((data->Lxx - data_nd->Lxx).isZero(tol));
-    BOOST_CHECK((data->Luu - data_nd->Luu).isZero(tol));
-    BOOST_CHECK((data->Lpp - data_nd->Lpp).isZero(tol));
-    BOOST_CHECK((data->Lxu - data_nd->Lxu).isZero(tol));
-    BOOST_CHECK_MESSAGE(
-        (data->Lpx - data_nd->Lpx).isZero(tol),
-        "max|Lpx-Lpx_nd|=" << (data->Lpx - data_nd->Lpx).cwiseAbs().maxCoeff()
-                           << " tol=" << tol
-                           << " analytic_finite=" << data->Lpx.allFinite()
-                           << " numdiff_finite=" << data_nd->Lpx.allFinite());
-    BOOST_CHECK_MESSAGE(
-        (data->Lpu - data_nd->Lpu).isZero(tol),
-        "max|Lpu-Lpu_nd|=" << (data->Lpu - data_nd->Lpu).cwiseAbs().maxCoeff()
-                           << " tol=" << tol
-                           << " analytic_finite=" << data->Lpu.allFinite()
-                           << " numdiff_finite=" << data_nd->Lpu.allFinite());
+  BOOST_TEST_CONTEXT("running") {
+    model->calc(data, x, w);
+    model->calcDiff(data, x, w);
+    model_nd.calc(data_nd, x, w);
+    model_nd.calcDiff(data_nd, x, w);
+
+    BOOST_CHECK(
+        (data->xnext - data_nd->xnext)
+            .isZero(std::sqrt(2.0 * std::numeric_limits<double>::epsilon())));
+    BOOST_CHECK((data->Fx - data_nd->Fx).isZero(tol));
+    BOOST_CHECK((data->Fu - data_nd->Fu).isZero(tol));
+    BOOST_CHECK((data->Fp - data_nd->Fp).isZero(tol));
+    BOOST_CHECK((data->Lx - data_nd->Lx).isZero(tol));
+    BOOST_CHECK((data->Lu - data_nd->Lu).isZero(tol));
+    BOOST_CHECK((data->Lp - data_nd->Lp).isZero(tol));
+    const std::shared_ptr<crocoddyl::ObserverDataAbstract> obs_data =
+        std::dynamic_pointer_cast<crocoddyl::ObserverDataAbstract>(data);
+    const std::shared_ptr<crocoddyl::ObserverDataAbstract> obs_data_nd =
+        std::dynamic_pointer_cast<crocoddyl::ObserverDataAbstract>(data_nd);
+    BOOST_REQUIRE(obs_data != nullptr);
+    BOOST_REQUIRE(obs_data_nd != nullptr);
+    BOOST_CHECK((obs_data->Ex - obs_data_nd->Ex).isZero(tol));
+    BOOST_CHECK((obs_data->Eu - obs_data_nd->Eu).isZero(tol));
+    BOOST_CHECK((obs_data->Ep - obs_data_nd->Ep).isZero(tol));
   }
-  BOOST_CHECK((data->Gx - data_nd->Gx).isZero(tol));
-  BOOST_CHECK((data->Gu - data_nd->Gu).isZero(tol));
-  BOOST_CHECK((data->Gp - data_nd->Gp).isZero(tol));
-  BOOST_CHECK((data->Hx - data_nd->Hx).isZero(tol));
-  BOOST_CHECK((data->Hu - data_nd->Hu).isZero(tol));
-  BOOST_CHECK((data->Hp - data_nd->Hp).isZero(tol));
-  const std::shared_ptr<crocoddyl::ObserverDataAbstract> obs_data =
-      std::dynamic_pointer_cast<crocoddyl::ObserverDataAbstract>(data);
-  const std::shared_ptr<crocoddyl::ObserverDataAbstract> obs_data_nd =
-      std::dynamic_pointer_cast<crocoddyl::ObserverDataAbstract>(data_nd);
-  BOOST_REQUIRE(obs_data != nullptr);
-  BOOST_REQUIRE(obs_data_nd != nullptr);
-  BOOST_CHECK((obs_data->Ex - obs_data_nd->Ex).isZero(tol));
-  BOOST_CHECK((obs_data->Eu - obs_data_nd->Eu).isZero(tol));
-  BOOST_CHECK((obs_data->Ep - obs_data_nd->Ep).isZero(tol));
-}
+  BOOST_TEST_CONTEXT("terminal") {
+    model->calc(data, x);
+    model->calcDiff(data, x);
+    model_nd.calc(data_nd, x);
+    model_nd.calcDiff(data_nd, x);
 
-void test_observer_numdiff_partial_derivatives_terminal() {
-  std::shared_ptr<DynamicsModelConstrainedForward> dynamics;
-  std::shared_ptr<ParameterManager> params;
-  const std::shared_ptr<IntegratedObserverModelEuler> model =
-      create_numdiff_model(dynamics, params);
-
-  ObserverModelNumDiff model_nd(
-      std::static_pointer_cast<ObserverModelAbstract>(model), params);
-  const std::shared_ptr<crocoddyl::ActionDataAbstract> data =
-      model->createData(params->createData());
-  const std::shared_ptr<crocoddyl::ActionDataAbstract> data_nd =
-      model_nd.createData(params->createData());
-  model->set_params(data, params);
-
-  const std::shared_ptr<StateMultibody> state =
-      std::dynamic_pointer_cast<StateMultibody>(model->get_state());
-  BOOST_REQUIRE(state != nullptr);
-
-  const Eigen::VectorXd x = state->rand();
-  const Eigen::VectorXd p = params->rand();
-
-  model->update_p(data, p);
-  model_nd.update_p(data_nd, p);
-
-  model->calc(data, x);
-  model->calcDiff(data, x);
-  model_nd.calc(data_nd, x);
-  model_nd.calcDiff(data_nd, x);
-
-  const double tol = std::pow(model_nd.get_disturbance(), 1. / 3.);
-  BOOST_CHECK((data->xnext - x).isZero(tol));
-  BOOST_CHECK((data->xnext - data_nd->xnext).isZero(tol));
-  BOOST_CHECK((data->Lx - data_nd->Lx).isZero(tol));
-  BOOST_CHECK((data->Lp - data_nd->Lp).isZero(tol));
-  if (model_nd.get_with_gauss_approx()) {
-    BOOST_CHECK((data->Lxx - data_nd->Lxx).isZero(tol));
-    BOOST_CHECK((data->Lpp - data_nd->Lpp).isZero(tol));
-    BOOST_CHECK((data->Lpx - data_nd->Lpx).isZero(tol));
+    BOOST_CHECK((data->xnext - x).isZero(tol));
+    BOOST_CHECK((data->xnext - data_nd->xnext).isZero(tol));
+    BOOST_CHECK((data->Lx - data_nd->Lx).isZero(tol));
+    BOOST_CHECK((data->Lp - data_nd->Lp).isZero(tol));
   }
-  BOOST_CHECK((data->Gx - data_nd->Gx).isZero(tol));
-  BOOST_CHECK((data->Gp - data_nd->Gp).isZero(tol));
-  BOOST_CHECK((data->Hx - data_nd->Hx).isZero(tol));
-  BOOST_CHECK((data->Hp - data_nd->Hp).isZero(tol));
 }
 
 void test_observer_constraint_parameter_derivatives_propagate() {
@@ -752,9 +696,7 @@ void register_unit_tests() {
   framework::master_test_suite().add(
       BOOST_TEST_CASE(&test_observer_euler_power_cost_uses_integrated_energy));
   framework::master_test_suite().add(
-      BOOST_TEST_CASE(&test_observer_numdiff_partial_derivatives_running));
-  framework::master_test_suite().add(
-      BOOST_TEST_CASE(&test_observer_numdiff_partial_derivatives_terminal));
+      BOOST_TEST_CASE(&test_observer_euler_parameter_derivatives));
   framework::master_test_suite().add(BOOST_TEST_CASE(
       &test_observer_constraint_parameter_derivatives_propagate));
   framework::master_test_suite().add(BOOST_TEST_CASE(

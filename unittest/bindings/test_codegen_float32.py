@@ -9,21 +9,12 @@
 import os
 import tempfile
 import unittest
+from importlib import import_module
 
 import numpy as np
 import pinocchio
-import pinocchio.cppadcg as pinocg64
-import pinocchio.cppadcg_float32 as pinocg32
-
-try:
-    import pinocchio.float32
-
-    PINOCCHIO_FLOAT32_AVAILABLE = True
-except ModuleNotFoundError:
-    PINOCCHIO_FLOAT32_AVAILABLE = False
 
 import crocoddyl
-import crocoddyl.cgfloat32 as crocoddylcg32
 import crocoddyl.cgfloat64 as crocoddylcg64
 import crocoddyl.float32 as crocoddyl32
 
@@ -47,33 +38,36 @@ class CodeGenFloat32Test(unittest.TestCase):
         self.assertIs(crocoddyl.DType.values[3], crocoddyl.DType.ADFloat32)
 
         self.assertIsNot(crocoddyl.ActionModelLQR, crocoddyl32.ActionModelLQR)
-        self.assertIsNot(crocoddylcg64.ActionModelLQR, crocoddylcg32.ActionModelLQR)
-        self.assertIsNot(pinocg64.Model, pinocg32.Model)
-
         model64 = crocoddyl.ActionModelLQR(4, 2)
         model32 = model64.cast(crocoddyl.DType.Float32)
-        model_ad64 = model32.cast(crocoddyl.DType.ADFloat64)
-        model_ad32 = model32.cast(crocoddyl.DType.ADFloat32)
-
         self.assertIsInstance(model32, crocoddyl32.ActionModelLQR)
-        self.assertIsInstance(model_ad64, crocoddylcg64.ActionModelLQR)
-        self.assertIsInstance(model_ad32, crocoddylcg32.ActionModelLQR)
         self.assertIsInstance(
-            model_ad64.cast(crocoddyl.DType.ADFloat32),
-            crocoddylcg32.ActionModelLQR,
+            model32.cast(crocoddyl.DType.ADFloat64), crocoddylcg64.ActionModelLQR
         )
+
+    def test_float32_ad_python_casts(self):
+        try:
+            pinocg32 = import_module("pinocchio.cppadcg_float32")
+        except ModuleNotFoundError as error:
+            if error.name != "pinocchio.cppadcg_float32":
+                raise
+            self.skipTest("Pinocchio's Float32 AD Python bindings are unavailable")
+
+        crocoddylcg32 = import_module("crocoddyl.cgfloat32")
+        model_ad64 = crocoddyl.ActionModelLQR(4, 2).cast(crocoddyl.DType.ADFloat64)
+        model_ad32 = model_ad64.cast(crocoddyl.DType.ADFloat32)
+        self.assertIsInstance(model_ad32, crocoddylcg32.ActionModelLQR)
         self.assertIsInstance(
             model_ad32.cast(crocoddyl.DType.ADFloat64),
             crocoddylcg64.ActionModelLQR,
         )
 
-        if PINOCCHIO_FLOAT32_AVAILABLE:
-            state64 = crocoddyl.StateMultibody(pinocchio.buildSampleModelManipulator())
-            state32 = state64.cast(crocoddyl.DType.Float32)
-            state_ad32 = state32.cast(crocoddyl.DType.ADFloat32)
-            self.assertIsInstance(state32, crocoddyl32.StateMultibody)
-            self.assertIsInstance(state_ad32, crocoddylcg32.StateMultibody)
-            self.assertIsInstance(state_ad32.pinocchio, pinocg32.Model)
+        state64 = crocoddyl.StateMultibody(pinocchio.buildSampleModelManipulator())
+        state32 = state64.cast(crocoddyl.DType.Float32)
+        state_ad32 = state32.cast(crocoddyl.DType.ADFloat32)
+        self.assertIsInstance(state32, crocoddyl32.StateMultibody)
+        self.assertIsInstance(state_ad32, crocoddylcg32.StateMultibody)
+        self.assertIsInstance(state_ad32.pinocchio, pinocg32.Model)
 
     def test_parameterized_action_codegen(self):
         old_cwd = os.getcwd()
@@ -252,15 +246,20 @@ class CodeGenFloat32Test(unittest.TestCase):
                 data = generated.createData()
                 generated.set_params(data, manager)
                 generated.update_p(data, p)
-                for args in ((x, u), (x,)):
-                    with self.subTest(terminal=len(args) == 1):
-                        model.calc(direct, *args)
-                        model.calcDiff(direct, *args)
-                        generated.calc(data, *args)
-                        generated.calcDiff(data, *args)
-                        self.assert_fields_close(
-                            self, data, direct, ("xnext", "Fp"), 1e-3, 2e-4
-                        )
+                model.calc(direct, x, u)
+                model.calcDiff(direct, x, u)
+                generated.calc(data, x, u)
+                generated.calcDiff(data, x, u)
+                self.assert_fields_close(
+                    self, data, direct, ("xnext", "Fp"), 1e-3, 2e-4
+                )
+
+                # Terminal code generation does not write dynamics parameter derivatives.
+                running_Fp = data.Fp.copy()
+                generated.calc(data, x)
+                generated.calcDiff(data, x)
+                np.testing.assert_allclose(data.xnext, x)
+                np.testing.assert_array_equal(data.Fp, running_Fp)
             finally:
                 os.chdir(old_cwd)
 
@@ -270,11 +269,12 @@ class CodeGenFloat32Test(unittest.TestCase):
             try:
                 os.chdir(tmpdir)
                 pin_model = pinocchio.Model()
+                joint_name = "joint1"
                 joint_id = pin_model.addJoint(
                     0,
                     pinocchio.JointModelRY(),
                     pinocchio.SE3.Identity(),
-                    "joint1",
+                    joint_name,
                 )
                 pin_model.appendBodyToJoint(
                     joint_id,
@@ -292,19 +292,16 @@ class CodeGenFloat32Test(unittest.TestCase):
                         "float64",
                         1e-8,
                         1e-9,
-                    )
+                    ),
+                    (
+                        crocoddyl32,
+                        np.float32,
+                        state64.cast(crocoddyl.DType.Float32),
+                        "float32",
+                        3e-4,
+                        3e-5,
+                    ),
                 ]
-                if PINOCCHIO_FLOAT32_AVAILABLE:
-                    scalar_cases.append(
-                        (
-                            crocoddyl32,
-                            np.float32,
-                            state64.cast(crocoddyl.DType.Float32),
-                            "float32",
-                            3e-4,
-                            3e-5,
-                        )
-                    )
                 for module, dtype, state, suffix, rtol, atol in scalar_cases:
                     with self.subTest(module=module.__name__):
                         actuation = module.ActuationModelMultibody(state)
@@ -320,7 +317,7 @@ class CodeGenFloat32Test(unittest.TestCase):
                             module.MultibodyInertialParams(
                                 state,
                                 module.LogCholeskyParametrization(),
-                                [state.pinocchio.names[1]],
+                                [joint_name],
                             ),
                         )
                         observer_nu = state.ndx + dynamics.nu

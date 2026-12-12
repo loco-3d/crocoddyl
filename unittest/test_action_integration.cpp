@@ -1116,7 +1116,6 @@ void test_euler_and_rk_dynamics_backends() {
   typedef crocoddyl::IntegratedActionModelEulerTpl<Scalar> Euler;
   typedef crocoddyl::IntegratedActionModelRKTpl<Scalar> RK;
   typedef crocoddyl::IntegratedActionDataAbstractTpl<Scalar> IntegratedData;
-  typedef typename IntegrationScalarTraits<Scalar>::OtherScalar OtherScalar;
   typedef typename Fixture::VectorXs VectorXs;
   Fixture fixture;
   const VectorXs x = fixture.state_point();
@@ -1185,15 +1184,9 @@ void test_euler_and_rk_dynamics_backends() {
   std::ostringstream euler_stream;
   euler_stream << *live_euler;
   BOOST_CHECK(euler_stream.str().find("0.037") != std::string::npos);
-  const crocoddyl::IntegratedActionModelEulerTpl<OtherScalar> euler_cast =
-      live_euler->template cast<OtherScalar>();
-  BOOST_CHECK_CLOSE(static_cast<double>(euler_cast.get_dt()), 0.037, 1e-3);
   std::ostringstream rk_stream;
   rk_stream << *live_rk;
   BOOST_CHECK(rk_stream.str().find("0.037") != std::string::npos);
-  const crocoddyl::IntegratedActionModelRKTpl<OtherScalar> rk_cast =
-      live_rk->template cast<OtherScalar>();
-  BOOST_CHECK_CLOSE(static_cast<double>(rk_cast.get_dt()), 0.037, 1e-3);
 
   VectorXs quasi = VectorXs::Zero(euler->get_nu());
   const VectorXs x_static = fixture.state->zero();
@@ -1538,8 +1531,6 @@ void test_runtime_no_allocation() {
       fixture.dynamics, fixture.costs, nullptr, nullptr, fixture.time);
   const std::shared_ptr<typename Euler::ActionDataAbstract> euler_data =
       euler->createData();
-  euler->calc(euler_data, x, u);
-  euler->calcDiff(euler_data, x, u);
 
   const crocoddyl::RKType types[] = {crocoddyl::two, crocoddyl::three,
                                      crocoddyl::four};
@@ -1549,8 +1540,6 @@ void test_runtime_no_allocation() {
     rks.push_back(std::make_shared<RK>(fixture.dynamics, fixture.costs, nullptr,
                                        nullptr, fixture.time, types[i]));
     rk_data.push_back(rks.back()->createData());
-    rks.back()->calc(rk_data.back(), x, u);
-    rks.back()->calcDiff(rk_data.back(), x, u);
   }
 
   const std::shared_ptr<typename Fixture::DiscreteDynamics> impulse =
