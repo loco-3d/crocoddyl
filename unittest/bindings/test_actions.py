@@ -4,6 +4,7 @@ from random import randint
 
 import numpy as np
 from factory import LQRModelDerived, UnicycleModelDerived
+from test_utils import assert_constraint_dimensions, sample_manipulator_cases
 
 import crocoddyl
 
@@ -243,6 +244,162 @@ class RandomLQRTest(ActionModelAbstractTestCase):
     )
 
 
+class ActionIntegrationBindingsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cases = sample_manipulator_cases()
+
+    @staticmethod
+    def make_continuous(module, dtype, state):
+        actuation = module.ActuationModelMultibody(state)
+        nu = actuation.nu
+        implicit = module.ImplicitConstraintModelMultiple(state, nu)
+        dynamics = module.DynamicsModelConstrainedForward(state, actuation, implicit)
+        costs = module.CostModelSum(state, nu)
+        constraints = module.ConstraintModelManager(state, nu)
+        constraints.addConstraint(
+            "running",
+            module.ConstraintModelResidual(
+                state,
+                module.ResidualModelControl(state, nu),
+                np.full(nu, -0.4, dtype=dtype),
+                np.full(nu, 0.6, dtype=dtype),
+                False,
+            ),
+        )
+        terminal = module.ResidualModelState(state, nu)
+        constraints.addConstraint(
+            "terminal", module.ConstraintModelResidual(state, terminal, True)
+        )
+        return dynamics, costs, constraints
+
+    def test_euler_data_and_constraint_getters(self):
+        for module, dtype, state, _ in self.cases:
+            with self.subTest(module=module.__name__):
+                dynamics, costs, constraints = self.make_continuous(
+                    module, dtype, state
+                )
+                euler = module.IntegratedActionModelEuler(dynamics, costs, constraints)
+                problem = module.ShootingProblem(state.zero(), [euler], euler)
+                for model in (euler, problem.runningModels[0], problem.terminalModel):
+                    assert_constraint_dimensions(model, constraints)
+
+                data = euler.createData()
+                self.assertIs(euler.dynamics, dynamics)
+                self.assertIs(euler.costs, costs)
+                self.assertIs(euler.constraints, constraints)
+                self.assertIsInstance(data, module.IntegratedActionDataEuler)
+                self.assertIsInstance(data.dynamics, module.DynamicsDataAbstract)
+                self.assertIsInstance(data.costs, module.CostDataSum)
+                self.assertIsInstance(data.constraints, module.ConstraintDataManager)
+                self.assertIsInstance(
+                    data.control, module.ControlParametrizationDataAbstract
+                )
+
+    def test_euler_shared_time_parameter(self):
+        for module, dtype, state, _ in self.cases:
+            with self.subTest(module=module.__name__):
+                time = module.IntegratorTime(0.02, True)
+                euler = module.IntegratedActionModelEuler(
+                    *self.make_continuous(module, dtype, state), None, time
+                )
+                self.assertIs(euler.integrator_time, time)
+                time.timeStep = 0.037
+                self.assertAlmostEqual(euler.dt, 0.037, places=5)
+
+                manager = module.ParameterManager(state)
+                manager.addParam("time", module.IntegratorTimeoptParams(state, time))
+                data = euler.createData()
+                euler.set_params(data, manager)
+                self.assertIs(euler.params, manager)
+                self.assertIsNotNone(euler.createData(manager.createData()).params)
+                euler.update_p(data, np.array([np.log(0.025)], dtype=dtype))
+                x = state.zero()
+                u = np.zeros(euler.nu, dtype=dtype)
+                euler.calc(data, x, u)
+                euler.calcDiff(data, x, u)
+                self.assertAlmostEqual(euler.dt, 0.025, places=5)
+                self.assertAlmostEqual(time.timeStep, euler.dt, places=5)
+                self.assertEqual(data.Fp.shape, (state.ndx,))
+
+    def test_rk_stage_data_and_terminal_calls(self):
+        for module, dtype, state, _ in self.cases:
+            with self.subTest(module=module.__name__):
+                components = self.make_continuous(module, dtype, state)
+                rk4 = module.IntegratedActionModelRK(
+                    *components, None, None, crocoddyl.RKType.four
+                )
+                data = rk4.createData()
+                self.assertEqual(rk4.ni, 4)
+                self.assertEqual(len(data.dynamics), 4)
+                self.assertEqual(len(data.costs), 4)
+                self.assertEqual(len(data.control), 4)
+
+                x = state.zero()
+                u = np.zeros(rk4.nu, dtype=dtype)
+                rk4.calc(data, x, u)
+                rk4.calcDiff(data, x, u)
+                rk4.calc(data, x)
+                rk4.calcDiff(data, x)
+                rk2 = module.IntegratedActionModelRK(
+                    *components, None, None, crocoddyl.RKType.two
+                )
+                other_data = rk2.createData()
+                for evaluate in (rk4.calc, rk4.calcDiff):
+                    with self.assertRaises(crocoddyl.Exception):
+                        evaluate(other_data, x, u)
+
+    def test_discretized_action_without_controls(self):
+        for module, dtype, state, _ in self.cases:
+            with self.subTest(module=module.__name__):
+                implicit = module.ImplicitConstraintModelMultiple(state, 0)
+                dynamics = module.DynamicsModelImpulseForward(state, implicit)
+                costs = module.CostModelSum(state, 0)
+                model = module.DiscretizedActionModel(dynamics, costs)
+                data = model.createData()
+                self.assertIs(model.dynamics, dynamics)
+                self.assertIsInstance(data, module.DiscretizedActionData)
+                self.assertEqual(model.nu, 0)
+                x = state.zero()
+                u = np.empty(0, dtype=dtype)
+                model.calc(data, x, u)
+                model.calcDiff(data, x, u)
+                model.calc(data, x)
+                model.calcDiff(data, x)
+
+    def test_python_terminal_override_receives_no_control(self):
+        for module, dtype, state, _ in self.cases:
+            with self.subTest(module=module.__name__):
+
+                class IntegratedDynamics(module.IntegratedActionModelAbstract):
+                    def __init__(self, dynamics, costs, constraints):
+                        super().__init__(dynamics, costs, constraints)
+                        self.calls = []
+
+                    def calc(self, data, x, u=None):
+                        self.calls.append(("calc", u is None))
+                        data.xnext = x
+
+                    def calcDiff(self, data, x, u=None):
+                        self.calls.append(("calcDiff", u is None))
+
+                model = IntegratedDynamics(*self.make_continuous(module, dtype, state))
+                x = state.zero()
+                u = np.zeros(model.nu, dtype=dtype)
+                problem = module.ShootingProblem(x, [model], model)
+                problem.calc([x, x], [u])
+                problem.calcDiff([x, x], [u])
+                self.assertEqual(
+                    model.calls,
+                    [
+                        ("calc", False),
+                        ("calc", True),
+                        ("calcDiff", False),
+                        ("calcDiff", True),
+                    ],
+                )
+
+
 if __name__ == "__main__":
     # test to be run
     test_classes_to_run = [
@@ -250,6 +407,7 @@ if __name__ == "__main__":
         UnicycleTest,
         LQRTest,
         RandomLQRTest,
+        ActionIntegrationBindingsTest,
     ]
     loader = unittest.TestLoader()
     suites_list = []
