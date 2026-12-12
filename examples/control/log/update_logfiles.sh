@@ -19,10 +19,10 @@ TIMEOPTLOGPATH=${TIMEOPTEXAMPLEPATH}/log
 ESTIMATIONEXAMPLEPATH=${EXAMPLEPATH}/estimation
 ESTIMATIONLOGPATH=${ESTIMATIONEXAMPLEPATH}/log
 
-mkdir -p ${TIMEOPTLOGPATH} ${ESTIMATIONLOGPATH}
+mkdir -p "$TIMEOPTLOGPATH" "$ESTIMATIONLOGPATH"
 
 # If PYTHON_EXECUTABLE has not been set, then try to determine using `which`
-if [ -z $PYTHON_EXECUTABLE ] ; then
+if [ -z "$PYTHON_EXECUTABLE" ] ; then
   tmp=$(which python)
   if [ $? -eq 0 ] ; then
     echo "Using $tmp"
@@ -41,22 +41,37 @@ else
 fi
 
 echo "Updating the log files ..."
+log_update_failed=0
+
+write_logfile() {
+  local example="$1" logfile="$2" temporary_log
+  if temporary_log=$(mktemp "${logfile}.XXXXXX"); then
+    if "$PYTHON_EXECUTABLE" -u "$example" > "$temporary_log" &&
+      mv -f "$temporary_log" "$logfile"; then
+      return
+    fi
+    rm -f "$temporary_log"
+  fi
+  printf 'Failed to update %s\n' "$logfile" >&2
+  log_update_failed=1
+}
+
 update_logfile() {
-  FILENAME=$1
+  local FILENAME=$1
   echo "    ${FILENAME}"
-  ${PYTHON_EXECUTABLE} -u ${CONTROLEXAMPLEPATH}/${FILENAME}.py > ${LOGPATH}/${FILENAME}.log
+  write_logfile "${CONTROLEXAMPLEPATH}/${FILENAME}.py" "${LOGPATH}/${FILENAME}.log"
 }
 
 update_timeopt_logfile() {
-  FILENAME=$1
+  local FILENAME=$1
   echo "    timeopt/${FILENAME}"
-  ${PYTHON_EXECUTABLE} -u ${TIMEOPTEXAMPLEPATH}/${FILENAME}.py > ${TIMEOPTLOGPATH}/${FILENAME}.log
+  write_logfile "${TIMEOPTEXAMPLEPATH}/${FILENAME}.py" "${TIMEOPTLOGPATH}/${FILENAME}.log"
 }
 
 update_estimation_logfile() {
-  FILENAME=$1
+  local FILENAME=$1
   echo "    estimation/${FILENAME}"
-  ${PYTHON_EXECUTABLE} -u ${ESTIMATIONEXAMPLEPATH}/${FILENAME}.py > ${ESTIMATIONLOGPATH}/${FILENAME}.log
+  write_logfile "${ESTIMATIONEXAMPLEPATH}/${FILENAME}.py" "${ESTIMATIONLOGPATH}/${FILENAME}.log"
 }
 
 update_logfile "aerial_manipulator_fwddyn"
@@ -120,3 +135,5 @@ update_estimation_logfile "biped_gaits_friction_inertialparam_fwddyn"
 update_estimation_logfile "biped_gaits_friction_inertialparam_invdyn"
 update_estimation_logfile "quadruped_gaits_friction_inertialparam_fwddyn"
 update_estimation_logfile "quadruped_gaits_friction_inertialparam_invdyn"
+
+exit "$log_update_failed"

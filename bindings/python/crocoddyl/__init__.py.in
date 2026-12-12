@@ -3,7 +3,9 @@ from ..libcrocoddyl_pywrap_@SCALAR_TYPE@ import __raw_version__, __version__  # 
 from .. import _CallbackLoggerMixin
 
 
-class CallbackLogger(_CallbackLoggerMixin, CallbackAbstract):  # noqa: F405
-    def __init__(self):
-        CallbackAbstract.__init__(self)  # noqa: F405
-        _CallbackLoggerMixin.__init__(self)
+if "CallbackAbstract" in globals():
+
+    class CallbackLogger(_CallbackLoggerMixin, CallbackAbstract):  # noqa: F405
+        def __init__(self):
+            CallbackAbstract.__init__(self)  # noqa: F405
+            _CallbackLoggerMixin.__init__(self)

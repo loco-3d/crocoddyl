@@ -55,4 +55,4 @@ iter    cost       merit      stop      |grad|      preg       dreg      step   
 
 Estimated vs. ground-truth inertial parameters:
   body 1: mass est=1.4597  gt=1.4770
-total-mass error: 0.017348732510896303
+total-mass error: 0.017348732510896525

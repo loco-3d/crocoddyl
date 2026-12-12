@@ -7,7 +7,6 @@ import example_robot_data
 import numpy as np
 
 import crocoddyl
-from crocoddyl.utils.pendulum import ActuationModelDoublePendulum
 
 WITHDISPLAY = "display" in sys.argv or "CROCODDYL_DISPLAY" in os.environ
 WITHPLOT = "plot" in sys.argv or "CROCODDYL_PLOT" in os.environ
@@ -19,7 +18,11 @@ model = pendulum.model
 
 # Creating the state and actuation models
 state = crocoddyl.StateMultibody(model)
-actuation = ActuationModelDoublePendulum(state, actLink=1)
+actuated_joint = model.joints[1]
+actuation = crocoddyl.ActuationModelMultibody(
+    state,
+    [crocoddyl.JointDynamicsModelIdentity(1, actuated_joint.nq, actuated_joint.nv)],
+)
 nu, dt = state.nv, 1e-2
 np_total = 1
 time_reg_weight = 1e1

@@ -1,43 +1,46 @@
 *** quadruped gait friction and inertial parameter estimation (invdyn) ***
 iter    cost       merit      stop      |grad|      preg       dreg      step   ||ffeas||  ||gfeas||  ||hfeas||   dV-exp       dV      dPhi-exp     dPhi
-   0  2.018e-02  2.018e-02  1.749e+02  0.000e+00  1.000e-09  1.000e-09  0.5000  4.184e+00  0.000e+00  1.707e+02 -1.114e-02 -2.018e-02 -1.114e-02 -2.018e-02
-   1  8.164e-03  1.342e-02  8.874e+01  4.006e-02  1.000e-09  1.000e-09  0.5000  2.092e+00  0.000e+00  8.665e+01  1.183e-02  1.201e-02  1.438e-02  1.711e-02
-   2  2.222e-03  4.244e-03  1.960e+01  1.295e-02  1.000e-09  1.000e-09  1.0000  0.000e+00  0.000e+00  1.960e+01  6.408e-03  5.943e-03  1.354e-02  1.307e-02
-   3  8.249e-04  1.144e-03  3.084e+00  2.610e-03  1.000e-09  1.000e-09  1.0000  0.000e+00  0.000e+00  3.084e+00  1.419e-03  1.397e-03  3.127e-03  3.105e-03
-   4  6.128e-04  7.377e-04  1.276e+00  3.805e-04  1.000e-08  1.000e-08  1.0000  0.000e+00  0.000e+00  1.276e+00  2.113e-04  2.121e-04  3.883e-04  3.891e-04
-   5  5.781e-04  5.817e-04  7.368e-02  5.828e-05  1.000e-07  1.000e-07  1.0000  0.000e+00  0.000e+00  7.368e-02  3.396e-05  3.468e-05  9.280e-05  9.352e-05
-   6  5.763e-04  5.763e-04  6.188e-04  2.074e-06  1.000e-06  1.000e-06  1.0000  0.000e+00  0.000e+00  6.188e-04  1.663e-06  1.769e-06  4.019e-06  4.125e-06
-   7  5.763e-04  5.763e-04  1.144e-05  5.355e-08  1.000e-05  1.000e-05  1.0000  0.000e+00  0.000e+00  1.144e-05  4.720e-08  5.441e-08  1.134e-07  1.206e-07
-   8  5.763e-04  5.763e-04  2.791e-07  2.344e-09  1.000e-04  1.000e-04  1.0000  0.000e+00  0.000e+00  2.791e-07  2.287e-09  2.840e-09  5.474e-09  6.027e-09
-   9  5.763e-04  5.763e-04  4.019e-09  2.083e-10  1.000e-03  1.000e-03  1.0000  0.000e+00  0.000e+00  4.019e-09  2.076e-10  2.626e-10  5.000e-10  5.550e-10
+   0  6.143e-02  6.143e-02  2.189e+02  0.000e+00  1.000e-09  1.000e-09  1.0000  0.000e+00  0.000e+00  2.189e+02 -5.299e-02 -6.143e-02 -5.299e-02 -6.143e-02
+   1  2.212e-02  6.792e-02  1.751e+02  1.011e-01  1.000e-09  1.000e-09  1.0000  0.000e+00  0.000e+00  1.751e+02  4.009e-02  3.931e-02  5.156e-02  5.077e-02
+   2  7.031e-03  1.461e-02  5.797e+01  2.585e-02  1.000e-09  1.000e-09  1.0000  0.000e+00  0.000e+00  5.797e+01  1.512e-02  1.509e-02  3.044e-02  3.041e-02
+   3  3.287e-03  4.631e-03  1.454e+01  5.742e-03  1.000e-09  1.000e-09  1.0000  0.000e+00  0.000e+00  1.454e+01  3.750e-03  3.744e-03  7.765e-03  7.758e-03
+   4  1.493e-03  2.360e-03  4.927e+00  2.835e-03  1.000e-08  1.000e-08  1.0000  0.000e+00  0.000e+00  4.927e+00  1.789e-03  1.794e-03  3.479e-03  3.483e-03
+   5  8.398e-04  9.936e-04  8.120e-01  1.068e-03  1.000e-07  1.000e-07  1.0000  0.000e+00  0.000e+00  8.120e-01  6.534e-04  6.536e-04  1.433e-03  1.433e-03
+   6  6.818e-04  8.713e-04  6.827e-01  2.600e-04  1.000e-06  1.000e-06  1.0000  0.000e+00  0.000e+00  6.827e-01  1.578e-04  1.579e-04  1.936e-04  1.938e-04
+   7  6.726e-04  6.920e-04  1.392e-01  2.063e-05  1.000e-05  1.000e-05  1.0000  0.000e+00  0.000e+00  1.392e-01  9.183e-06  9.194e-06  8.462e-05  8.463e-05
+   8  6.704e-04  6.707e-04  4.198e-03  2.558e-06  1.000e-04  1.000e-04  1.0000  0.000e+00  0.000e+00  4.198e-03  2.275e-06  2.282e-06  1.164e-05  1.165e-05
+   9  6.702e-04  6.702e-04  4.480e-05  2.030e-07  1.000e-03  1.000e-03  1.0000  0.000e+00  0.000e+00  4.480e-05  1.996e-07  1.998e-07  4.818e-07  4.820e-07
+iter    cost       merit      stop      |grad|      preg       dreg      step   ||ffeas||  ||gfeas||  ||hfeas||   dV-exp       dV      dPhi-exp     dPhi
+  10  6.701e-04  6.701e-04  4.261e-07  1.816e-08  1.000e-02  1.000e-02  1.0000  0.000e+00  0.000e+00  4.261e-07  1.812e-08  1.810e-08  4.377e-08  4.375e-08
+  11  6.701e-04  6.701e-04  4.252e-09  1.788e-09  1.000e-01  1.000e-01  1.0000  0.000e+00  0.000e+00  4.252e-09  1.788e-09  1.785e-09  4.316e-09  4.313e-09
 
 Estimated vs. ground-truth inertial parameters:
-  body 1: mass est=17.4147  gt=16.8435
-  body 2: mass est=1.3186  gt=1.4246
-  body 3: mass est=1.6541  gt=1.6350
-  body 4: mass est=0.3131  gt=0.3484
-  body 5: mass est=1.3103  gt=1.4246
-  body 6: mass est=1.6277  gt=1.6350
-  body 7: mass est=0.3082  gt=0.3484
-  body 8: mass est=1.3149  gt=1.4246
-  body 9: mass est=1.6391  gt=1.6350
-  body 10: mass est=0.3136  gt=0.3484
-  body 11: mass est=1.3147  gt=1.4246
-  body 12: mass est=1.6390  gt=1.6350
-  body 13: mass est=0.3073  gt=0.3484
+  body 1: mass est=17.4032  gt=16.8435
+  body 2: mass est=1.3251  gt=1.4246
+  body 3: mass est=1.6568  gt=1.6350
+  body 4: mass est=0.3128  gt=0.3484
+  body 5: mass est=1.3207  gt=1.4246
+  body 6: mass est=1.6347  gt=1.6350
+  body 7: mass est=0.3084  gt=0.3484
+  body 8: mass est=1.3228  gt=1.4246
+  body 9: mass est=1.6217  gt=1.6350
+  body 10: mass est=0.3097  gt=0.3484
+  body 11: mass est=1.3190  gt=1.4246
+  body 12: mass est=1.6330  gt=1.6350
+  body 13: mass est=0.3075  gt=0.3484
 
 Estimated vs. ground-truth friction parameters:
-  LF_HAA: coulomb est=0.1243 gt=0.1500, sharpness est=7.2578 gt=10.0000, viscous est=0.1490 gt=0.2000
-  LF_HFE: coulomb est=0.1126 gt=0.1500, sharpness est=6.9880 gt=10.0000, viscous est=0.2082 gt=0.2000
-  LF_KFE: coulomb est=0.1383 gt=0.1500, sharpness est=7.4027 gt=10.0000, viscous est=0.2023 gt=0.2000
-  LH_HAA: coulomb est=0.1305 gt=0.1500, sharpness est=7.4912 gt=10.0000, viscous est=0.1485 gt=0.2000
-  LH_HFE: coulomb est=0.1114 gt=0.1500, sharpness est=6.9928 gt=10.0000, viscous est=0.2093 gt=0.2000
-  LH_KFE: coulomb est=0.1331 gt=0.1500, sharpness est=7.2320 gt=10.0000, viscous est=0.2033 gt=0.2000
-  RF_HAA: coulomb est=0.1322 gt=0.1500, sharpness est=7.3288 gt=10.0000, viscous est=0.1515 gt=0.2000
-  RF_HFE: coulomb est=0.1141 gt=0.1500, sharpness est=6.9991 gt=10.0000, viscous est=0.2094 gt=0.2000
-  RF_KFE: coulomb est=0.1346 gt=0.1500, sharpness est=7.2373 gt=10.0000, viscous est=0.2032 gt=0.2000
-  RH_HAA: coulomb est=0.1388 gt=0.1500, sharpness est=7.6516 gt=10.0000, viscous est=0.1501 gt=0.2000
-  RH_HFE: coulomb est=0.1136 gt=0.1500, sharpness est=7.0106 gt=10.0000, viscous est=0.2086 gt=0.2000
-  RH_KFE: coulomb est=0.1396 gt=0.1500, sharpness est=7.4614 gt=10.0000, viscous est=0.2025 gt=0.2000
+  LF_HAA: coulomb est=0.1414 gt=0.1500, sharpness est=7.5049 gt=10.0000, viscous est=0.1537 gt=0.2000
+  LF_HFE: coulomb est=0.1129 gt=0.1500, sharpness est=7.0012 gt=10.0000, viscous est=0.2081 gt=0.2000
+  LF_KFE: coulomb est=0.1426 gt=0.1500, sharpness est=7.3963 gt=10.0000, viscous est=0.2014 gt=0.2000
+  LH_HAA: coulomb est=0.1519 gt=0.1500, sharpness est=7.9917 gt=10.0000, viscous est=0.1517 gt=0.2000
+  LH_HFE: coulomb est=0.1114 gt=0.1500, sharpness est=7.0130 gt=10.0000, viscous est=0.2088 gt=0.2000
+  LH_KFE: coulomb est=0.1321 gt=0.1500, sharpness est=7.2586 gt=10.0000, viscous est=0.2035 gt=0.2000
+  RF_HAA: coulomb est=0.1545 gt=0.1500, sharpness est=7.7675 gt=10.0000, viscous est=0.1560 gt=0.2000
+  RF_HFE: coulomb est=0.1161 gt=0.1500, sharpness est=7.0273 gt=10.0000, viscous est=0.2072 gt=0.2000
+  RF_KFE: coulomb est=0.1402 gt=0.1500, sharpness est=7.3872 gt=10.0000, viscous est=0.2021 gt=0.2000
+  RH_HAA: coulomb est=0.1461 gt=0.1500, sharpness est=7.9441 gt=10.0000, viscous est=0.1504 gt=0.2000
+  RH_HFE: coulomb est=0.1148 gt=0.1500, sharpness est=7.0138 gt=10.0000, viscous est=0.2077 gt=0.2000
+  RH_KFE: coulomb est=0.1443 gt=0.1500, sharpness est=7.5538 gt=10.0000, viscous est=0.2015 gt=0.2000
 
-Parameter constraint violation: equality=2.174e-12, inequality=0.000e+00
+Parameter constraint violation: equality=1.731e-11, inequality=0.000e+00
