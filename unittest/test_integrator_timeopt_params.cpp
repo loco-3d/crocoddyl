@@ -207,8 +207,7 @@ void test_construction_data_update_bounds_copy_and_failures() {
       Model(std::make_shared<crocoddyl::StateVectorTpl<Scalar> >(3),
             fixture.time),
       crocoddyl::Exception);
-  BOOST_CHECK_THROW(std::make_shared<Data>(static_cast<Model*>(nullptr)),
-                    crocoddyl::Exception);
+  BOOST_CHECK_THROW(Data{static_cast<Model*>(nullptr)}, crocoddyl::Exception);
 }
 
 template <typename Scalar>

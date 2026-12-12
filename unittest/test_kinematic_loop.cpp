@@ -123,25 +123,22 @@ void test_construct_data_and_accessors() {
   BOOST_CHECK(copied_data.pinocchio == data->pinocchio);
 
   BOOST_CHECK_THROW(
-      std::make_shared<Model>(model->get_state(), 1,
-                              create_placement1().template cast<Scalar>(), 2,
-                              create_placement2().template cast<Scalar>(),
-                              pinocchio::WORLD, model->get_state()->get_nv()),
+      Model(model->get_state(), 1, create_placement1().template cast<Scalar>(),
+            2, create_placement2().template cast<Scalar>(), pinocchio::WORLD,
+            model->get_state()->get_nv()),
       crocoddyl::Exception);
   const typename Model::MaskArray empty_mask = {
       {false, false, false, false, false, false}};
   BOOST_CHECK_THROW(
-      std::make_shared<Model>(
-          model->get_state(), 1, create_placement1().template cast<Scalar>(), 2,
-          create_placement2().template cast<Scalar>(), pinocchio::LOCAL,
-          model->get_state()->get_nv(), Model::Vector2s::Zero(), empty_mask),
+      Model(model->get_state(), 1, create_placement1().template cast<Scalar>(),
+            2, create_placement2().template cast<Scalar>(), pinocchio::LOCAL,
+            model->get_state()->get_nv(), Model::Vector2s::Zero(), empty_mask),
       crocoddyl::Exception);
   BOOST_CHECK_THROW(
-      std::make_shared<Model>(
-          model->get_state(), model->get_state()->get_pinocchio()->njoints,
-          create_placement1().template cast<Scalar>(), 2,
-          create_placement2().template cast<Scalar>(), pinocchio::LOCAL,
-          model->get_state()->get_nv(), Model::Vector2s::Zero(), mask),
+      Model(model->get_state(), model->get_state()->get_pinocchio()->njoints,
+            create_placement1().template cast<Scalar>(), 2,
+            create_placement2().template cast<Scalar>(), pinocchio::LOCAL,
+            model->get_state()->get_nv(), Model::Vector2s::Zero(), mask),
       crocoddyl::Exception);
   BOOST_CHECK_THROW(model->createData(nullptr), crocoddyl::Exception);
   BOOST_CHECK_THROW(

@@ -337,21 +337,18 @@ void test_copy_cast_and_validation() {
 
   const MaskArray empty_mask = {{false, false, false, false, false, false}};
   BOOST_CHECK_THROW(
-      std::make_shared<Model>(model->get_state(), 2, create_reference(),
-                              pinocchio::LOCAL, model->get_nu(),
-                              Eigen::Vector2d::Zero(), empty_mask),
+      Model(model->get_state(), 2, create_reference(), pinocchio::LOCAL,
+            model->get_nu(), Eigen::Vector2d::Zero(), empty_mask),
       crocoddyl::Exception);
-  BOOST_CHECK_THROW(std::make_shared<Model>(
-                        model->get_state(),
-                        model->get_state()->get_pinocchio()->frames.size(),
-                        create_reference(), pinocchio::LOCAL, model->get_nu(),
-                        Eigen::Vector2d::Zero(), mask),
+  BOOST_CHECK_THROW(Model(model->get_state(),
+                          model->get_state()->get_pinocchio()->frames.size(),
+                          create_reference(), pinocchio::LOCAL, model->get_nu(),
+                          Eigen::Vector2d::Zero(), mask),
                     crocoddyl::Exception);
-  BOOST_CHECK_THROW(
-      std::make_shared<Model>(model->get_state(), 2, create_reference(),
-                              static_cast<pinocchio::ReferenceFrame>(99),
-                              model->get_nu(), Eigen::Vector2d::Zero(), mask),
-      crocoddyl::Exception);
+  BOOST_CHECK_THROW(Model(model->get_state(), 2, create_reference(),
+                          static_cast<pinocchio::ReferenceFrame>(99),
+                          model->get_nu(), Eigen::Vector2d::Zero(), mask),
+                    crocoddyl::Exception);
   BOOST_CHECK_THROW(model->createData(nullptr), crocoddyl::Exception);
   BOOST_CHECK_THROW(
       model->updateForce(data, Eigen::VectorXd::Zero(model->get_nc() + 1)),
