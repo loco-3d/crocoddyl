@@ -521,7 +521,7 @@ void test_contact_3d_analytical_float() {
 }  // namespace
 
 bool init_function() {
-  test_suite* ts = BOOST_TEST_SUITE("test_generic_contact");
+  test_suite* ts = BOOST_TEST_SUITE("test_bilateral_contact");
 
   ts->add(BOOST_TEST_CASE(&test_construct_data_and_accessors));
   ts->add(BOOST_TEST_CASE(&test_calc_and_mask_projection));

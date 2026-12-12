@@ -34,7 +34,7 @@ if(NOT BUILD_STANDALONE_PYTHON_INTERFACE)
       test_implicit_constraints
       test_multiple_implicit_constraints
       test_kinematic_loop
-      test_generic_contact
+      test_bilateral_contact
       test_multibody_actuation
       test_multibody_inertial_params
       test_parameter_energy_residuals
@@ -212,8 +212,8 @@ if(NOT BUILD_STANDALONE_PYTHON_INTERFACE)
                                PRIVATE EIGEN_RUNTIME_NO_MALLOC)
   endif()
 
-  if(TARGET test_generic_contact)
-    target_compile_definitions(test_generic_contact
+  if(TARGET test_bilateral_contact)
+    target_compile_definitions(test_bilateral_contact
                                PRIVATE EIGEN_RUNTIME_NO_MALLOC)
   endif()
 
