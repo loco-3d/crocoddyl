@@ -28,6 +28,8 @@ class ShootingProblemTestCase(unittest.TestCase):
         self.PROBLEM_DER = crocoddyl.ShootingProblem(
             self.xs[0], [self.MODEL_DER] * self.T, self.MODEL_DER
         )
+        # The derived model evaluates Python overrides.
+        self.PROBLEM_DER.nthreads = 1
 
     def test_number_of_nodes(self):
         self.assertEqual(self.T, self.PROBLEM.T, "Wrong number of nodes")

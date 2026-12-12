@@ -96,13 +96,14 @@ class NumDiffBindingsTest(unittest.TestCase):
         model.G = np.arange(1, nx + nu + np_ + 1, dtype=dtype).reshape(1, -1)
         model.H = -np.asarray(model.G).reshape(1, -1)
 
+        x = np.linspace(-0.4, 0.5, nx, dtype=dtype)
+        u = np.linspace(0.2, 0.6, nu, dtype=dtype)
         legacy_numdiff = module.ActionModelNumDiff(model, True)
         self.assertEqual(legacy_numdiff.np, 0)
+        self.assertTrue(legacy_numdiff.withGaussApprox)
         legacy_data = legacy_numdiff.createData()
-        legacy_x = np.linspace(-0.4, 0.5, nx, dtype=dtype)
-        legacy_u = np.linspace(0.2, 0.6, nu, dtype=dtype)
-        legacy_numdiff.calc(legacy_data, legacy_x, legacy_u)
-        legacy_numdiff.calcDiff(legacy_data, legacy_x, legacy_u)
+        legacy_numdiff.calc(legacy_data, x, u)
+        legacy_numdiff.calcDiff(legacy_data, x, u)
         self.assertEqual(legacy_numdiff.cast(cast_dtype).np, 0)
         with self.assertRaises(crocoddyl.Exception):
             module.ActionModelNumDiff(model, None, True)
@@ -117,8 +118,6 @@ class NumDiffBindingsTest(unittest.TestCase):
         self.assertIs(data.params_data, manager_data)
         self.assertEqual(len(data.data_p), np_)
 
-        x = np.linspace(-0.4, 0.5, nx, dtype=dtype)
-        u = np.linspace(0.2, 0.6, nu, dtype=dtype)
         p = np.linspace(-0.3, 0.7, np_, dtype=dtype)
         numdiff.update_p(data, p)
         numdiff.calc(data, x, u)

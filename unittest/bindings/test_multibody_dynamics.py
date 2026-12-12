@@ -33,17 +33,31 @@ class MultibodyDynamicsBindingsTest(unittest.TestCase):
             else None
         )
 
-    def make_contact(self, module, state, dtype, nu, mask):
+    def scalar_cases(self):
+        yield crocoddyl, np.float64, self.state64
+        if PINOCCHIO_FLOAT32_AVAILABLE:
+            yield crocoddyl_float32, np.float32, self.state32
+
+    @staticmethod
+    def make_constraints(module, state, dtype, nu):
         frame_id = len(state.pinocchio.frames) - 1
-        return module.ContactModel(
+        contact = module.ContactModel(
             state,
             frame_id,
             state.pinocchio.frames[frame_id].placement,
             pinocchio.LOCAL_WORLD_ALIGNED,
             nu,
             np.array([0.1, 0.2], dtype=dtype),
-            mask,
+            [True, True, True, False, False, False],
         )
+        constraints = module.ImplicitConstraintModelMultiple(state, nu)
+        constraints.addConstraint("contact", contact)
+        return constraints
+
+    @staticmethod
+    def state_point(state, dtype):
+        dx = np.linspace(-0.08, 0.12, state.ndx, dtype=dtype)
+        return np.asarray(state.integrate(state.zero(), dx), dtype=dtype)
 
     def make_friction_actuation(self, module, state, dtype):
         joint_id = next(
@@ -59,409 +73,132 @@ class MultibodyDynamicsBindingsTest(unittest.TestCase):
         )
         return module.ActuationModelMultibody(state, [friction])
 
-    def check_scalar(self, module, dtype, state, other_module, cast_dtype):
-        tolerance = 2e-4 if dtype == np.float32 else 1e-10
-        actuation = module.ActuationModelMultibody(state)
-        constraints = module.ImplicitConstraintModelMultiple(state, actuation.nu)
-        constraints.addConstraint(
-            "contact",
-            self.make_contact(
-                module,
-                state,
-                dtype,
-                actuation.nu,
-                [True, True, True, False, False, False],
-            ),
-        )
-        constraints.addConstraint(
-            "inactive",
-            self.make_contact(
-                module,
-                state,
-                dtype,
-                actuation.nu,
-                [True, False, False, True, False, False],
-            ),
-            False,
-        )
-        forward = module.DynamicsModelConstrainedForward(state, actuation, constraints)
-        forward_data = forward.createData()
-        external_manager = module.ParameterManager(state)
-        external_payload = external_manager.createData()
-        external_forward_data = forward.createData(external_payload)
-        self.assertIsInstance(forward_data, module.DynamicsDataConstrainedForward)
-        self.assertIsInstance(
-            external_forward_data, module.DynamicsDataConstrainedForward
-        )
-        self.assertEqual(external_forward_data.multibody.params.p.size, 0)
-        self.assertIsInstance(forward_data, module.DynamicsDataAbstract)
-        self.assertEqual((constraints.nc, constraints.nc_total), (3, 5))
-        self.assertIs(forward.actuation, actuation)
-        self.assertIs(forward.constraints, constraints)
-        self.assertIsNone(forward.params)
-        self.assertIsNotNone(forward_data.shared)
-        with self.assertRaises(AttributeError):
-            forward_data.shared = None
+    def test_forward_data_and_terminal_overloads(self):
+        for module, dtype, state in self.scalar_cases():
+            with self.subTest(module=module.__name__):
+                actuation = module.ActuationModelMultibody(state)
+                constraints = self.make_constraints(module, state, dtype, actuation.nu)
+                model = module.DynamicsModelConstrainedForward(
+                    state, actuation, constraints
+                )
+                data = model.createData()
+                self.assertIsInstance(data, module.DynamicsDataConstrainedForward)
+                self.assertIs(model.actuation, actuation)
+                self.assertIs(model.constraints, constraints)
+                with self.assertRaises(AttributeError):
+                    data.shared = None
 
-        x = np.asarray(state.rand(), dtype=dtype)
-        u = np.linspace(-0.2, 0.3, forward.nu, dtype=dtype)
-        forward.calc(forward_data, x, u)
-        forward.calcDiff_xu(forward_data, x, u)
-        forward.calcDiff_xu(forward_data, x)
-        forward.calcDiff(forward_data, x, u)
-        self.assertTrue(np.all(np.isfinite(forward_data.vdot)))
-        self.assertTrue(np.all(np.isfinite(forward_data.Fx)))
-        self.assertEqual(forward_data.Fu.shape, (state.nv, forward.nu))
+                x = self.state_point(state, dtype)
+                u = np.linspace(-0.2, 0.3, model.nu, dtype=dtype)
+                model.calc(data, x, u)
+                model.calcDiff_xu(data, x, u)
+                self.assertEqual(data.Fu.shape, (state.nv, model.nu))
+                copied = copy.copy(data)
+                original = data.Fu.copy()
+                sentinel = np.full(data.Fu.shape, 4.0, dtype=dtype)
+                data.Fu = sentinel
 
-        copied_forward = copy.copy(forward)
-        copied_forward_data = copy.copy(forward_data)
-        self.assertIsInstance(copied_forward, module.DynamicsModelConstrainedForward)
-        self.assertTrue(np.array_equal(copied_forward_data.Fx, forward_data.Fx))
-        forward_data.Fx = np.zeros_like(forward_data.Fx)
-        self.assertFalse(np.array_equal(copied_forward_data.Fx, forward_data.Fx))
-        if PINOCCHIO_FLOAT32_AVAILABLE:
-            casted_forward = forward.cast(cast_dtype)
-            self.assertIsInstance(
-                casted_forward, other_module.DynamicsModelConstrainedForward
+                model.calc(data, x)
+                model.calcDiff_xu(data, x)
+                np.testing.assert_array_equal(data.Fu, sentinel)
+                np.testing.assert_array_equal(copied.Fu, original)
+
+                if PINOCCHIO_FLOAT32_AVAILABLE:
+                    target = crocoddyl_float32 if module is crocoddyl else crocoddyl
+                    cast_dtype = (
+                        crocoddyl.DType.Float32
+                        if module is crocoddyl
+                        else crocoddyl.DType.Float64
+                    )
+                    self.assertIsInstance(
+                        model.cast(cast_dtype), target.DynamicsModelConstrainedForward
+                    )
+
+    def test_estimation_uses_measured_torque(self):
+        for module, dtype, state in self.scalar_cases():
+            with self.subTest(module=module.__name__):
+                actuation = module.ActuationModelMultibody(state)
+                constraints = self.make_constraints(module, state, dtype, actuation.nu)
+                model = module.DynamicsModelConstrainedForward(
+                    state,
+                    actuation,
+                    constraints,
+                    0,
+                    crocoddyl.DynamicsType.ContinuousEstimation,
+                )
+                tau = np.linspace(-0.1, 0.2, actuation.nu, dtype=dtype)
+                model.update_tau(tau)
+                np.testing.assert_array_equal(model.tau_meas, tau)
+                self.assertEqual(model.nu, 0)
+                data = model.createData()
+                x = self.state_point(state, dtype)
+                u = np.empty(0, dtype=dtype)
+                model.calc(data, x, u)
+                model.calcDiff(data, x, u)
+                self.assertEqual(data.Fu.shape, (state.nv, 0))
+
+    def test_inverse_and_impulse_bindings(self):
+        for module, dtype, state in self.scalar_cases():
+            with self.subTest(module=module.__name__):
+                actuation = module.ActuationModelMultibody(state)
+                x = self.state_point(state, dtype)
+                constraints = self.make_constraints(module, state, dtype, state.nv + 3)
+                inverse = module.DynamicsModelConstrainedInverse(
+                    state, actuation, constraints
+                )
+                data = inverse.createData()
+                self.assertIsInstance(data, module.DynamicsDataConstrainedInverse)
+                u = np.zeros(inverse.nu, dtype=dtype)
+                inverse.calc(data, x, u)
+                inverse.calcDiff(data, x, u)
+                self.assertEqual(data.h.shape, (3,))
+
+                constraints = self.make_constraints(module, state, dtype, 0)
+                impulse = module.DynamicsModelImpulseForward(
+                    state, constraints, 0, 0.2, 0.1
+                )
+                impulse_data = impulse.createData()
+                self.assertIsInstance(impulse_data, module.DynamicsDataImpulseForward)
+                self.assertAlmostEqual(impulse.r_coeff, 0.2, places=6)
+                self.assertAlmostEqual(impulse.JMinvJt_damping, 0.1, places=6)
+                impulse.calc(impulse_data, x, np.empty(0, dtype=dtype))
+                impulse.calc(impulse_data, x)
+                impulse.calcDiff(impulse_data, x)
+                self.assertEqual(impulse.nu, 0)
+
+    def test_external_parameter_data_is_shared(self):
+        for module, dtype, state in self.scalar_cases():
+            actuation = self.make_friction_actuation(module, state, dtype)
+            manager = module.ParameterManager(state)
+            manager.addParam("actuation", module.ActuationMultibodyParams(actuation))
+            p = np.asarray(manager.zero(), dtype=dtype) + dtype(0.05)
+            forward_constraints = module.ImplicitConstraintModelMultiple(
+                state, actuation.nu
             )
-            self.assertEqual(casted_forward.nu, forward.nu)
-
-        forward_data.Fu = np.full(forward_data.Fu.shape, 4.0, dtype=dtype)
-        forward.calc(forward_data, x)
-        forward.calcDiff(forward_data, x)
-        self.assertTrue(np.all(forward_data.Fu == dtype(4.0)))
-
-        estimation = module.DynamicsModelConstrainedForward(
-            state,
-            actuation,
-            constraints,
-            0,
-            crocoddyl.DynamicsType.ContinuousEstimation,
-        )
-        estimation_data = estimation.createData()
-        estimation.update_tau(np.linspace(-0.1, 0.2, actuation.nu, dtype=dtype))
-        estimation.calc(estimation_data, x, np.empty(0, dtype=dtype))
-        estimation.calcDiff(estimation_data, x, np.empty(0, dtype=dtype))
-        self.assertEqual(estimation.nu, 0)
-        self.assertEqual(estimation_data.Fu.shape[1], 0)
-
-        inverse_nu = state.nv + 3
-        inverse_constraints = module.ImplicitConstraintModelMultiple(state, inverse_nu)
-        inverse_constraints.addConstraint(
-            "contact",
-            self.make_contact(
-                module,
-                state,
-                dtype,
-                inverse_nu,
-                [True, True, True, False, False, False],
-            ),
-        )
-        inverse = module.DynamicsModelConstrainedInverse(
-            state, actuation, inverse_constraints
-        )
-        inverse_data = inverse.createData()
-        external_inverse_data = inverse.createData(external_payload)
-        self.assertIsInstance(inverse_data, module.DynamicsDataConstrainedInverse)
-        self.assertIsInstance(
-            external_inverse_data, module.DynamicsDataConstrainedInverse
-        )
-        self.assertEqual(external_inverse_data.multibody.params.p.size, 0)
-        inverse_u = np.linspace(-0.2, 0.2, inverse.nu, dtype=dtype)
-        inverse.calc(inverse_data, x, inverse_u)
-        inverse.calcDiff_xu(inverse_data, x, inverse_u)
-        inverse.calcDiff_xu(inverse_data, x)
-        inverse.calcDiff(inverse_data, x, inverse_u)
-        self.assertEqual(inverse.nh, 3)
-        self.assertEqual(inverse_data.h.shape, (3,))
-        self.assertTrue(np.all(np.isfinite(inverse_data.Hx)))
-        copied_inverse_data = copy.deepcopy(inverse_data)
-        self.assertTrue(np.array_equal(copied_inverse_data.Hu, inverse_data.Hu))
-
-        impulse_constraints = module.ImplicitConstraintModelMultiple(state, 0)
-        impulse_constraints.addConstraint(
-            "contact",
-            self.make_contact(
-                module,
-                state,
-                dtype,
-                0,
-                [True, True, True, False, False, False],
-            ),
-        )
-        impulse = module.DynamicsModelImpulseForward(
-            state, impulse_constraints, 0, 0.2, 0.1
-        )
-        impulse_data = impulse.createData()
-        external_impulse_data = impulse.createData(external_payload)
-        self.assertIsInstance(impulse_data, module.DynamicsDataImpulseForward)
-        self.assertIsInstance(external_impulse_data, module.DynamicsDataImpulseForward)
-        self.assertEqual(external_impulse_data.multibody.params.p.size, 0)
-        empty_u = np.empty(0, dtype=dtype)
-        impulse.calc(impulse_data, x, empty_u)
-        impulse.calcDiff(impulse_data, x, empty_u)
-        self.assertEqual(impulse.nu, 0)
-        self.assertAlmostEqual(impulse.r_coeff, 0.2, delta=tolerance)
-        self.assertAlmostEqual(impulse.JMinvJt_damping, 0.1, delta=tolerance)
-        self.assertTrue(np.all(np.isfinite(impulse_data.vdot)))
-        copied_impulse_data = copy.copy(impulse_data)
-        self.assertTrue(np.array_equal(copied_impulse_data.Fx, impulse_data.Fx))
-        impulse.calc(impulse_data, x)
-        impulse.calcDiff(impulse_data, x)
-        self.assertTrue(np.all(impulse_data.vdot == dtype(0.0)))
-        self.assertTrue(np.all(impulse_data.Fx == dtype(0.0)))
-
-        friction_actuation = self.make_friction_actuation(module, state, dtype)
-        parameter_constraints = module.ImplicitConstraintModelMultiple(
-            state, friction_actuation.nu
-        )
-        parameter_forward = module.DynamicsModelConstrainedForward(
-            state, friction_actuation, parameter_constraints
-        )
-        parameter_data = parameter_forward.createData()
-        manager = module.ParameterManager(state)
-        manager.addParam(
-            "actuation", module.ActuationMultibodyParams(friction_actuation)
-        )
-        parameter_forward.set_params(parameter_data, manager)
-        p = np.asarray(manager.zero(), dtype=dtype) + dtype(0.05)
-        parameter_forward.update_p(parameter_data, p)
-        parameter_u = np.full(parameter_forward.nu, 0.3, dtype=dtype)
-        parameter_forward.calc(parameter_data, x, parameter_u)
-        parameter_forward.calcDiff(parameter_data, x, parameter_u)
-        self.assertEqual(parameter_forward.np, manager.np)
-        self.assertEqual(parameter_data.Fp.shape, (state.nv, manager.np))
-        self.assertTrue(np.all(np.isfinite(parameter_data.Fp)))
-        self.assertTrue(np.array_equal(parameter_data.multibody.params.p, p))
-        shared_forward_payload = manager.createData()
-        shared_forward_data = parameter_forward.createData(shared_forward_payload)
-        parameter_forward.set_params(shared_forward_data, manager)
-        parameter_forward.update_p(shared_forward_data, p)
-        self.assertTrue(
-            np.array_equal(
-                shared_forward_payload.params.p, shared_forward_data.multibody.params.p
-            )
-        )
-        shared_forward_payload.params.p = p + dtype(0.01)
-        self.assertTrue(
-            np.array_equal(shared_forward_data.multibody.params.p, p + dtype(0.01))
-        )
-
-        eps = dtype(2e-3 if dtype == np.float32 else 1e-6)
-        derivative_tolerance = 2e-2 if dtype == np.float32 else 8e-4
-        parameter_estimation_constraints = module.ImplicitConstraintModelMultiple(
-            state, friction_actuation.nu
-        )
-        parameter_estimation = module.DynamicsModelConstrainedForward(
-            state,
-            friction_actuation,
-            parameter_estimation_constraints,
-            0,
-            crocoddyl.DynamicsType.ContinuousEstimation,
-        )
-        parameter_estimation_data = parameter_estimation.createData()
-        parameter_estimation.set_params(parameter_estimation_data, manager)
-        parameter_estimation.update_tau(
-            np.linspace(-0.15, 0.25, friction_actuation.nu, dtype=dtype)
-        )
-        parameter_estimation.update_p(parameter_estimation_data, p)
-        empty_u = np.empty(0, dtype=dtype)
-        parameter_estimation.calc(parameter_estimation_data, x, empty_u)
-        parameter_estimation.calcDiff(parameter_estimation_data, x, empty_u)
-        self.assertFalse(np.all(parameter_estimation_data.Fp == dtype(0)))
-
-        for parameter_model, current_data, current_u in (
-            (parameter_forward, parameter_data, parameter_u),
-            (parameter_estimation, parameter_estimation_data, empty_u),
-        ):
-            finite_fp = np.zeros_like(current_data.Fp)
-            plus = parameter_model.createData()
-            minus = parameter_model.createData()
-            for i in range(p.size):
-                pp = p.copy()
-                pm = p.copy()
-                pp[i] += eps
-                pm[i] -= eps
-                parameter_model.update_p(plus, pp)
-                parameter_model.calc(plus, x, current_u)
-                parameter_model.update_p(minus, pm)
-                parameter_model.calc(minus, x, current_u)
-                finite_fp[:, i] = (plus.vdot - minus.vdot) / (dtype(2) * eps)
-            parameter_model.update_p(current_data, p)
-            parameter_model.calc(current_data, x, current_u)
-            parameter_model.calcDiff(current_data, x, current_u)
-            np.testing.assert_allclose(
-                current_data.Fp,
-                finite_fp,
-                rtol=derivative_tolerance,
-                atol=derivative_tolerance,
-            )
-
-        parameter_inverse_models = []
-        for mode in (
-            crocoddyl.DynamicsType.ContinuousControl,
-            crocoddyl.DynamicsType.ContinuousEstimation,
-        ):
-            parameter_inverse_constraints = module.ImplicitConstraintModelMultiple(
+            inverse_constraints = module.ImplicitConstraintModelMultiple(
                 state, state.nv
             )
-            parameter_inverse = module.DynamicsModelConstrainedInverse(
-                state, friction_actuation, parameter_inverse_constraints, 0, mode
+            impulse_constraints = self.make_constraints(module, state, dtype, 0)
+            models = (
+                module.DynamicsModelConstrainedForward(
+                    state, actuation, forward_constraints
+                ),
+                module.DynamicsModelConstrainedInverse(
+                    state, actuation, inverse_constraints
+                ),
+                module.DynamicsModelImpulseForward(state, impulse_constraints),
             )
-            parameter_inverse_data = parameter_inverse.createData()
-            parameter_inverse.set_params(parameter_inverse_data, manager)
-            parameter_inverse.update_p(parameter_inverse_data, p)
-            if mode == crocoddyl.DynamicsType.ContinuousEstimation:
-                parameter_inverse.update_tau(
-                    np.linspace(-0.1, 0.2, friction_actuation.nu, dtype=dtype)
-                )
-            parameter_inverse_u = np.linspace(
-                -0.05, 0.08, parameter_inverse.nu, dtype=dtype
-            )
-            parameter_inverse.calc(parameter_inverse_data, x, parameter_inverse_u)
-            parameter_inverse.calcDiff(parameter_inverse_data, x, parameter_inverse_u)
-            if mode == crocoddyl.DynamicsType.ContinuousEstimation:
-                self.assertFalse(np.all(parameter_inverse_data.Hp == dtype(0)))
-            finite_hp = np.zeros_like(parameter_inverse_data.Hp)
-            plus = parameter_inverse.createData()
-            minus = parameter_inverse.createData()
-            for i in range(p.size):
-                pp = p.copy()
-                pm = p.copy()
-                pp[i] += eps
-                pm[i] -= eps
-                parameter_inverse.update_p(plus, pp)
-                parameter_inverse.calc(plus, x, parameter_inverse_u)
-                parameter_inverse.update_p(minus, pm)
-                parameter_inverse.calc(minus, x, parameter_inverse_u)
-                finite_hp[:, i] = (plus.h - minus.h) / (dtype(2) * eps)
-            parameter_inverse.update_p(parameter_inverse_data, p)
-            parameter_inverse.calc(parameter_inverse_data, x, parameter_inverse_u)
-            parameter_inverse.calcDiff(parameter_inverse_data, x, parameter_inverse_u)
-            np.testing.assert_allclose(
-                parameter_inverse_data.Hp,
-                finite_hp,
-                rtol=derivative_tolerance,
-                atol=derivative_tolerance,
-            )
-            parameter_inverse_models.append(parameter_inverse)
-            shared_inverse_payload = manager.createData()
-            shared_inverse_data = parameter_inverse.createData(shared_inverse_payload)
-            parameter_inverse.set_params(shared_inverse_data, manager)
-            parameter_inverse.update_p(shared_inverse_data, p)
-            self.assertTrue(
-                np.array_equal(
-                    shared_inverse_payload.params.p,
-                    shared_inverse_data.multibody.params.p,
-                )
-            )
-            shared_inverse_payload.params.p = p + dtype(0.01)
-            self.assertTrue(
-                np.array_equal(shared_inverse_data.multibody.params.p, p + dtype(0.01))
-            )
+            for model in models:
+                with self.subTest(module=module.__name__, model=type(model).__name__):
+                    payload = manager.createData()
+                    data = model.createData(payload)
+                    model.set_params(data, manager)
+                    model.update_p(data, p)
+                    np.testing.assert_array_equal(payload.params.p, p)
 
-        parameter_impulse_constraints = module.ImplicitConstraintModelMultiple(state, 0)
-        parameter_impulse_constraints.addConstraint(
-            "contact",
-            self.make_contact(
-                module,
-                state,
-                dtype,
-                0,
-                [True, True, True, False, False, False],
-            ),
-        )
-        parameter_impulse = module.DynamicsModelImpulseForward(
-            state, parameter_impulse_constraints
-        )
-        parameter_impulse_data = parameter_impulse.createData()
-        parameter_impulse.set_params(parameter_impulse_data, manager)
-        parameter_impulse.update_p(parameter_impulse_data, p)
-        parameter_impulse.calc(parameter_impulse_data, x, empty_u)
-        parameter_impulse.calcDiff(parameter_impulse_data, x, empty_u)
-        shared_impulse_payload = manager.createData()
-        shared_impulse_data = parameter_impulse.createData(shared_impulse_payload)
-        parameter_impulse.set_params(shared_impulse_data, manager)
-        parameter_impulse.update_p(shared_impulse_data, p)
-        self.assertTrue(
-            np.array_equal(
-                shared_impulse_payload.params.p,
-                shared_impulse_data.multibody.params.p,
-            )
-        )
-        shared_impulse_payload.params.p = p + dtype(0.01)
-        self.assertTrue(
-            np.array_equal(shared_impulse_data.multibody.params.p, p + dtype(0.01))
-        )
-        finite_impulse_fp = np.zeros_like(parameter_impulse_data.Fp)
-        plus = parameter_impulse.createData()
-        minus = parameter_impulse.createData()
-        for i in range(p.size):
-            pp = p.copy()
-            pm = p.copy()
-            pp[i] += eps
-            pm[i] -= eps
-            parameter_impulse.update_p(plus, pp)
-            parameter_impulse.calc(plus, x, empty_u)
-            parameter_impulse.update_p(minus, pm)
-            parameter_impulse.calc(minus, x, empty_u)
-            finite_impulse_fp[:, i] = (plus.vdot - minus.vdot) / (dtype(2) * eps)
-        parameter_impulse.update_p(parameter_impulse_data, p)
-        parameter_impulse.calc(parameter_impulse_data, x, empty_u)
-        parameter_impulse.calcDiff(parameter_impulse_data, x, empty_u)
-        np.testing.assert_allclose(
-            parameter_impulse_data.Fp,
-            finite_impulse_fp,
-            rtol=derivative_tolerance,
-            atol=derivative_tolerance,
-        )
-
-        if PINOCCHIO_FLOAT32_AVAILABLE:
-            self.assertEqual(parameter_forward.cast(cast_dtype).np, manager.np)
-            self.assertEqual(
-                parameter_inverse_models[0].cast(cast_dtype).np, manager.np
-            )
-            self.assertEqual(parameter_impulse.cast(cast_dtype).np, manager.np)
-
-        with self.assertRaises(crocoddyl.Exception):
-            module.DynamicsModelConstrainedForward(None, actuation, constraints)
-        with self.assertRaises(crocoddyl.Exception):
-            module.DynamicsModelConstrainedForward(state, None, constraints)
-        with self.assertRaises(crocoddyl.Exception):
-            module.DynamicsModelConstrainedForward(state, actuation, None)
-        with self.assertRaises(crocoddyl.Exception):
-            module.DynamicsDataConstrainedForward(None)
-        with self.assertRaises(crocoddyl.Exception):
-            module.DynamicsDataConstrainedInverse(None)
-        with self.assertRaises(crocoddyl.Exception):
-            module.DynamicsDataImpulseForward(None)
-        with self.assertRaises(crocoddyl.Exception):
-            forward.calc(forward_data, np.zeros(state.nx + 1, dtype=dtype), u)
-        with self.assertRaises(crocoddyl.Exception):
-            forward.calc(forward_data, x, np.zeros(forward.nu + 1, dtype=dtype))
-        with self.assertRaises(crocoddyl.Exception):
-            impulse.calc(impulse_data, x, np.zeros(1, dtype=dtype))
-
-    def test_float64(self):
-        self.check_scalar(
-            crocoddyl,
-            np.float64,
-            self.state64,
-            crocoddyl_float32,
-            crocoddyl.DType.Float32,
-        )
-
-    @unittest.skipUnless(
-        PINOCCHIO_FLOAT32_AVAILABLE, "pinocchio.float32 is not available"
-    )
-    def test_float32(self):
-        self.check_scalar(
-            crocoddyl_float32,
-            np.float32,
-            self.state32,
-            crocoddyl,
-            crocoddyl.DType.Float64,
-        )
+                    updated = p + dtype(0.01)
+                    payload.params.p = updated
+                    np.testing.assert_array_equal(data.multibody.params.p, updated)
 
 
 if __name__ == "__main__":

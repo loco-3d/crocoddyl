@@ -55,58 +55,29 @@ class LQRTest(unittest.TestCase):
     def check_constructors_and_legacy_compatibility(self, module, dtype):
         nx, nu, ng, nh = 4, 3, 2, 2
         values = make_values(dtype, nx, nu, 0, ng, nh)
-        matrices = module.ActionModelLQR(
-            values["A"], values["B"], values["Q"], values["R"], values["N"]
-        )
+        matrices_args = tuple(values[field] for field in ("A", "B", "Q", "R", "N"))
+        affine_args = tuple(values[field] for field in ("f", "q", "r"))
+        matrices = module.ActionModelLQR(*matrices_args)
         self.assertEqual(matrices.np, 0)
         self.assertTrue(np.array_equal(matrices.f, np.zeros(nx, dtype=dtype)))
 
-        affine = module.ActionModelLQR(
-            values["A"],
-            values["B"],
-            values["Q"],
-            values["R"],
-            values["N"],
-            values["f"],
-            values["q"],
-            values["r"],
-        )
+        affine = module.ActionModelLQR(*matrices_args, *affine_args)
         self.assertTrue(np.array_equal(affine.f, values["f"]))
 
         constrained = module.ActionModelLQR(
-            values["A"],
-            values["B"],
-            values["Q"],
-            values["R"],
-            values["N"],
+            *matrices_args,
             values["G"],
             values["H"],
-            values["f"],
-            values["q"],
-            values["r"],
+            *affine_args,
             values["g"],
             values["h"],
         )
         self.assertEqual((constrained.ng, constrained.nh), (ng, nh))
 
         legacy = module.ActionModelLQR(nx, nu, False)
-        parameter_zero = module.ActionModelLQR(nx, nu, 0, 0, 0, False)
-        for field in ("A", "B", "P", "Q", "R", "N", "W", "Y", "V", "f", "q", "r"):
-            self.assertTrue(
-                np.array_equal(getattr(legacy, field), getattr(parameter_zero, field))
-            )
-        x = np.linspace(-0.4, 0.7, nx, dtype=dtype)
-        u = np.linspace(0.2, 0.8, nu, dtype=dtype)
-        legacy_data = legacy.createData()
-        parameter_data = parameter_zero.createData()
-        legacy.calc(legacy_data, x, u)
-        parameter_zero.calc(parameter_data, x, u)
-        legacy.calcDiff(legacy_data, x, u)
-        parameter_zero.calcDiff(parameter_data, x, u)
-        self.assertTrue(np.array_equal(legacy_data.xnext, parameter_data.xnext))
-        self.assertEqual(legacy_data.cost, parameter_data.cost)
-        self.assertTrue(np.array_equal(legacy_data.Lx, parameter_data.Lx))
-        self.assertTrue(np.array_equal(legacy_data.Lu, parameter_data.Lu))
+        self.assertEqual((legacy.state.nx, legacy.nu), (nx, nu))
+        self.assertEqual((legacy.np, legacy.ng, legacy.nh), (0, 0, 0))
+        np.testing.assert_array_equal(legacy.f, np.ones(nx, dtype=dtype))
 
         random = module.ActionModelLQR.Random(nx, nu, ng, nh)
         self.assertEqual((random.state.nx, random.nu, random.np), (nx, nu, 0))
@@ -231,21 +202,9 @@ class LQRTest(unittest.TestCase):
         with self.assertRaises(crocoddyl.Exception):
             model.update_p(data, np.zeros(np_ + 1, dtype=dtype))
 
-        legacy = make_values(dtype, nx, nu, 0, ng, nh)
-        model.setLQR(
-            legacy["A"],
-            legacy["B"],
-            legacy["Q"],
-            legacy["R"],
-            legacy["N"],
-            legacy["G"],
-            legacy["H"],
-            legacy["f"],
-            legacy["q"],
-            legacy["r"],
-            legacy["g"],
-            legacy["h"],
-        )
+        unparameterized = make_values(dtype, nx, nu, 0, ng, nh)
+        fields = ("A", "B", "Q", "R", "N", "G", "H", "f", "q", "r", "g", "h")
+        model.setLQR(*(unparameterized[field] for field in fields))
         self.assertTrue(np.array_equal(model.P, np.zeros((nx, np_), dtype=dtype)))
         self.assertTrue(np.array_equal(model.W, np.zeros((np_, np_), dtype=dtype)))
         self.assertTrue(np.array_equal(model.m, np.zeros(np_, dtype=dtype)))

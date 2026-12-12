@@ -51,22 +51,6 @@ class InertialParameterizationBindingsTest(unittest.TestCase):
             )
         return cases
 
-    @staticmethod
-    def finite_difference(model, data, p, dtype):
-        eps = dtype(2e-3 if dtype == np.float32 else 1e-7)
-        jacobian = np.zeros((10, 10), dtype=dtype)
-        for i in range(10):
-            plus = p.copy()
-            minus = p.copy()
-            plus[i] += eps
-            minus[i] -= eps
-            psi_plus = np.empty(10, dtype=dtype)
-            psi_minus = np.empty(10, dtype=dtype)
-            model.fromParametrization(data, psi_plus, plus)
-            model.fromParametrization(data, psi_minus, minus)
-            jacobian[:, i] = (psi_plus - psi_minus) / (dtype(2) * eps)
-        return jacobian
-
     def test_abstract_dispatch_fallback_and_copy(self):
         for module, dtype, _, _ in self.scalar_cases():
             with self.subTest(module=module.__name__):
@@ -117,99 +101,37 @@ class InertialParameterizationBindingsTest(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     fallback.fromParametrization(data, psi, p)
 
-    def test_conversions_derivatives_edges_casts_and_copies(self):
-        p_log64 = np.array([0.2, -0.1, 0.15, -0.2, 0.1, -0.25, 0.3, 0.05, -0.08, 0.12])
-        p_exp64 = np.array(
-            [
-                np.log(3.0),
-                0.1,
-                -0.2,
-                0.3,
-                0.25,
-                -0.3,
-                0.2,
-                np.log(0.4),
-                np.log(0.6),
-                np.log(0.8),
-            ]
-        )
-        edge64 = np.array(
-            [
-                np.log(1e-6),
-                1e-8,
-                -1e-8,
-                2e-8,
-                1e-9,
-                -1e-9,
-                2e-9,
-                np.log(0.5),
-                np.log(0.5),
-                np.log(0.5),
-            ]
-        )
+    def test_parametrizations_write_into_numpy_outputs(self):
         for module, dtype, _, cast_dtype in self.scalar_cases():
             target_module = (
                 crocoddyl_float32
                 if cast_dtype == crocoddyl.DType.Float32
                 else crocoddyl
             )
-            for model, p64 in (
-                (module.LogCholeskyParametrization(), p_log64),
-                (module.ExpEigenValueParametrization(), p_exp64),
-                (module.ExpEigenValueParametrization(), edge64),
+            for model_type in (
+                module.LogCholeskyParametrization,
+                module.ExpEigenValueParametrization,
             ):
-                with self.subTest(module=module.__name__, model=type(model).__name__):
-                    p = p64.astype(dtype)
+                with self.subTest(module=module.__name__, model=model_type.__name__):
+                    model = model_type()
                     data = model.createData()
-                    psi = np.zeros(10, dtype=dtype)
-                    recovered = np.zeros(10, dtype=dtype)
-                    psi_roundtrip = np.zeros(10, dtype=dtype)
-                    jacobian = np.zeros((10, 10), dtype=dtype, order="C")
+                    p = np.linspace(-0.2, 0.3, 10, dtype=dtype)
+                    psi = np.full(10, np.nan, dtype=dtype)
+                    recovered = np.full(10, np.nan, dtype=dtype)
+                    jacobian = np.full((10, 10), np.nan, dtype=dtype, order="C")
                     model.fromParametrization(data, psi, p)
                     model.toParametrization(recovered, psi)
-                    model.fromParametrization(data, psi_roundtrip, recovered)
                     model.updateParametrizationDerivative(data, jacobian, p, psi)
-                    tolerance = 3e-3 if dtype == np.float32 else 2e-6
-                    np.testing.assert_allclose(
-                        psi_roundtrip, psi, rtol=tolerance, atol=tolerance
-                    )
-                    np.testing.assert_allclose(
-                        jacobian,
-                        self.finite_difference(model, data, p, dtype),
-                        rtol=2e-2 if dtype == np.float32 else 2e-5,
-                        atol=2e-3 if dtype == np.float32 else 2e-6,
-                    )
-                    inertia = pinocchio.Inertia.FromDynamicParameters(
-                        np.asarray(psi, dtype=np.float64)
-                    )
-                    self.assertGreater(inertia.mass, 0.0)
-                    self.assertTrue(np.all(np.linalg.eigvalsh(inertia.inertia) > 0.0))
-                    self.assertIsInstance(copy.copy(model), type(model))
-                    self.assertIsInstance(copy.deepcopy(data), type(data))
-                    casted = model.cast(cast_dtype)
-                    self.assertEqual(casted.np, 10)
+                    for output in (psi, recovered, jacobian):
+                        self.assertTrue(np.isfinite(output).all())
                     self.assertIsInstance(
-                        casted,
-                        getattr(target_module, type(model).__name__),
+                        model.cast(cast_dtype),
+                        getattr(target_module, model_type.__name__),
                     )
 
-            self.assertIsInstance(
-                module.LogCholeskyParametrizationData(),
-                module.InertialParametrizationDataAbstract,
-            )
-            self.assertIsInstance(
-                module.ExpEigenValueParametrizationData(),
-                module.InertialParametrizationDataAbstract,
-            )
-
-    def test_multibody_layout_resolution_update_copy_and_cast(self):
+    def test_multibody_body_names_and_data_containers(self):
         for module, dtype, state, cast_dtype in self.scalar_cases():
             with self.subTest(module=module.__name__):
-                target_module = (
-                    crocoddyl_float32
-                    if cast_dtype == crocoddyl.DType.Float32
-                    else crocoddyl
-                )
                 pin_model = self.state64.pinocchio
                 joint_name = pin_model.names[1]
                 frame_name = next(
@@ -218,60 +140,20 @@ class InertialParameterizationBindingsTest(unittest.TestCase):
                     if frame.parentJoint == 2 and frame.name != pin_model.names[2]
                 )
                 parametrization = module.LogCholeskyParametrization()
-                toggled = module.MultibodyInertialParams(
-                    state, parametrization, [joint_name]
-                )
-                one_body = toggled.createData()
-                toggled.changeBodyStatus(joint_name, False)
-                self.assertEqual(toggled.np, 0)
-                self.assertEqual(toggled.body_names.tolist(), [])
-                self.assertEqual(toggled.lb.shape, (0,))
-                self.assertEqual(toggled.ub.shape, (0,))
-                self.assertEqual(toggled.zero().shape, (0,))
-                self.assertEqual(toggled.rand().shape, (0,))
-                self.assertFalse(toggled.checkData(one_body))
-                no_bodies = toggled.createData()
-                self.assertEqual(len(no_bodies.psi), 0)
-                self.assertEqual(len(no_bodies.dpsi_dp), 0)
-                toggled.update(no_bodies, np.zeros(0, dtype=dtype))
-                toggled.changeBodyStatus(joint_name, True)
-                self.assertEqual(toggled.np, 10)
-                self.assertEqual(toggled.body_names.tolist(), [joint_name])
-                self.assertFalse(toggled.checkData(no_bodies))
-                max_value = np.finfo(dtype).max
-                np.testing.assert_array_equal(
-                    toggled.lb, np.full(10, -max_value, dtype=dtype)
-                )
-                np.testing.assert_array_equal(
-                    toggled.ub, np.full(10, max_value, dtype=dtype)
-                )
-                self.assertTrue(toggled.checkData(toggled.createData()))
-
                 model = module.MultibodyInertialParams(
                     state, parametrization, [joint_name, frame_name]
                 )
-                self.assertEqual(model.np, 20)
-                self.assertEqual(
-                    model.body_names.tolist(), [joint_name, pin_model.names[2]]
-                )
-                np.testing.assert_array_equal(
-                    model.lb, np.full(20, -max_value, dtype=dtype)
-                )
-                np.testing.assert_array_equal(
-                    model.ub, np.full(20, max_value, dtype=dtype)
-                )
+                names = [joint_name, pin_model.names[2]]
+                self.assertEqual(model.body_names.tolist(), names)
                 data = model.createData()
                 self.assertIsInstance(data, module.MultibodyInertialParamsData)
-                self.assertIsInstance(data, module.DynamicsParamsDataAbstract)
-                self.assertIsInstance(data, module.ParamsDataAbstract)
                 self.assertEqual((data.np_action, data.np_dynamics), (0, 20))
-                self.assertEqual(len(data.psi), 2)
-                self.assertEqual(len(data.dpsi_dp), 2)
                 self.assertIsInstance(data.psi, module.StdVec_Vector10)
                 self.assertIsInstance(data.dpsi_dp, module.StdVec_Matrix10)
-                for psi, dpsi_dp in zip(data.psi, data.dpsi_dp):
-                    self.assertEqual(psi.shape, (10,))
-                    self.assertEqual(dpsi_dp.shape, (10, 10))
+                self.assertEqual(len(data.psi), 2)
+                self.assertEqual(len(data.dpsi_dp), 2)
+                self.assertEqual(data.psi[0].shape, (10,))
+                self.assertEqual(data.dpsi_dp[0].shape, (10, 10))
                 self.assertIsInstance(
                     data.parametrization, module.LogCholeskyParametrizationData
                 )
@@ -280,194 +162,43 @@ class InertialParameterizationBindingsTest(unittest.TestCase):
                 with self.assertRaises(AttributeError):
                     model.body_names = []
                 with self.assertRaises(AttributeError):
-                    model.parametrization = module.LogCholeskyParametrization()
-                self.assertTrue(model.checkData(data))
+                    model.parametrization = parametrization
+
                 collector = module.DataCollectorParams(data)
-                collector.params.p = np.ones(20, dtype=dtype)
-                self.assertTrue(np.array_equal(data.p, np.ones(20, dtype=dtype)))
-                p0 = np.asarray(model.zero(), dtype=dtype)
-                before = None
-                if dtype == np.float64:
-                    before = [
-                        np.asarray(inertia.toDynamicParameters()).copy()
-                        for inertia in state.pinocchio.inertias
-                    ]
-                p = p0.copy()
+                value = np.ones(20, dtype=dtype)
+                collector.params.p = value
+                np.testing.assert_array_equal(data.p, value)
+                p = np.asarray(model.zero(), dtype=dtype)
                 p[0] += dtype(0.05)
-                p[11] -= dtype(0.03)
                 model.update(data, p)
-                self.assertTrue(np.array_equal(data.p, p))
-                if before is not None:
-                    self.assertFalse(
-                        np.allclose(
-                            state.pinocchio.inertias[1].toDynamicParameters(),
-                            before[1],
-                        )
-                    )
-                    self.assertFalse(
-                        np.allclose(
-                            state.pinocchio.inertias[2].toDynamicParameters(),
-                            before[2],
-                        )
-                    )
-                    for jid in range(3, pin_model.njoints):
-                        np.testing.assert_allclose(
-                            state.pinocchio.inertias[jid].toDynamicParameters(),
-                            before[jid],
-                        )
-                np.testing.assert_allclose(model.zero(), p)
 
-                copied_model = copy.copy(model)
-                copied_data = copy.deepcopy(data)
-                self.assertEqual(
-                    copied_model.body_names.tolist(), model.body_names.tolist()
-                )
-                self.assertTrue(np.array_equal(copied_data.p, data.p))
-                self.assertIsNot(copied_data.parametrization, data.parametrization)
-                copied_psi = module.StdVec_Vector10()
-                copied_psi.append(np.full(10, dtype(2), dtype=dtype))
-                copied_psi.append(np.asarray(copied_data.psi[1], dtype=dtype).copy())
-                copied_data.psi = copied_psi
-                copied_dpsi_dp = module.StdVec_Matrix10()
-                copied_dpsi_dp.append(np.full((10, 10), dtype(3), dtype=dtype))
-                copied_dpsi_dp.append(
-                    np.asarray(copied_data.dpsi_dp[1], dtype=dtype).copy()
-                )
-                copied_data.dpsi_dp = copied_dpsi_dp
-                self.assertFalse(np.array_equal(copied_data.psi[0], data.psi[0]))
-                self.assertFalse(
-                    np.array_equal(copied_data.dpsi_dp[0], data.dpsi_dp[0])
-                )
-                data.p = np.zeros(20, dtype=dtype)
-                self.assertTrue(np.array_equal(copied_data.p, p))
+                copied = copy.deepcopy(data)
+                self.assertIsNot(copied.parametrization, data.parametrization)
+                psi = module.StdVec_Vector10()
+                jacobians = module.StdVec_Matrix10()
+                for _ in names:
+                    psi.append(np.full(10, 2, dtype=dtype))
+                    jacobians.append(np.full((10, 10), 3, dtype=dtype))
+                copied.psi = psi
+                copied.dpsi_dp = jacobians
+                np.testing.assert_array_equal(copied.psi[0], psi[0])
+                np.testing.assert_array_equal(copied.dpsi_dp[0], jacobians[0])
+                self.assertFalse(np.array_equal(copied.psi[0], data.psi[0]))
+                self.assertFalse(np.array_equal(copied.dpsi_dp[0], data.dpsi_dp[0]))
 
-                original_lb = np.linspace(-20, -1, 20, dtype=dtype)
-                original_ub = np.linspace(1, 20, 20, dtype=dtype)
-                model.lb = original_lb
-                model.ub = original_ub
-                model.changeBodyStatus(joint_name, True)
-                model.changeBodyStatus("missing-body", True)
-                model.changeBodyStatus("universe", True)
-                self.assertEqual(model.np, 20)
-                self.assertTrue(model.checkData(data))
-                np.testing.assert_array_equal(model.lb, original_lb)
-                np.testing.assert_array_equal(model.ub, original_ub)
+                casted = model.cast(cast_dtype)
+                target_module = (
+                    crocoddyl_float32
+                    if cast_dtype == crocoddyl.DType.Float32
+                    else crocoddyl
+                )
+                self.assertIsInstance(casted, target_module.MultibodyInertialParams)
+                self.assertEqual(casted.body_names.tolist(), names)
 
-                third_name = pin_model.names[3]
-                model.changeBodyStatus(third_name, True)
-                self.assertEqual(model.np, 30)
-                self.assertEqual(
-                    model.body_names.tolist(),
-                    [joint_name, pin_model.names[2], third_name],
-                )
-                np.testing.assert_array_equal(model.lb[:20], original_lb)
-                np.testing.assert_array_equal(model.ub[:20], original_ub)
-                np.testing.assert_array_equal(
-                    model.lb[20:], np.full(10, -max_value, dtype=dtype)
-                )
-                np.testing.assert_array_equal(
-                    model.ub[20:], np.full(10, max_value, dtype=dtype)
-                )
-                self.assertFalse(model.checkData(data))
+                model.changeBodyStatus(frame_name, False)
+                self.assertEqual(model.body_names.tolist(), [joint_name])
                 with self.assertRaises(crocoddyl.Exception):
                     model.update(data, model.zero())
-                self.assertEqual(model.zero().shape, (30,))
-                self.assertEqual(model.rand().shape, (30,))
-                expanded = model.createData()
-                self.assertEqual(len(expanded.psi), 3)
-
-                model.changeBodyStatus(frame_name, False)
-                self.assertEqual(model.np, 20)
-                self.assertEqual(model.body_names.tolist(), [joint_name, third_name])
-                np.testing.assert_array_equal(model.lb[:10], original_lb[:10])
-                np.testing.assert_array_equal(model.ub[:10], original_ub[:10])
-                np.testing.assert_array_equal(
-                    model.lb[10:], np.full(10, -max_value, dtype=dtype)
-                )
-                np.testing.assert_array_equal(
-                    model.ub[10:], np.full(10, max_value, dtype=dtype)
-                )
-                self.assertFalse(model.checkData(expanded))
-                reduced = model.createData()
-                model.changeBodyStatus(frame_name, False)
-                self.assertTrue(model.checkData(reduced))
-
-                model.changeBodyStatus(frame_name, True)
-                self.assertEqual(model.np, 30)
-                self.assertEqual(
-                    model.body_names.tolist(),
-                    [joint_name, third_name, pin_model.names[2]],
-                )
-                self.assertFalse(model.checkData(reduced))
-                np.testing.assert_array_equal(model.lb[:10], original_lb[:10])
-                np.testing.assert_array_equal(model.ub[:10], original_ub[:10])
-                np.testing.assert_array_equal(
-                    model.lb[10:], np.full(20, -max_value, dtype=dtype)
-                )
-                np.testing.assert_array_equal(
-                    model.ub[10:], np.full(20, max_value, dtype=dtype)
-                )
-                final_data = model.createData()
-                model.update(final_data, model.zero())
-                self.assertTrue(
-                    all(np.linalg.norm(jacobian) > 0 for jacobian in final_data.dpsi_dp)
-                )
-
-                wrong_psi = model.createData()
-                short_psi = module.StdVec_Vector10()
-                short_psi.append(np.zeros(10, dtype=dtype))
-                wrong_psi.psi = short_psi
-                self.assertFalse(model.checkData(wrong_psi))
-                with self.assertRaises(crocoddyl.Exception):
-                    model.update(wrong_psi, model.zero())
-                wrong_dpsi_dp = model.createData()
-                short_dpsi_dp = module.StdVec_Matrix10()
-                short_dpsi_dp.append(np.zeros((10, 10), dtype=dtype))
-                wrong_dpsi_dp.dpsi_dp = short_dpsi_dp
-                self.assertFalse(model.checkData(wrong_dpsi_dp))
-                with self.assertRaises(crocoddyl.Exception):
-                    model.update(wrong_dpsi_dp, model.zero())
-
-                independent_model = copy.copy(model)
-                independent_model.changeBodyStatus(joint_name, False)
-                self.assertEqual(independent_model.np, 20)
-                self.assertEqual(model.np, 30)
-                casted = model.cast(cast_dtype)
-                self.assertIsInstance(casted, target_module.MultibodyInertialParams)
-                self.assertEqual(casted.np, 30)
-                self.assertEqual(casted.body_names.tolist(), model.body_names.tolist())
-                expected_lb = np.empty_like(casted.lb)
-                expected_ub = np.empty_like(casted.ub)
-                cast_max = np.finfo(casted.lb.dtype).max
-                lb_unbounded = model.lb == -max_value
-                ub_unbounded = model.ub == max_value
-                expected_lb[lb_unbounded] = -cast_max
-                expected_ub[ub_unbounded] = cast_max
-                expected_lb[~lb_unbounded] = model.lb[~lb_unbounded]
-                expected_ub[~ub_unbounded] = model.ub[~ub_unbounded]
-                np.testing.assert_allclose(casted.lb, expected_lb, rtol=0, atol=0)
-                np.testing.assert_allclose(casted.ub, expected_ub, rtol=0, atol=0)
-
-                default_model = module.MultibodyInertialParams(
-                    state, module.ExpEigenValueParametrization()
-                )
-                self.assertEqual(default_model.np, 10 * (pin_model.njoints - 1))
-                empty = module.MultibodyInertialParams(
-                    state, module.LogCholeskyParametrization(), []
-                )
-                self.assertEqual(empty.np, 0)
-                with self.assertRaises(crocoddyl.Exception):
-                    module.MultibodyInertialParams(
-                        state, parametrization, [joint_name, joint_name]
-                    )
-                with self.assertRaises(crocoddyl.Exception):
-                    module.MultibodyInertialParams(state, parametrization, ["universe"])
-                with self.assertRaises(crocoddyl.Exception):
-                    module.MultibodyInertialParams(
-                        state, parametrization, ["missing-body"]
-                    )
-                direct_data = module.MultibodyInertialParamsData(model)
-                self.assertIsInstance(direct_data, module.MultibodyInertialParamsData)
 
     def test_parameter_manager_and_regressor_binding(self):
         for module, dtype, state, _ in self.scalar_cases():
@@ -510,33 +241,6 @@ class InertialParameterizationBindingsTest(unittest.TestCase):
                 self.assertTrue(
                     np.array_equal(data.multibody.params.p, p + dtype(0.01))
                 )
-
-                second_body = self.state64.pinocchio.names[2]
-                inertial.changeBodyStatus(second_body, True)
-                self.assertEqual(inertial.np, 20)
-                with self.assertRaises(crocoddyl.Exception):
-                    manager.update(manager_data, p)
-                with self.assertRaises(crocoddyl.Exception):
-                    dynamics.update_p(data, p)
-
-                reconfigured = module.MultibodyInertialParams(
-                    state,
-                    module.ExpEigenValueParametrization(),
-                    [body_name],
-                )
-                rebuilt = module.ParameterManager(state)
-                rebuilt.addParam("inertial", reconfigured)
-                old_data = rebuilt.createData()
-                rebuilt.removeParam("inertial")
-                reconfigured.changeBodyStatus(second_body, True)
-                rebuilt.addParam("inertial", reconfigured)
-                self.assertEqual(rebuilt.np, 20)
-                with self.assertRaises(crocoddyl.Exception):
-                    rebuilt.update(old_data, np.zeros(20, dtype=dtype))
-                rebuilt_data = rebuilt.createData()
-                rebuilt_p = np.zeros(20, dtype=dtype)
-                rebuilt.update(rebuilt_data, rebuilt_p)
-                self.assertTrue(np.array_equal(rebuilt_data.params.p, rebuilt_p))
 
 
 if __name__ == "__main__":

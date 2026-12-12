@@ -1,4 +1,3 @@
-import sys
 import unittest
 from random import randint
 
@@ -8,30 +7,24 @@ from factory import SolverFDDP
 import crocoddyl
 
 
-class SolverAbstractTestCase(unittest.TestCase):
-    MODEL = None
-    SOLVER = None
-    SOLVER_DER = None
-
+class UnicycleFDDPTest(unittest.TestCase):
     def setUp(self):
-        # Set up the solvers
         self.T = randint(1, 21)
-        state = self.MODEL.state
+        model = crocoddyl.ActionModelUnicycle()
+        state = model.state
         self.xs = []
         self.us = []
         self.xs.append(state.rand())
         rng = np.random.default_rng()
         for _ in range(self.T):
             self.xs.append(state.rand())
-            self.us.append(rng.random(self.MODEL.nu))
-        self.PROBLEM = crocoddyl.ShootingProblem(
-            self.xs[0], [self.MODEL] * self.T, self.MODEL
+            self.us.append(rng.random(model.nu))
+        problem = crocoddyl.ShootingProblem(self.xs[0], [model] * self.T, model)
+        reference_problem = crocoddyl.ShootingProblem(
+            self.xs[0], [model] * self.T, model
         )
-        self.PROBLEM_DER = crocoddyl.ShootingProblem(
-            self.xs[0], [self.MODEL] * self.T, self.MODEL
-        )
-        self.solver = self.SOLVER(self.PROBLEM)
-        self.solver_der = self.SOLVER_DER(self.PROBLEM_DER)
+        self.solver = crocoddyl.SolverFDDP(problem)
+        self.solver_der = SolverFDDP(reference_problem)
 
     def test_number_of_nodes(self):
         # Check the number of nodes
@@ -114,48 +107,5 @@ class SolverAbstractTestCase(unittest.TestCase):
         )
 
 
-class UnicycleFeasDriveFDDPTest(SolverAbstractTestCase):
-    MODEL = crocoddyl.ActionModelUnicycle()
-    SOLVER = crocoddyl.SolverFDDP
-    SOLVER_DER = SolverFDDP
-    DYN_SOLVER = crocoddyl.DynamicsSolverType.FeasShoot
-
-
-class UnicycleMultiShootFDDPTest(SolverAbstractTestCase):
-    MODEL = crocoddyl.ActionModelUnicycle()
-    SOLVER = crocoddyl.SolverFDDP
-    SOLVER_DER = SolverFDDP
-    DYN_SOLVER = crocoddyl.DynamicsSolverType.MultiShoot
-
-
-class UnicycleHybridShootFDDPTest(SolverAbstractTestCase):
-    MODEL = crocoddyl.ActionModelUnicycle()
-    SOLVER = crocoddyl.SolverFDDP
-    SOLVER_DER = SolverFDDP
-    DYN_SOLVER = crocoddyl.DynamicsSolverType.HybridShoot
-
-
-class UnicycleSingleShootFDDPTest(SolverAbstractTestCase):
-    MODEL = crocoddyl.ActionModelUnicycle()
-    SOLVER = crocoddyl.SolverFDDP
-    SOLVER_DER = SolverFDDP
-    DYN_SOLVER = crocoddyl.DynamicsSolverType.SingleShoot
-
-
 if __name__ == "__main__":
-    # test to be run
-    test_classes_to_run = [
-        UnicycleFeasDriveFDDPTest,
-        UnicycleMultiShootFDDPTest,
-        UnicycleHybridShootFDDPTest,
-        UnicycleSingleShootFDDPTest,
-    ]
-    loader = unittest.TestLoader()
-    suites_list = []
-    for test_class in test_classes_to_run:
-        suite = loader.loadTestsFromTestCase(test_class)
-        suites_list.append(suite)
-    big_suite = unittest.TestSuite(suites_list)
-    runner = unittest.TextTestRunner()
-    results = runner.run(big_suite)
-    sys.exit(not results.wasSuccessful())
+    unittest.main()

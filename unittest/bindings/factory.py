@@ -17,20 +17,8 @@ import scipy.linalg as scl
 import crocoddyl
 
 
-def a2m(a):
-    return np.matrix(a).T
-
-
-def m2a(m):
-    return np.array(m).squeeze()
-
-
 def rev_enumerate(lname):
     return reversed(list(enumerate(lname)))
-
-
-def absmax(A):
-    return np.max(abs(A))
 
 
 def raiseIfNan(A, error=None):
@@ -173,52 +161,6 @@ class SquashingSmoothSatDerived(crocoddyl.SquashingModelAbstract):
             )
         )
         np.fill_diagonal(data.du_ds, du_ds)
-
-
-class JointDynamicsDerived(crocoddyl.JointDynamicsModelAbstract):
-    def __init__(self, id, nq, nv, nu=None, p=None):
-        if nu is None:
-            nu = nv
-        super().__init__(id, nq, nv, nu)
-        self._p = np.array([] if p is None else p, dtype=float)
-
-    def calc(self, data, q, v, u):
-        data.friction = np.zeros(self.nv)
-        data.tau = np.pad(u, (0, self.nv - self.nu))
-
-    def calcDiff(self, data, q, v, u):
-        data.dtau_dq = np.zeros((self.nv, self.nv))
-        data.dtau_dv = np.zeros((self.nv, self.nv))
-        data.dtau_du = np.eye(self.nv, self.nu)
-        data.Mtau = np.eye(self.nu, self.nv)
-
-    def commands(self, data, q, v, tau):
-        data.friction = np.zeros(self.nv)
-        data.u = tau[: self.nu]
-
-    def get_np(self):
-        return self._p.size
-
-    def set_parameters(self, p):
-        self._p = np.array(p, dtype=float)
-
-    def get_parameters(self):
-        return self._p.copy()
-
-    def get_parametrization(self):
-        return self._p.copy()
-
-    def updateParametrizationDerivative(self, dgamma_dp):
-        return np.eye(self.np)
-
-    def computeJointTorqueRegressor(self, joint_dtau_dp, q, v, u):
-        result = np.zeros((self.nv, self.np))
-        n = min(self.nv, self.np)
-        result[:n, :n] = np.eye(n)
-        return result
-
-    def createData(self):
-        return crocoddyl.JointDynamicsDataAbstract(self)
 
 
 class UnicycleModelDerived(crocoddyl.ActionModelAbstract):
