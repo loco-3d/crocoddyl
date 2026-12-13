@@ -25,6 +25,7 @@ using namespace crocoddyl::unittest;
 namespace {
 typedef crocoddyl::KinematicLoopModel LoopModel;
 typedef crocoddyl::ContactModel ContactModel;
+typedef crocoddyl::ImplicitConstraintModelAbstract ImplicitConstraint;
 typedef LoopModel::MaskArray LoopMaskArray;
 typedef ContactModel::MaskArray ContactMaskArray;
 
@@ -260,110 +261,66 @@ void test_add_remove_and_change_status() {
   BOOST_CHECK(capture_ios.str() == expected_buffer.str());
 }
 
-void test_calc_and_calc_diff() {
-  const std::shared_ptr<crocoddyl::StateMultibody> state = create_state();
-  const std::size_t nu = state->get_nv();
-  crocoddyl::ImplicitConstraintModelMultiple model(state, nu);
-  const LoopMaskArray mask1 = {{true, true, false, false, false, false}};
-  const LoopMaskArray mask2 = {{false, false, true, false, false, false}};
-  const std::shared_ptr<LoopModel> c1 = create_constraint(state, mask1, nu);
-  const std::shared_ptr<LoopModel> c2 = create_constraint(state, mask2, nu);
-  model.addConstraint("c1", c1);
-  model.addConstraint("c2", c2, false);
+void check_constraint_assembly(
+    const std::shared_ptr<crocoddyl::StateMultibody>& state,
+    const std::shared_ptr<ImplicitConstraint>& active,
+    const std::shared_ptr<ImplicitConstraint>& inactive) {
+  crocoddyl::ImplicitConstraintModelMultiple model(state, state->get_nv());
+  model.addConstraint("c1", active);
+  model.addConstraint("c2", inactive, false);
 
   pinocchio::Data pinocchio_data(*state->get_pinocchio());
-  const std::shared_ptr<crocoddyl::ImplicitConstraintDataMultiple> data =
-      model.createData(&pinocchio_data);
-  const std::shared_ptr<crocoddyl::ImplicitConstraintDataAbstract> c1_data =
-      c1->createData(&pinocchio_data);
-  const std::shared_ptr<crocoddyl::ImplicitConstraintDataAbstract> c2_data =
-      c2->createData(&pinocchio_data);
+  const auto data = model.createData(&pinocchio_data);
+  const auto active_data = active->createData(&pinocchio_data);
   const Eigen::VectorXd x = state->rand();
+  crocoddyl::unittest::updateAllPinocchio(state->get_pinocchio().get(),
+                                          &pinocchio_data, x);
+  active->calc(active_data, x);
+  active->calcDiff(active_data, x);
 
-  model.calc(data, x);
-  c1->calc(c1_data, x);
   BOOST_CHECK_EQUAL(data->constraints.size(), 2);
-  const Eigen::Index nc1 = static_cast<Eigen::Index>(c1->get_nc());
-  const Eigen::Index nc2 = static_cast<Eigen::Index>(c2->get_nc());
-  BOOST_CHECK((data->a0.head(nc1) - c1_data->a0).isZero(1e-12));
-  BOOST_CHECK(data->a0.tail(nc2).isZero(1e-12));
-  BOOST_CHECK((data->Jc.topRows(nc1) - c1_data->Jc).isZero(1e-12));
-  BOOST_CHECK(data->Jc.bottomRows(nc2).isZero(1e-12));
+  const Eigen::Index nc_active = active->get_nc();
+  const Eigen::Index nc_inactive = inactive->get_nc();
+  const double tol = 1e-12;
+  for (const bool compute_all : {false, true}) {
+    BOOST_TEST_INFO_SCOPE("compute_all=" << compute_all);
+    model.setComputeAllConstraints(compute_all);
+    model.calc(data, x);
+    model.calcDiff(data, x);
+    BOOST_CHECK((data->a0.head(nc_active) - active_data->a0).isZero(tol));
+    BOOST_CHECK(data->a0.tail(nc_inactive).isZero(tol));
+    BOOST_CHECK((data->Jc.topRows(nc_active) - active_data->Jc).isZero(tol));
+    BOOST_CHECK(data->Jc.bottomRows(nc_inactive).isZero(tol));
+    BOOST_CHECK(
+        (data->da0_dx.topRows(nc_active) - active_data->da0_dx).isZero(tol));
+    BOOST_CHECK(data->da0_dx.bottomRows(nc_inactive).isZero(tol));
+    BOOST_CHECK(
+        (data->dv0_dq.topRows(nc_active) - active_data->dv0_dq).isZero(tol));
+    BOOST_CHECK(data->dv0_dq.bottomRows(nc_inactive).isZero(tol));
+  }
+}
 
-  model.calcDiff(data, x);
-  c1->calcDiff(c1_data, x);
-  BOOST_CHECK((data->da0_dx.topRows(nc1) - c1_data->da0_dx).isZero(1e-12));
-  BOOST_CHECK(data->da0_dx.bottomRows(nc2).isZero(1e-12));
-  BOOST_CHECK((data->dv0_dq.topRows(nc1) - c1_data->dv0_dq).isZero(1e-12));
-  BOOST_CHECK(data->dv0_dq.bottomRows(nc2).isZero(1e-12));
-
-  model.setComputeAllConstraints(true);
-  model.calc(data, x);
-  model.calcDiff(data, x);
-  BOOST_CHECK((data->a0.head(nc1) - c1_data->a0).isZero(1e-12));
-  BOOST_CHECK(data->a0.tail(nc2).isZero(1e-12));
-  BOOST_CHECK((data->Jc.topRows(nc1) - c1_data->Jc).isZero(1e-12));
-  BOOST_CHECK(data->Jc.bottomRows(nc2).isZero(1e-12));
-  BOOST_CHECK((data->da0_dx.topRows(nc1) - c1_data->da0_dx).isZero(1e-12));
-  BOOST_CHECK(data->da0_dx.bottomRows(nc2).isZero(1e-12));
-  BOOST_CHECK((data->dv0_dq.topRows(nc1) - c1_data->dv0_dq).isZero(1e-12));
-  BOOST_CHECK(data->dv0_dq.bottomRows(nc2).isZero(1e-12));
+void test_calc_and_calc_diff() {
+  const auto state = create_state();
+  const std::size_t nu = state->get_nv();
+  const LoopMaskArray mask1 = {{true, true, false, false, false, false}};
+  const LoopMaskArray mask2 = {{false, false, true, false, false, false}};
+  check_constraint_assembly(state, create_constraint(state, mask1, nu),
+                            create_constraint(state, mask2, nu));
 }
 
 void test_calc_and_calc_diff_with_contact() {
-  const std::shared_ptr<crocoddyl::StateMultibody> state = create_state();
+  const auto state = create_state();
   const std::size_t nu = state->get_nv();
-  crocoddyl::ImplicitConstraintModelMultiple model(state, nu);
   const ContactMaskArray mask1 = {{true, true, true, false, false, false}};
   const ContactMaskArray mask2 = {{false, false, false, true, true, true}};
-  const std::shared_ptr<ContactModel> c1 = create_contact_constraint(
+  const auto active = create_contact_constraint(
       state, 2, mask1, nu, pinocchio::ReferenceFrame::LOCAL_WORLD_ALIGNED,
       Eigen::Vector2d(0.1, 0.2));
-  const std::shared_ptr<ContactModel> c2 = create_contact_constraint(
+  const auto inactive = create_contact_constraint(
       state, 4, mask2, nu, pinocchio::ReferenceFrame::LOCAL_WORLD_ALIGNED,
       Eigen::Vector2d(0.2, 0.3));
-  model.addConstraint("c1", c1);
-  model.addConstraint("c2", c2, false);
-
-  pinocchio::Data pinocchio_data(*state->get_pinocchio());
-  const std::shared_ptr<crocoddyl::ImplicitConstraintDataMultiple> data =
-      model.createData(&pinocchio_data);
-  const std::shared_ptr<crocoddyl::ImplicitConstraintDataAbstract> c1_data =
-      c1->createData(&pinocchio_data);
-  const std::shared_ptr<crocoddyl::ImplicitConstraintDataAbstract> c2_data =
-      c2->createData(&pinocchio_data);
-  const Eigen::VectorXd x = state->rand();
-
-  crocoddyl::unittest::updateAllPinocchio(state->get_pinocchio().get(),
-                                          &pinocchio_data, x);
-  model.calc(data, x);
-  c1->calc(c1_data, x);
-  BOOST_CHECK_EQUAL(data->constraints.size(), 2);
-  const Eigen::Index nc1 = static_cast<Eigen::Index>(c1->get_nc());
-  const Eigen::Index nc2 = static_cast<Eigen::Index>(c2->get_nc());
-  BOOST_CHECK((data->a0.head(nc1) - c1_data->a0).isZero(1e-12));
-  BOOST_CHECK(data->a0.tail(nc2).isZero(1e-12));
-  BOOST_CHECK((data->Jc.topRows(nc1) - c1_data->Jc).isZero(1e-12));
-  BOOST_CHECK(data->Jc.bottomRows(nc2).isZero(1e-12));
-
-  model.calcDiff(data, x);
-  c1->calcDiff(c1_data, x);
-  BOOST_CHECK((data->da0_dx.topRows(nc1) - c1_data->da0_dx).isZero(1e-12));
-  BOOST_CHECK(data->da0_dx.bottomRows(nc2).isZero(1e-12));
-  BOOST_CHECK((data->dv0_dq.topRows(nc1) - c1_data->dv0_dq).isZero(1e-12));
-  BOOST_CHECK(data->dv0_dq.bottomRows(nc2).isZero(1e-12));
-
-  model.setComputeAllConstraints(true);
-  model.calc(data, x);
-  model.calcDiff(data, x);
-  BOOST_CHECK((data->a0.head(nc1) - c1_data->a0).isZero(1e-12));
-  BOOST_CHECK(data->a0.tail(nc2).isZero(1e-12));
-  BOOST_CHECK((data->Jc.topRows(nc1) - c1_data->Jc).isZero(1e-12));
-  BOOST_CHECK(data->Jc.bottomRows(nc2).isZero(1e-12));
-  BOOST_CHECK((data->da0_dx.topRows(nc1) - c1_data->da0_dx).isZero(1e-12));
-  BOOST_CHECK(data->da0_dx.bottomRows(nc2).isZero(1e-12));
-  BOOST_CHECK((data->dv0_dq.topRows(nc1) - c1_data->dv0_dq).isZero(1e-12));
-  BOOST_CHECK(data->dv0_dq.bottomRows(nc2).isZero(1e-12));
+  check_constraint_assembly(state, active, inactive);
 }
 
 void test_update_helpers_and_rnea_diff() {
