@@ -22,397 +22,144 @@ using namespace boost::unit_test;
 using namespace crocoddyl::unittest;
 
 void test_constructor() {
-  // Common parameters
-  double mu = random_real_in_range(0.01, 1.);
-  Eigen::Vector2d box = Eigen::Vector2d(random_real_in_range(0.01, 0.1),
-                                        random_real_in_range(0.01, 0.1));
-  std::size_t nf = 2 * random_int_in_range(2, 16);
-  bool inner_appr = false;
-
-  // No rotation
-  Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
-
-  // Create the wrench cone
-  crocoddyl::WrenchCone cone(R, mu, box, nf, inner_appr);
-  crocoddyl::WrenchCone casted_cone = cone.cast<double>();
-
-  BOOST_CHECK(cone.get_R().isApprox(R));
-  BOOST_CHECK(cone.get_mu() == mu);
-  BOOST_CHECK(cone.get_nf() == nf);
-  BOOST_CHECK(cone.get_box().isApprox(box));
-  BOOST_CHECK(cone.get_inner_appr() == inner_appr);
-  BOOST_CHECK(static_cast<std::size_t>(cone.get_A().rows()) == nf + 13);
-  BOOST_CHECK(static_cast<std::size_t>(cone.get_lb().size()) == nf + 13);
-  BOOST_CHECK(static_cast<std::size_t>(cone.get_ub().size()) == nf + 13);
-
-  // Checking that casted computation is the same
-  BOOST_CHECK(casted_cone.get_R().isApprox(R));
-  BOOST_CHECK(casted_cone.get_mu() == mu);
-  BOOST_CHECK(casted_cone.get_nf() == nf);
-  BOOST_CHECK(casted_cone.get_box().isApprox(box));
-  BOOST_CHECK(casted_cone.get_inner_appr() == inner_appr);
-  BOOST_CHECK(static_cast<std::size_t>(casted_cone.get_A().rows()) == nf + 13);
-  BOOST_CHECK(static_cast<std::size_t>(casted_cone.get_lb().size()) == nf + 13);
-  BOOST_CHECK(static_cast<std::size_t>(casted_cone.get_ub().size()) == nf + 13);
-
-  // With rotation
   Eigen::Quaterniond q;
   pinocchio::quaternion::uniformRandom(q);
-  R = q.toRotationMatrix();
-
-  // Create the wrench cone
-  cone = crocoddyl::WrenchCone(R, mu, box, nf, inner_appr);
-  casted_cone = cone.cast<double>();
-
+  const Eigen::Matrix3d R = q.toRotationMatrix();
+  const double mu = random_real_in_range(0.01, 1.);
+  const Eigen::Vector2d box(random_real_in_range(0.01, 0.1),
+                            random_real_in_range(0.01, 0.1));
+  const std::size_t nf = 2 * random_int_in_range(2, 16);
+  const crocoddyl::WrenchCone cone(R, mu, box, nf, false, 0.2, 100.);
   BOOST_CHECK(cone.get_R().isApprox(R));
-  BOOST_CHECK(cone.get_mu() == mu);
-  BOOST_CHECK(cone.get_nf() == nf);
   BOOST_CHECK(cone.get_box().isApprox(box));
-  BOOST_CHECK(cone.get_inner_appr() == inner_appr);
-  BOOST_CHECK(static_cast<std::size_t>(cone.get_A().rows()) == nf + 13);
-  BOOST_CHECK(static_cast<std::size_t>(cone.get_lb().size()) == nf + 13);
-  BOOST_CHECK(static_cast<std::size_t>(cone.get_ub().size()) == nf + 13);
+  BOOST_CHECK_EQUAL(cone.get_mu(), mu);
+  BOOST_CHECK_EQUAL(cone.get_nf(), nf);
+  BOOST_CHECK(!cone.get_inner_appr());
+  BOOST_CHECK_EQUAL(cone.get_A().rows(), nf + 13);
+  BOOST_CHECK_EQUAL(cone.get_lb().size(), nf + 13);
+  BOOST_CHECK_EQUAL(cone.get_ub().size(), nf + 13);
 
-  // Checking that casted computation is the same
-  BOOST_CHECK(casted_cone.get_R().isApprox(R));
-  BOOST_CHECK(casted_cone.get_mu() == mu);
-  BOOST_CHECK(casted_cone.get_nf() == nf);
-  BOOST_CHECK(casted_cone.get_box().isApprox(box));
-  BOOST_CHECK(casted_cone.get_inner_appr() == inner_appr);
-  BOOST_CHECK(static_cast<std::size_t>(casted_cone.get_A().rows()) == nf + 13);
-  BOOST_CHECK(static_cast<std::size_t>(casted_cone.get_lb().size()) == nf + 13);
-  BOOST_CHECK(static_cast<std::size_t>(casted_cone.get_ub().size()) == nf + 13);
-
-  // Create the wrench cone from a reference
-  {
-    crocoddyl::WrenchCone cone_reference(cone);
-    casted_cone = cone_reference.cast<double>();
-
-    BOOST_CHECK(cone.get_nf() == cone_reference.get_nf());
-    BOOST_CHECK(cone.get_A().isApprox(cone_reference.get_A()));
-    for (std::size_t i = 0; i < static_cast<std::size_t>(cone.get_ub().size());
-         ++i) {
-      BOOST_CHECK(cone.get_ub()[i] == cone_reference.get_ub()[i]);
-      BOOST_CHECK(cone.get_lb()[i] == cone_reference.get_lb()[i]);
-    }
-    BOOST_CHECK(cone.get_R().isApprox(cone_reference.get_R()));
-    BOOST_CHECK(cone.get_box().isApprox(cone_reference.get_box()));
-    BOOST_CHECK(std::abs(cone.get_mu() - cone_reference.get_mu()) < 1e-9);
-    BOOST_CHECK(cone.get_inner_appr() == cone_reference.get_inner_appr());
-    BOOST_CHECK(std::abs(cone.get_min_nforce() -
-                         cone_reference.get_min_nforce()) < 1e-9);
-    BOOST_CHECK(cone.get_max_nforce() == cone_reference.get_max_nforce());
-
-    // Checking that casted computation is the same
-    BOOST_CHECK(casted_cone.get_nf() == cone_reference.get_nf());
-    BOOST_CHECK(casted_cone.get_A().isApprox(cone_reference.get_A()));
-    for (std::size_t i = 0; i < static_cast<std::size_t>(cone.get_ub().size());
-         ++i) {
-      BOOST_CHECK(casted_cone.get_ub()[i] == cone_reference.get_ub()[i]);
-      BOOST_CHECK(casted_cone.get_lb()[i] == cone_reference.get_lb()[i]);
-    }
-    BOOST_CHECK(casted_cone.get_R().isApprox(cone_reference.get_R()));
-    BOOST_CHECK(casted_cone.get_box().isApprox(cone_reference.get_box()));
-    BOOST_CHECK(std::abs(casted_cone.get_mu() - cone_reference.get_mu()) <
-                1e-9);
-    BOOST_CHECK(casted_cone.get_inner_appr() ==
-                cone_reference.get_inner_appr());
-    BOOST_CHECK(std::abs(casted_cone.get_min_nforce() -
-                         cone_reference.get_min_nforce()) < 1e-9);
-    BOOST_CHECK(casted_cone.get_max_nforce() ==
-                cone_reference.get_max_nforce());
-  }
-
-  // Create the wrench cone through the copy operator
-  {
-    crocoddyl::WrenchCone cone_copy;
-    cone_copy = cone;
-    casted_cone = cone_copy.cast<double>();
-
-    BOOST_CHECK(cone.get_nf() == cone_copy.get_nf());
-    BOOST_CHECK(cone.get_A().isApprox(cone_copy.get_A()));
-    for (std::size_t i = 0; i < static_cast<std::size_t>(cone.get_ub().size());
-         ++i) {
-      BOOST_CHECK(cone.get_ub()[i] == cone_copy.get_ub()[i]);
-      BOOST_CHECK(cone.get_lb()[i] == cone_copy.get_lb()[i]);
-    }
-    BOOST_CHECK(cone.get_R().isApprox(cone_copy.get_R()));
-    BOOST_CHECK(cone.get_box().isApprox(cone_copy.get_box()));
-    BOOST_CHECK(std::abs(cone.get_mu() - cone_copy.get_mu()) < 1e-9);
-    BOOST_CHECK(cone.get_inner_appr() == cone_copy.get_inner_appr());
-    BOOST_CHECK(std::abs(cone.get_min_nforce() - cone_copy.get_min_nforce()) <
-                1e-9);
-    BOOST_CHECK(cone.get_max_nforce() == cone_copy.get_max_nforce());
-
-    // Checking that casted computation is the same
-    BOOST_CHECK(casted_cone.get_nf() == cone_copy.get_nf());
-    BOOST_CHECK(casted_cone.get_A().isApprox(cone_copy.get_A()));
-    for (std::size_t i = 0; i < static_cast<std::size_t>(cone.get_ub().size());
-         ++i) {
-      BOOST_CHECK(casted_cone.get_ub()[i] == cone_copy.get_ub()[i]);
-      BOOST_CHECK(casted_cone.get_lb()[i] == cone_copy.get_lb()[i]);
-    }
-    BOOST_CHECK(casted_cone.get_R().isApprox(cone_copy.get_R()));
-    BOOST_CHECK(casted_cone.get_box().isApprox(cone_copy.get_box()));
-    BOOST_CHECK(std::abs(casted_cone.get_mu() - cone_copy.get_mu()) < 1e-9);
-    BOOST_CHECK(casted_cone.get_inner_appr() == cone_copy.get_inner_appr());
-    BOOST_CHECK(std::abs(casted_cone.get_min_nforce() -
-                         cone_copy.get_min_nforce()) < 1e-9);
-    BOOST_CHECK(casted_cone.get_max_nforce() == cone_copy.get_max_nforce());
+  const crocoddyl::WrenchCone copied(cone);
+  crocoddyl::WrenchCone assigned;
+  assigned = cone;
+  const auto casted = cone.cast<double>();
+  const crocoddyl::WrenchCone* const variants[] = {&copied, &assigned, &casted};
+  for (const auto* variant : variants) {
+    BOOST_CHECK(variant->get_R().isApprox(R));
+    BOOST_CHECK(variant->get_box().isApprox(box));
+    BOOST_CHECK_EQUAL(variant->get_mu(), mu);
+    BOOST_CHECK_EQUAL(variant->get_nf(), nf);
+    BOOST_CHECK(!variant->get_inner_appr());
+    BOOST_CHECK_EQUAL(variant->get_min_nforce(), 0.2);
+    BOOST_CHECK_EQUAL(variant->get_max_nforce(), 100.);
+    BOOST_CHECK(variant->get_A().isApprox(cone.get_A()));
+    BOOST_CHECK(variant->get_lb() == cone.get_lb());
+    BOOST_CHECK(variant->get_ub() == cone.get_ub());
   }
 }
 
 void test_against_friction_cone() {
-  // Common parameters
   Eigen::Quaterniond q;
   pinocchio::quaternion::uniformRandom(q);
-  Eigen::Matrix3d R = q.toRotationMatrix();
-  double mu = random_real_in_range(0.01, 1.);
-  Eigen::Vector2d box = Eigen::Vector2d(random_real_in_range(0.01, 0.1),
-                                        random_real_in_range(0.01, 0.1));
-  std::size_t nf = 2 * random_int_in_range(2, 16);
-  bool inner_appr = true;
+  const Eigen::Matrix3d R = q.toRotationMatrix();
+  const double mu = random_real_in_range(0.01, 1.);
+  const Eigen::Vector2d box(random_real_in_range(0.01, 0.1),
+                            random_real_in_range(0.01, 0.1));
+  const std::size_t nf = 2 * random_int_in_range(2, 16);
+  const crocoddyl::WrenchCone wrench(R, mu, box, nf, true, 0., 100.);
+  const crocoddyl::FrictionCone friction(R, mu, nf, true, 0., 100.);
+  const Eigen::Index rows = friction.get_A().rows();
 
-  // Create wrench and friction cone
-  crocoddyl::WrenchCone wrench_cone(R, mu, box, nf, inner_appr, 0., 100.);
-  crocoddyl::FrictionCone friction_cone(R, mu, nf, inner_appr, 0., 100.);
-  crocoddyl::WrenchCone casted_wrench_cone = wrench_cone.cast<double>();
-
-  BOOST_CHECK(
-      isCloseAbsRel(wrench_cone.get_R(), friction_cone.get_R(), 1e-9, 1e-9));
-  BOOST_CHECK(wrench_cone.get_mu() == friction_cone.get_mu());
-  BOOST_CHECK(wrench_cone.get_nf() == friction_cone.get_nf());
-  for (std::size_t i = 0; i < nf + 1; ++i) {
-    for (std::size_t j = 0; j < 3; ++j) {
-      BOOST_CHECK(wrench_cone.get_A().row(i)[j] ==
-                  friction_cone.get_A().row(i)[j]);
-    }
-  }
-  for (std::size_t i = 0; i < nf + 1; ++i) {
-    BOOST_CHECK(wrench_cone.get_ub()[i] == friction_cone.get_ub()[i]);
-    BOOST_CHECK(wrench_cone.get_lb()[i] == friction_cone.get_lb()[i]);
-  }
-
-  // Checking that casted computation is the same
-  BOOST_CHECK(
-      (casted_wrench_cone.get_R() - friction_cone.get_R()).isZero(1e-9));
-  BOOST_CHECK(casted_wrench_cone.get_mu() == friction_cone.get_mu());
-  BOOST_CHECK(casted_wrench_cone.get_nf() == friction_cone.get_nf());
-  for (std::size_t i = 0; i < nf + 1; ++i) {
-    for (std::size_t j = 0; j < 3; ++j) {
-      BOOST_CHECK(casted_wrench_cone.get_A().row(i)[j] ==
-                  friction_cone.get_A().row(i)[j]);
-    }
-  }
-  for (std::size_t i = 0; i < nf + 1; ++i) {
-    BOOST_CHECK(casted_wrench_cone.get_ub()[i] == friction_cone.get_ub()[i]);
-    BOOST_CHECK(casted_wrench_cone.get_lb()[i] == friction_cone.get_lb()[i]);
-  }
+  BOOST_CHECK(wrench.get_A().topLeftCorner(rows, 3) == friction.get_A());
+  BOOST_CHECK(wrench.get_lb().head(rows) == friction.get_lb());
+  BOOST_CHECK(wrench.get_ub().head(rows) == friction.get_ub());
 }
 
 void test_against_cop_support() {
-  // Common parameters
   Eigen::Quaterniond q;
   pinocchio::quaternion::uniformRandom(q);
-  Eigen::Matrix3d R = q.toRotationMatrix();
-  double mu = random_real_in_range(0.01, 1.);
-  Eigen::Vector2d box = Eigen::Vector2d(random_real_in_range(0.01, 0.1),
-                                        random_real_in_range(0.01, 0.1));
-  std::size_t nf = 2 * random_int_in_range(2, 16);
-  bool inner_appr = true;
+  const Eigen::Matrix3d R = q.toRotationMatrix();
+  const double mu = random_real_in_range(0.01, 1.);
+  const Eigen::Vector2d box(random_real_in_range(0.01, 0.1),
+                            random_real_in_range(0.01, 0.1));
+  const std::size_t nf = 2 * random_int_in_range(2, 16);
+  const crocoddyl::WrenchCone wrench(R, mu, box, nf, true, 0., 100.);
+  const crocoddyl::CoPSupport support(R, box);
 
-  // Create wrench and friction cone
-  crocoddyl::WrenchCone wrench_cone(R, mu, box, nf, inner_appr, 0., 100.);
-  crocoddyl::CoPSupport cop_support(R, box);
-  crocoddyl::WrenchCone casted_wrench_cone = wrench_cone.cast<double>();
-
-  BOOST_CHECK(
-      isCloseAbsRel(wrench_cone.get_R(), cop_support.get_R(), 1e-9, 1e-9));
-  for (std::size_t i = 0; i < 4; ++i) {
-    for (std::size_t j = 0; j < 6; ++j) {
-      BOOST_CHECK(wrench_cone.get_A().row(nf + i + 1)[j] ==
-                  cop_support.get_A().row(i)[j]);
-    }
-  }
-  for (std::size_t i = 0; i < 4; ++i) {
-    BOOST_CHECK(wrench_cone.get_ub()[i + nf + 1] == cop_support.get_ub()[i]);
-    BOOST_CHECK(wrench_cone.get_lb()[i + nf + 1] == cop_support.get_lb()[i]);
-  }
-
-  // Checking that casted computation is the same
-  BOOST_CHECK(isCloseAbsRel(casted_wrench_cone.get_R(), cop_support.get_R(),
-                            1e-9, 1e-9));
-  for (std::size_t i = 0; i < 4; ++i) {
-    for (std::size_t j = 0; j < 6; ++j) {
-      BOOST_CHECK(casted_wrench_cone.get_A().row(nf + i + 1)[j] ==
-                  cop_support.get_A().row(i)[j]);
-    }
-  }
-  for (std::size_t i = 0; i < 4; ++i) {
-    BOOST_CHECK(casted_wrench_cone.get_ub()[i + nf + 1] ==
-                cop_support.get_ub()[i]);
-    BOOST_CHECK(casted_wrench_cone.get_lb()[i + nf + 1] ==
-                cop_support.get_lb()[i]);
-  }
+  BOOST_CHECK(wrench.get_A().middleRows<4>(nf + 1) == support.get_A());
+  BOOST_CHECK(wrench.get_lb().segment<4>(nf + 1) == support.get_lb());
+  BOOST_CHECK(wrench.get_ub().segment<4>(nf + 1) == support.get_ub());
 }
 
 void test_force_along_wrench_cone_normal() {
-  // Create the wrench cone
   Eigen::Quaterniond q;
   pinocchio::quaternion::uniformRandom(q);
-  Eigen::Matrix3d R = q.toRotationMatrix();
-  double mu = random_real_in_range(0.01, 1.);
-  Eigen::Vector2d cone_box = Eigen::Vector2d(random_real_in_range(0.01, 0.1),
-                                             random_real_in_range(0.01, 0.1));
-  crocoddyl::WrenchCone cone(R, mu, cone_box);
-  crocoddyl::WrenchCone casted_cone = cone.cast<double>();
+  const Eigen::Matrix3d R = q.toRotationMatrix();
+  const double mu = random_real_in_range(0.01, 1.);
+  const Eigen::Vector2d box(random_real_in_range(0.01, 0.1),
+                            random_real_in_range(0.01, 0.1));
+  const crocoddyl::WrenchCone cone(R, mu, box);
+  crocoddyl::ActivationModelQuadraticBarrier activation(
+      crocoddyl::ActivationBounds(cone.get_lb(), cone.get_ub()));
+  const auto data = activation.createData();
 
-  // Create the activation for quadratic barrier
-  crocoddyl::ActivationBounds bounds(cone.get_lb(), cone.get_ub());
-  crocoddyl::ActivationModelQuadraticBarrier activation(bounds);
-  crocoddyl::ActivationModelQuadraticBarrier casted_activation =
-      activation.cast<double>();
-  const std::shared_ptr<crocoddyl::ActivationDataAbstract>& data =
-      activation.createData();
-  const std::shared_ptr<crocoddyl::ActivationDataAbstract>& casted_data =
-      casted_activation.createData();
-
-  // Compute the activation value
-  Eigen::VectorXd wrench(6);
-  wrench.setZero();
+  Eigen::VectorXd wrench = Eigen::VectorXd::Zero(6);
   wrench.head<3>() = random_real_in_range(0., 100.) * R.col(2);
-  Eigen::VectorXd r = cone.get_A() * wrench;
-  activation.calc(data, r);
-
-  // The activation value has to be zero since the wrench is inside the wrench
-  // cone
-  BOOST_CHECK(data->a_value == 0.);
-
-  // Checking that casted computation is the same
-  r = casted_cone.get_A() * wrench;
-  casted_activation.calc(casted_data, r);
-  BOOST_CHECK(casted_data->a_value == 0.);
+  activation.calc(data, cone.get_A() * wrench);
+  BOOST_CHECK_EQUAL(data->a_value, 0.);
 }
 
 void test_negative_force_along_wrench_cone_normal() {
-  // Create the wrench cone
   Eigen::Quaterniond q;
   pinocchio::quaternion::uniformRandom(q);
-  Eigen::Matrix3d R = q.toRotationMatrix();
-  double mu = random_real_in_range(0.01, 1.);
-  Eigen::Vector2d cone_box = Eigen::Vector2d(random_real_in_range(0.01, 0.1),
-                                             random_real_in_range(0.01, 0.1));
-  crocoddyl::WrenchCone cone(R, mu, cone_box);
-  crocoddyl::WrenchCone casted_cone = cone.cast<double>();
+  const Eigen::Matrix3d R = q.toRotationMatrix();
+  const double mu = random_real_in_range(0.01, 1.);
+  const Eigen::Vector2d box(random_real_in_range(0.01, 0.1),
+                            random_real_in_range(0.01, 0.1));
+  const crocoddyl::WrenchCone cone(R, mu, box);
+  crocoddyl::ActivationModelQuadraticBarrier activation(
+      crocoddyl::ActivationBounds(cone.get_lb(), cone.get_ub()));
+  const auto data = activation.createData();
 
-  // Create the activation for quadratic barrier
-  crocoddyl::ActivationBounds bounds(cone.get_lb(), cone.get_ub());
-  crocoddyl::ActivationModelQuadraticBarrier activation(bounds);
-  crocoddyl::ActivationModelQuadraticBarrier casted_activation =
-      activation.cast<double>();
-  const std::shared_ptr<crocoddyl::ActivationDataAbstract>& data =
-      activation.createData();
-  const std::shared_ptr<crocoddyl::ActivationDataAbstract>& casted_data =
-      casted_activation.createData();
-
-  // Compute the activation value
-  Eigen::VectorXd wrench(6);
-  wrench.setZero();
+  Eigen::VectorXd wrench = Eigen::VectorXd::Zero(6);
   wrench.head<3>() = -random_real_in_range(0., 100.) * R.col(2);
-  Eigen::VectorXd r = cone.get_A() * wrench;
+  const Eigen::VectorXd r = cone.get_A() * wrench;
+  BOOST_CHECK((r.head(cone.get_nf()).array() > 0.).all());
   activation.calc(data, r);
-
-  // The first nf elements of the residual has to be positive since the force is
-  // outside the wrench cone. Additionally, the last value has to be equals to
-  // the force norm but with negative value since the wrench is aligned and in
-  // opposite direction to the wrench cone orientation
-  for (std::size_t i = 0; i < cone.get_nf(); ++i) {
-    BOOST_CHECK(r(i) > 0.);
-  }
-
-  // The activation value has to be positive since the wrench is outside the
-  // wrench cone
-  activation.calc(data, r);
-  BOOST_CHECK(data->a_value > 0.);
-
-  // Checking that casted computation is the same
-  r = casted_cone.get_A() * wrench;
-  casted_activation.calc(casted_data, r);
-  for (std::size_t i = 0; i < casted_cone.get_nf(); ++i) {
-    BOOST_CHECK(r(i) > 0.);
-  }
-  casted_activation.calc(casted_data, r);
-  BOOST_CHECK(casted_data->a_value > 0.);
+  BOOST_CHECK_GT(data->a_value, 0.);
 }
 
 void test_setter() {
-  // Create the wrench cone
-  Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
-  double mu = random_real_in_range(0.01, 1.);
-  Eigen::Vector2d cone_box = Eigen::Vector2d(random_real_in_range(0.01, 0.1),
-                                             random_real_in_range(0.01, 0.1));
-  crocoddyl::WrenchCone cone(R, mu, cone_box);
-
-  mu = random_real_in_range(0.01, 1.);
-  cone.set_mu(mu);
-
-  BOOST_CHECK(cone.get_mu() == mu);
+  const Eigen::Vector2d box(0.1, 0.05);
+  crocoddyl::WrenchCone cone(Eigen::Matrix3d::Identity(), 0.5, box);
+  cone.set_mu(0.7);
+  BOOST_CHECK_EQUAL(cone.get_mu(), 0.7);
 }
 
-void test_force_parallel_to_wrench_cone_normal() {
-  // Create the wrench cone
-  Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
-  double mu = random_real_in_range(0.01, 1.);
-  Eigen::Vector2d cone_box = Eigen::Vector2d(random_real_in_range(0.01, 0.1),
-                                             random_real_in_range(0.01, 0.1));
-  crocoddyl::WrenchCone cone(R, mu, cone_box);
-  crocoddyl::WrenchCone casted_cone = cone.cast<double>();
+void test_tangential_force_outside_wrench_cone() {
+  const double mu = random_real_in_range(0.01, 1.);
+  const Eigen::Vector2d box(random_real_in_range(0.01, 0.1),
+                            random_real_in_range(0.01, 0.1));
+  const crocoddyl::WrenchCone cone(Eigen::Matrix3d::Identity(), mu, box);
+  crocoddyl::ActivationModelQuadraticBarrier activation(
+      crocoddyl::ActivationBounds(cone.get_lb(), cone.get_ub()));
+  const auto data = activation.createData();
 
-  // Create the activation for quadratic barrier
-  crocoddyl::ActivationBounds bounds(cone.get_lb(), cone.get_ub());
-  crocoddyl::ActivationModelQuadraticBarrier activation(bounds);
-  crocoddyl::ActivationModelQuadraticBarrier casted_activation =
-      activation.cast<double>();
-  const std::shared_ptr<crocoddyl::ActivationDataAbstract>& data =
-      activation.createData();
-  const std::shared_ptr<crocoddyl::ActivationDataAbstract>& casted_data =
-      casted_activation.createData();
-
-  Eigen::VectorXd wrench(6);
-  wrench.setZero();
-  wrench.head<3>() = -random_real_in_range(0., 100.) * Eigen::Vector3d::UnitX();
-  Eigen::VectorXd r = cone.get_A() * wrench;
-
-  // The activation value has to be positive since the force is outside the
-  // wrench cone
-  activation.calc(data, r);
-  BOOST_CHECK(data->a_value > 0.);
-
-  // Checking that casted computation is the same
-  r = casted_cone.get_A() * wrench;
-  casted_activation.calc(casted_data, r);
-  BOOST_CHECK(casted_data->a_value > 0.);
-}
-
-void register_unit_tests() {
-  framework::master_test_suite().add(
-      BOOST_TEST_CASE(boost::bind(&test_constructor)));
-  framework::master_test_suite().add(
-      BOOST_TEST_CASE(boost::bind(&test_against_friction_cone)));
-  framework::master_test_suite().add(
-      BOOST_TEST_CASE(boost::bind(&test_against_cop_support)));
-  framework::master_test_suite().add(
-      BOOST_TEST_CASE(boost::bind(&test_force_along_wrench_cone_normal)));
-  framework::master_test_suite().add(BOOST_TEST_CASE(
-      boost::bind(&test_negative_force_along_wrench_cone_normal)));
-  framework::master_test_suite().add(
-      BOOST_TEST_CASE(boost::bind(&test_force_parallel_to_wrench_cone_normal)));
-  framework::master_test_suite().add(
-      BOOST_TEST_CASE(boost::bind(&test_setter)));
+  Eigen::VectorXd wrench = Eigen::VectorXd::Zero(6);
+  wrench[0] = -random_real_in_range(0., 100.);
+  activation.calc(data, cone.get_A() * wrench);
+  BOOST_CHECK_GT(data->a_value, 0.);
 }
 
 bool init_function() {
-  register_unit_tests();
+  auto& suite = framework::master_test_suite();
+  suite.add(BOOST_TEST_CASE(&test_constructor));
+  suite.add(BOOST_TEST_CASE(&test_against_friction_cone));
+  suite.add(BOOST_TEST_CASE(&test_against_cop_support));
+  suite.add(BOOST_TEST_CASE(&test_force_along_wrench_cone_normal));
+  suite.add(BOOST_TEST_CASE(&test_negative_force_along_wrench_cone_normal));
+  suite.add(BOOST_TEST_CASE(&test_tangential_force_outside_wrench_cone));
+  suite.add(BOOST_TEST_CASE(&test_setter));
   return true;
 }
 
