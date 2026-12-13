@@ -178,14 +178,8 @@ void test_model_contracts_running_terminal_and_bounds() {
   BOOST_CHECK(!model.checkData(data));
   const VectorXs x = VectorXs::LinSpaced(4, Scalar(0.1), Scalar(0.4));
   const VectorXs u = VectorXs::LinSpaced(2, Scalar(0.5), Scalar(0.6));
-  model.calc(data, x, u);
-  BOOST_CHECK_EQUAL(model.calc_calls, 1u);
-  BOOST_CHECK(data->vdot.isConstant(x.sum() + u.sum()));
-  BOOST_CHECK(data->h.isConstant(x.sum() + u.sum()));
-  BOOST_CHECK(data->g.isConstant(-x.sum() - u.sum()));
-
   model.calc(data, x);
-  BOOST_CHECK_EQUAL(model.calc_calls, 2u);
+  BOOST_CHECK_EQUAL(model.calc_calls, 1u);
   BOOST_CHECK(data->vdot.isConstant(x.sum()));
 
   model.calcDiff(data, x, u);

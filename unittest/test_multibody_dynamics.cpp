@@ -317,6 +317,29 @@ void test_forward_terminal_estimation_loop_and_quasistatic() {
                     crocoddyl::Exception);
 }
 
+void test_noise_projection_without_contacts() {
+  using namespace crocoddyl;
+  const auto state = DynamicsFixture<double>::state();
+  const auto actuation = std::make_shared<ActuationModelMultibody>(state);
+  const auto constraints = std::make_shared<ImplicitConstraintModelMultiple>(
+      state, actuation->get_nu());
+  DynamicsModelConstrainedForward model(state, actuation, constraints);
+  const auto data = model.createData();
+  model.allocateNoiseProjectionData(*data);
+  BOOST_REQUIRE(data->projection != nullptr);
+
+  const Eigen::VectorXd x = state->zero();
+  const Eigen::VectorXd u = Eigen::VectorXd::Zero(model.get_nu());
+  const Eigen::VectorXd w =
+      Eigen::VectorXd::LinSpaced(state->get_ndx(), -0.2, 0.3);
+  model.calc(data, x, u);
+  model.calcNoiseProjection(*data, x, w);
+  model.calcDiffNoiseProjection(*data, x, w);
+  BOOST_CHECK(data->projection->N.isIdentity(1e-12));
+  BOOST_CHECK(data->projection->wc.isApprox(w, 1e-12));
+  BOOST_CHECK(data->projection->dwc_dx.isZero(1e-12));
+}
+
 template <typename Scalar>
 void test_constrained_inverse() {
   typedef DynamicsFixture<Scalar> Fixture;
@@ -800,6 +823,7 @@ bool init_function() {
       &test_forward_terminal_estimation_loop_and_quasistatic<double>));
   ts->add(BOOST_TEST_CASE(
       &test_forward_terminal_estimation_loop_and_quasistatic<float>));
+  ts->add(BOOST_TEST_CASE(&test_noise_projection_without_contacts));
   ts->add(BOOST_TEST_CASE(&test_constrained_inverse<double>));
   ts->add(BOOST_TEST_CASE(&test_constrained_inverse<float>));
   ts->add(BOOST_TEST_CASE(&test_parameters_and_no_allocation<double>));

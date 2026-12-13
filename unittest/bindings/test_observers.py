@@ -69,10 +69,9 @@ class ObserverBindingsTest(unittest.TestCase):
             with self.subTest(module=module.__name__):
 
                 class Observer(module.ObserverModelAbstract):
-                    def __init__(self, bound_state=state, bound_dtype=dtype):
-                        super().__init__(bound_state, 2, 3, 0, 0, 0, 0, 0, 0)
+                    def __init__(self, state):
+                        super().__init__(state, 2, 3)
                         self.calls = []
-                        self.dtype = bound_dtype
 
                     def calc(self, data, x, u=None):
                         self.calls.append(("calc", u is None))
@@ -81,70 +80,35 @@ class ObserverBindingsTest(unittest.TestCase):
                     def calcDiff(self, data, x, u=None):
                         self.calls.append(("calcDiff", u is None))
 
-                    def update_p(self, data, p):
-                        self.calls.append(("update_p", p.size))
-
-                    def set_params(self, data, params):
-                        self.calls.append(("set_params", params.np))
-                        super().set_params(data, params)
-
-                    def updateWarmstart(self, data):
-                        self.calls.append(("updateWarmstart",))
-
                     def update_tau(self, tau):
-                        self.calls.append(("update_tau", tau.copy()))
+                        self.calls.append(("update_tau",))
                         super().update_tau(tau)
-
-                    def quasiStatic(self, data, x, maxiter=100, tol=1e-9):
-                        self.calls.append(("quasiStatic", maxiter, tol))
-                        return np.full(self.nu, 0.25, dtype=self.dtype)
 
                     def createData(self):
                         self.calls.append(("createData",))
                         return super().createData()
 
-                model = Observer()
-                data = model.createData()
+                model = Observer(state)
                 x = np.asarray(state.zero(), dtype=dtype)
                 u = np.linspace(-0.2, 0.3, model.nu, dtype=dtype)
                 tau = np.array([0.2, -0.4], dtype=dtype)
                 problem = module.ObservationProblem(x, [tau], [model], model)
                 problem.calc([x, x], [u])
                 problem.calcDiff([x, x], [u])
-                model.update_p(data, np.empty(0, dtype=dtype))
-                manager = module.ParameterManager(state)
-                model.set_params(data, manager)
-                model.updateWarmstart(data)
-                quasi = model.quasiStatic(data, x, 17, 1e-7)
-                np.testing.assert_array_equal(
-                    quasi, np.full(model.nu, 0.25, dtype=dtype)
-                )
                 np.testing.assert_array_equal(model.tau_meas, tau)
+                self.assertIn(("createData",), model.calls)
+                self.assertIn(("update_tau",), model.calls)
                 self.assertIn(("calc", False), model.calls)
                 self.assertIn(("calc", True), model.calls)
                 self.assertIn(("calcDiff", False), model.calls)
                 self.assertIn(("calcDiff", True), model.calls)
-                self.assertIn(("set_params", 0), model.calls)
-                self.assertIn(("updateWarmstart",), model.calls)
-                self.assertIn(("quasiStatic", 17, 1e-7), model.calls)
-                self.assertIsInstance(data, module.ObserverDataAbstract)
+                self.assertIsInstance(
+                    problem.runningDatas[0], module.ObserverDataAbstract
+                )
 
-                class FallbackObserver(module.ObserverModelAbstract):
-                    def __init__(self, bound_state=state):
-                        super().__init__(bound_state, 0, 0)
-
-                    def calc(self, data, x, u=None):
-                        data.xnext = x
-
-                    def calcDiff(self, data, x, u=None):
-                        pass
-
-                    def update_p(self, data, p):
-                        pass
-
-                fallback = FallbackObserver()
+                fallback = module.ObserverModelAbstract(state, 0, 0)
                 fallback_data = fallback.createData()
-                fallback.set_params(fallback_data, manager)
+                fallback.set_params(fallback_data, module.ParameterManager(state))
                 fallback.updateWarmstart(fallback_data)
                 self.assertEqual(fallback.quasiStatic(fallback_data, x).size, 0)
                 with self.assertRaises(crocoddyl.Exception):

@@ -38,11 +38,6 @@ class ActionParamsProbeTpl
                        const std::size_t np)
       : Base(state, np), sensitivity_calls(0) {}
 
-  void update(const std::shared_ptr<ParamsDataAbstract>& data,
-              const Eigen::Ref<const VectorXs>& p) override {
-    data->p = p;
-  }
-
   void computeParamSensitivity(const std::shared_ptr<ActionDataAbstract>&,
                                const std::shared_ptr<ParamsDataAbstract>&,
                                Eigen::Ref<MatrixXs> dx_dp,
@@ -108,27 +103,11 @@ class DynamicsParamsProbeTpl
                          const std::size_t np, const Scalar scale = Scalar(1))
       : Base(state, np), scale(scale), regressor_calls(0) {}
 
-  void update(const std::shared_ptr<ParamsDataAbstract>& data,
-              const Eigen::Ref<const VectorXs>& p) override {
-    if (static_cast<std::size_t>(p.size()) != this->get_np()) {
-      throw_pretty("Invalid argument: parameter vector has wrong dimension");
-    }
-    data->p = p;
-  }
-
-  void updateBase(const std::shared_ptr<ParamsDataAbstract>& data,
-                  const Eigen::Ref<const VectorXs>& p) {
-    Base::update(data, p);
-  }
-
   void computeJointTorqueRegressor(
       const std::shared_ptr<DynamicsDataAbstract>& data,
-      const std::shared_ptr<ParamsDataAbstract>& params,
-      Eigen::Ref<MatrixXs> dtau_dp, const Eigen::Ref<const VectorXs>& x,
+      const std::shared_ptr<ParamsDataAbstract>&, Eigen::Ref<MatrixXs> dtau_dp,
+      const Eigen::Ref<const VectorXs>& x,
       const Eigen::Ref<const VectorXs>& u) override {
-    if (data == nullptr || params == nullptr) {
-      throw_pretty("Invalid argument: dynamics or parameter data is null");
-    }
     for (std::size_t j = 0; j < this->get_np(); ++j) {
       dtau_dp.col(static_cast<Eigen::Index>(j)) =
           scale * Scalar(j + 1) *
@@ -236,23 +215,16 @@ void test_action_params_model_update_sensitivity_data_and_copy() {
   BOOST_CHECK_EQUAL(params->np, np);
   BOOST_CHECK_EQUAL(params->np_action, np);
   BOOST_CHECK_EQUAL(params->np_dynamics, 0u);
-  const VectorXs p = VectorXs::LinSpaced(np, Scalar(0.2), Scalar(0.6));
-  model.update(params, p);
-  BOOST_CHECK(params->p.isApprox(p));
-
   ActionModel action(nx, nu);
   const std::shared_ptr<crocoddyl::ActionDataAbstractTpl<Scalar> > action_data =
       action.createData();
   const VectorXs x = VectorXs::LinSpaced(nx, Scalar(0.1), Scalar(0.4));
   const VectorXs u = VectorXs::LinSpaced(nu, Scalar(0.5), Scalar(0.6));
-  typename ParamsModel::MatrixXs dx_dp(state->get_ndx(), np);
-  model.computeParamSensitivity(action_data, params, dx_dp, x, u);
+  const auto dx_dp = model.computeParamSensitivity_x(action_data, params, x, u);
   BOOST_CHECK_EQUAL(model.sensitivity_calls, 1u);
+  BOOST_CHECK_EQUAL(dx_dp.rows(), state->get_ndx());
+  BOOST_CHECK_EQUAL(dx_dp.cols(), np);
   BOOST_CHECK(dx_dp.isConstant(x.sum() + u.sum()));
-  const typename ParamsModel::MatrixXs returned_dx_dp =
-      model.computeParamSensitivity_x(action_data, params, x, u);
-  BOOST_CHECK_EQUAL(model.sensitivity_calls, 2u);
-  BOOST_CHECK(returned_dx_dp.isApprox(dx_dp));
 
   ParamsModel copied(model);
   BOOST_CHECK_EQUAL(copied.get_np(), np);
@@ -310,21 +282,20 @@ void test_dynamics_params_model_data_regressor_copy_and_cast() {
   BOOST_CHECK(!model.checkData(std::shared_ptr<ParamsData>()));
 
   const VectorXs p = VectorXs::LinSpaced(np, Scalar(0.2), Scalar(0.6));
-  model.update(params, p);
+  params->p = p;
+  model.update(params, VectorXs::Zero(np));
   BOOST_CHECK(params->p.isApprox(p));
-  model.updateBase(params, VectorXs::Zero(np));
-  BOOST_CHECK(params->p.isApprox(p));
-  BOOST_CHECK_THROW(model.update(params, VectorXs::Zero(np + 1)),
-                    std::exception);
 
   DynamicsDataModelStubTpl<Scalar> dynamics_model(state, np, nu);
   const std::shared_ptr<DynamicsData> dynamics_data =
       std::make_shared<DynamicsData>(&dynamics_model);
   const VectorXs x = VectorXs::LinSpaced(nx, Scalar(0.1), Scalar(0.4));
   const VectorXs u = VectorXs::LinSpaced(nu, Scalar(0.5), Scalar(0.6));
-  typename ParamsModel::MatrixXs dtau_dp(state->get_nv(), np);
-  model.computeJointTorqueRegressor(dynamics_data, params, dtau_dp, x, u);
+  const auto dtau_dp =
+      model.computeJointTorqueRegressor_x(dynamics_data, params, x, u);
   BOOST_CHECK_EQUAL(model.regressor_calls, 1u);
+  BOOST_REQUIRE_EQUAL(dtau_dp.rows(), state->get_nv());
+  BOOST_REQUIRE_EQUAL(dtau_dp.cols(), np);
   for (std::size_t j = 0; j < np; ++j) {
     const VectorXs expected =
         model.scale * Scalar(j + 1) *
@@ -332,13 +303,6 @@ void test_dynamics_params_model_data_regressor_copy_and_cast() {
     BOOST_CHECK(dtau_dp.col(static_cast<Eigen::Index>(j)).isApprox(expected));
   }
   BOOST_CHECK(dynamics_data->dP_dp.isApprox(dtau_dp.colwise().sum()));
-  const typename ParamsModel::MatrixXs returned_dtau_dp =
-      model.computeJointTorqueRegressor_x(dynamics_data, params, x, u);
-  BOOST_CHECK_EQUAL(model.regressor_calls, 2u);
-  BOOST_CHECK(returned_dtau_dp.isApprox(dtau_dp));
-  BOOST_CHECK_THROW(model.computeJointTorqueRegressor(
-                        std::shared_ptr<DynamicsData>(), params, dtau_dp, x, u),
-                    std::exception);
 
   params->active = false;
   DynamicsParamsData copied(*dynamics_params);

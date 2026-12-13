@@ -31,7 +31,6 @@ if(NOT BUILD_STANDALONE_PYTHON_INTERFACE)
       test_cost_sum
       test_constraints
       test_constraint_manager
-      test_implicit_constraints
       test_multiple_implicit_constraints
       test_kinematic_loop
       test_bilateral_contact
@@ -49,7 +48,6 @@ if(NOT BUILD_STANDALONE_PYTHON_INTERFACE)
       test_params
       test_params_data
       test_parameter_manager
-      test_observer_base
       test_integrated_observer_base
       test_observer_euler
       test_observer_rk

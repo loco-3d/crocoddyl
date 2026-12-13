@@ -247,6 +247,21 @@ void test_update_force_and_multiple_scatter() {
       model->get_state()->get_pinocchio()->frames[model->get_id()].parentJoint;
   BOOST_CHECK(
       multiple_data->fext[joint].toVector().isApprox(data->fext.toVector()));
+
+  const Eigen::MatrixXd wrong_df_dx =
+      Eigen::MatrixXd::Zero(df_dx.rows() + 1, df_dx.cols());
+  const Eigen::MatrixXd wrong_df_du =
+      Eigen::MatrixXd::Zero(df_du.rows(), df_du.cols() + 1);
+  BOOST_CHECK_THROW(model->updateForceDiff(data, wrong_df_dx, df_du),
+                    crocoddyl::Exception);
+  BOOST_CHECK_THROW(model->updateForceDiff(data, df_dx, wrong_df_du),
+                    crocoddyl::Exception);
+  model->setZeroForce(data);
+  model->setZeroForceDiff(data);
+  BOOST_CHECK(data->f.toVector().isZero());
+  BOOST_CHECK(data->fext.toVector().isZero());
+  BOOST_CHECK(data->df_dx.isZero());
+  BOOST_CHECK(data->df_du.isZero());
 }
 
 template <typename Scalar>
@@ -350,6 +365,9 @@ void test_copy_cast_and_validation() {
                           model->get_nu(), Eigen::Vector2d::Zero(), mask),
                     crocoddyl::Exception);
   BOOST_CHECK_THROW(model->createData(nullptr), crocoddyl::Exception);
+  BOOST_CHECK_THROW(crocoddyl::ImplicitConstraintDataAbstract(
+                        static_cast<Model*>(nullptr), &pinocchio_data),
+                    crocoddyl::Exception);
   BOOST_CHECK_THROW(
       model->updateForce(data, Eigen::VectorXd::Zero(model->get_nc() + 1)),
       crocoddyl::Exception);

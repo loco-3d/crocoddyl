@@ -17,14 +17,11 @@
 #include "crocoddyl/core/numdiff/dynamics.hpp"
 #include "crocoddyl/core/observer/euler.hpp"
 #include "crocoddyl/core/observer/rk.hpp"
-#include "crocoddyl/core/params/parameter-manager.hpp"
 #include "crocoddyl/multibody/actuations/multibody.hpp"
 #include "crocoddyl/multibody/dynamics/constrained-forward.hpp"
 #include "crocoddyl/multibody/dynamics/constrained-inverse.hpp"
 #include "crocoddyl/multibody/implicit-constraints/bilateral-contact.hpp"
 #include "crocoddyl/multibody/implicit-constraints/multiple-implicit-constraints.hpp"
-#include "crocoddyl/multibody/params/inertial.hpp"
-#include "crocoddyl/multibody/params/log-cholesky.hpp"
 #include "unittest_common.hpp"
 
 using namespace boost::unit_test;
@@ -43,14 +40,9 @@ typedef crocoddyl::DynamicsModelConstrainedInverse
 typedef crocoddyl::ImplicitConstraintModelMultiple
     ImplicitConstraintModelMultiple;
 typedef crocoddyl::ContactModel ContactModel;
-typedef crocoddyl::IntegratedObserverModelAbstract
-    IntegratedObserverModelAbstract;
 typedef crocoddyl::IntegratedObserverDataAbstract
     IntegratedObserverDataAbstract;
 typedef crocoddyl::CostModelSum CostModelSum;
-typedef crocoddyl::ParameterManager ParameterManager;
-typedef crocoddyl::MultibodyInertialParams MultibodyInertialParams;
-typedef crocoddyl::LogCholeskyParametrization LogCholeskyParametrization;
 
 std::shared_ptr<StateMultibody> create_state() {
   std::shared_ptr<pinocchio::Model> model =
@@ -59,32 +51,6 @@ std::shared_ptr<StateMultibody> create_state() {
   model->lowerPositionLimit.template segment<7>(0).fill(-1.);
   model->upperPositionLimit.template segment<7>(0).fill(1.);
   return std::make_shared<StateMultibody>(model);
-}
-
-std::shared_ptr<ParameterManager> create_inertial_params(
-    const std::shared_ptr<StateMultibody>& state) {
-  const std::shared_ptr<LogCholeskyParametrization> parametrization =
-      std::make_shared<LogCholeskyParametrization>();
-  const std::vector<std::string> body_names(
-      state->get_pinocchio()->names.begin() + 1,
-      state->get_pinocchio()->names.begin() + 2);
-  Eigen::VectorXd p_seed(10);
-  p_seed << 0.2, -0.1, 0.15, -0.2, 0.1, -0.25, 0.3, 0.05, -0.08, 0.12;
-  const std::shared_ptr<
-      LogCholeskyParametrization::InertialParametrizationDataAbstract>
-      data = parametrization->createData();
-  Eigen::VectorXd psi(10);
-  parametrization->fromParametrization(data, psi, p_seed);
-  state->get_pinocchio()
-      ->inertias[state->get_pinocchio()->getJointId(body_names[0])] =
-      pinocchio::Inertia::FromDynamicParameters(psi);
-  const std::shared_ptr<MultibodyInertialParams> inertia =
-      std::make_shared<MultibodyInertialParams>(state, parametrization,
-                                                body_names);
-  const std::shared_ptr<ParameterManager> manager =
-      std::make_shared<ParameterManager>(state);
-  manager->addParam("inertia", inertia);
-  return manager;
 }
 
 ContactModel::MaskArray translation_mask() {
@@ -139,111 +105,6 @@ Eigen::MatrixXd expected_contact_noise_projector_recomputed(
   projector.topLeftCorner(nv, nv) = Nc;
   projector.bottomRightCorner(nv, nv) = Nc;
   return projector;
-}
-
-class DummyIntegratedObserverModel : public IntegratedObserverModelAbstract {
- public:
-  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-  CROCODDYL_BASE_DERIVED_CAST(crocoddyl::ActionModelBase,
-                              DummyIntegratedObserverModel)
-
-  typedef Eigen::VectorXd VectorXs;
-
-  DummyIntegratedObserverModel(
-      const std::shared_ptr<crocoddyl::DynamicsModelAbstract>& dynamics,
-      const std::shared_ptr<CostModelSum>& costs)
-      : IntegratedObserverModelAbstract(dynamics, costs, nullptr, 1e-3) {}
-
-  virtual void calc(const std::shared_ptr<crocoddyl::ActionDataAbstract>& data,
-                    const Eigen::Ref<const VectorXs>& x,
-                    const Eigen::Ref<const VectorXs>&) override {
-    data->xnext = x;
-    data->cost = 0.;
-  }
-
-  virtual void calcDiff(
-      const std::shared_ptr<crocoddyl::ActionDataAbstract>& data,
-      const Eigen::Ref<const VectorXs>&,
-      const Eigen::Ref<const VectorXs>&) override {
-    data->Fx.setZero();
-    data->Fu.setZero();
-    data->Fp.setZero();
-    data->Lx.setZero();
-    data->Lu.setZero();
-    data->Lp.setZero();
-    data->Lxx.setZero();
-    data->Lxu.setZero();
-    data->Luu.setZero();
-    data->Lpp.setZero();
-    data->Lpx.setZero();
-    data->Lpu.setZero();
-  }
-};
-
-void test_integrated_observer_base_create_data_and_shared_memory() {
-  const std::shared_ptr<StateMultibody> state = create_state();
-  const std::shared_ptr<ActuationModelAbstract> actuation =
-      std::make_shared<ActuationModelMultibody>(state);
-  const std::shared_ptr<ImplicitConstraintModelMultiple> constraints =
-      std::make_shared<ImplicitConstraintModelMultiple>(state,
-                                                        actuation->get_nu());
-  const std::shared_ptr<DynamicsModelConstrainedForward> dynamics =
-      std::make_shared<DynamicsModelConstrainedForward>(state, actuation,
-                                                        constraints);
-  const std::size_t observer_nu = state->get_ndx() + dynamics->get_nu();
-  const std::shared_ptr<CostModelSum> costs =
-      std::make_shared<CostModelSum>(state, observer_nu);
-  DummyIntegratedObserverModel model(dynamics, costs);
-
-  BOOST_CHECK_EQUAL(model.get_ntau(), actuation->get_nu());
-  BOOST_CHECK_EQUAL(model.get_nu(), observer_nu);
-  BOOST_CHECK_EQUAL(model.get_np(), dynamics->get_np());
-
-  const std::shared_ptr<crocoddyl::ActionDataAbstract> data_base =
-      model.createData();
-  const std::shared_ptr<IntegratedObserverDataAbstract> data =
-      std::dynamic_pointer_cast<IntegratedObserverDataAbstract>(data_base);
-  BOOST_REQUIRE(data != nullptr);
-  BOOST_REQUIRE(data->dynamics != nullptr);
-  BOOST_REQUIRE(data->costs != nullptr);
-  BOOST_REQUIRE(data->dynamics->projection != nullptr);
-  BOOST_CHECK(dynamics->createData()->projection == nullptr);
-
-  crocoddyl::DataCollectorObserver* const shared =
-      dynamic_cast<crocoddyl::DataCollectorObserver*>(data->dynamics->shared);
-  BOOST_REQUIRE(shared != nullptr);
-  BOOST_CHECK(!shared->hasObserverData());
-}
-
-void test_integrated_observer_base_projector_identity_without_constraints() {
-  const std::shared_ptr<StateMultibody> state = create_state();
-  const std::shared_ptr<ActuationModelAbstract> actuation =
-      std::make_shared<ActuationModelMultibody>(state);
-  const std::shared_ptr<ImplicitConstraintModelMultiple> constraints =
-      std::make_shared<ImplicitConstraintModelMultiple>(state,
-                                                        actuation->get_nu());
-  const std::shared_ptr<DynamicsModelConstrainedForward> dynamics =
-      std::make_shared<DynamicsModelConstrainedForward>(state, actuation,
-                                                        constraints);
-  const std::shared_ptr<CostModelSum> costs = std::make_shared<CostModelSum>(
-      state, state->get_ndx() + dynamics->get_nu());
-  DummyIntegratedObserverModel model(dynamics, costs);
-  const std::shared_ptr<IntegratedObserverDataAbstract> data =
-      std::dynamic_pointer_cast<IntegratedObserverDataAbstract>(
-          model.createData());
-  BOOST_REQUIRE(data != nullptr);
-
-  const Eigen::VectorXd x = state->rand();
-  const Eigen::VectorXd w = Eigen::VectorXd::Random(state->get_ndx());
-  const Eigen::VectorXd u = Eigen::VectorXd::Zero(dynamics->get_nu());
-  dynamics->calc(data->dynamics, x, u);
-
-  dynamics->calcNoiseProjection(*data->dynamics, x, w);
-  dynamics->calcDiffNoiseProjection(*data->dynamics, x, w);
-  const auto& projection = *data->dynamics->projection;
-  BOOST_CHECK(projection.N.isIdentity(1e-12));
-  BOOST_CHECK(projection.wc.isApprox(w, 1e-12));
-  BOOST_CHECK(projection.dwc_dx.isZero(1e-12));
 }
 
 void check_projection_derivatives(crocoddyl::DynamicsModelAbstract& dynamics,
@@ -439,72 +300,13 @@ void test_integrated_observer_base_inverse_projector_recomputes_kkt() {
   check_projection_derivatives(*dynamics, x, u, w, projection.dwc_dx);
 }
 
-void test_integrated_observer_base_set_params_resizes_data() {
-  const std::shared_ptr<StateMultibody> state = create_state();
-  const std::shared_ptr<ActuationModelAbstract> actuation =
-      std::make_shared<ActuationModelMultibody>(state);
-  const std::shared_ptr<ImplicitConstraintModelMultiple> constraints =
-      std::make_shared<ImplicitConstraintModelMultiple>(state,
-                                                        actuation->get_nu());
-  const std::shared_ptr<DynamicsModelConstrainedForward> dynamics =
-      std::make_shared<DynamicsModelConstrainedForward>(state, actuation,
-                                                        constraints);
-  const std::shared_ptr<CostModelSum> costs = std::make_shared<CostModelSum>(
-      state, state->get_ndx() + dynamics->get_nu());
-  DummyIntegratedObserverModel model(dynamics, costs);
-  const std::shared_ptr<IntegratedObserverDataAbstract> data =
-      std::dynamic_pointer_cast<IntegratedObserverDataAbstract>(
-          model.createData());
-  BOOST_REQUIRE(data != nullptr);
-
-  const std::shared_ptr<ParameterManager> params =
-      create_inertial_params(state);
-  model.set_params(data, params);
-
-  BOOST_CHECK_EQUAL(model.get_np(), params->get_np());
-  BOOST_CHECK_EQUAL(static_cast<std::size_t>(data->Fp.cols()),
-                    params->get_np());
-  BOOST_CHECK_EQUAL(static_cast<std::size_t>(data->Ep.cols()),
-                    params->get_np());
-  BOOST_CHECK_EQUAL(static_cast<std::size_t>(data->dynamics->Fp.cols()),
-                    params->get_np());
-}
-
-void test_integrated_observer_base_update_tau_propagates_to_dynamics() {
-  const std::shared_ptr<StateMultibody> state = create_state();
-  const std::shared_ptr<ActuationModelAbstract> actuation =
-      std::make_shared<ActuationModelMultibody>(state);
-  const std::shared_ptr<ImplicitConstraintModelMultiple> constraints =
-      std::make_shared<ImplicitConstraintModelMultiple>(state,
-                                                        actuation->get_nu());
-  const std::shared_ptr<DynamicsModelConstrainedForward> dynamics =
-      std::make_shared<DynamicsModelConstrainedForward>(state, actuation,
-                                                        constraints);
-  const std::shared_ptr<CostModelSum> costs = std::make_shared<CostModelSum>(
-      state, state->get_ndx() + dynamics->get_nu());
-  DummyIntegratedObserverModel model(dynamics, costs);
-
-  Eigen::VectorXd tau = Eigen::VectorXd::Random(actuation->get_nu());
-  model.update_tau(tau);
-  BOOST_CHECK(model.get_tau_meas().isApprox(tau));
-  BOOST_CHECK(dynamics->get_tau_meas().isApprox(tau));
-}
-
 }  // namespace
 
 void register_unit_tests() {
   framework::master_test_suite().add(BOOST_TEST_CASE(
-      &test_integrated_observer_base_create_data_and_shared_memory));
-  framework::master_test_suite().add(BOOST_TEST_CASE(
-      &test_integrated_observer_base_projector_identity_without_constraints));
-  framework::master_test_suite().add(BOOST_TEST_CASE(
       &test_integrated_observer_base_projector_uses_active_contacts));
   framework::master_test_suite().add(BOOST_TEST_CASE(
       &test_integrated_observer_base_inverse_projector_recomputes_kkt));
-  framework::master_test_suite().add(
-      BOOST_TEST_CASE(&test_integrated_observer_base_set_params_resizes_data));
-  framework::master_test_suite().add(BOOST_TEST_CASE(
-      &test_integrated_observer_base_update_tau_propagates_to_dynamics));
 }
 
 bool init_function() {

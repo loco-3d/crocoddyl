@@ -214,11 +214,17 @@ void test_observer_euler_calc_matches_manual_discretization() {
       std::dynamic_pointer_cast<IntegratedObserverDataEuler>(
           model->createData());
   BOOST_REQUIRE(data != nullptr);
+  BOOST_REQUIRE(data->dynamics != nullptr);
+  BOOST_CHECK(data->dynamics->projection != nullptr);
   const crocoddyl::DataCollectorObserver* shared =
       dynamic_cast<const crocoddyl::DataCollectorObserver*>(
           data->dynamics->shared);
   BOOST_REQUIRE(shared != nullptr);
   BOOST_CHECK(shared->hasObserverData());
+  BOOST_CHECK(shared->xnext == &data->xnext);
+  BOOST_CHECK(shared->int_Fx == &data->Fx);
+  BOOST_CHECK(shared->int_Fu == &data->Fu);
+  BOOST_CHECK(shared->int_Fp == &data->Fp);
   BOOST_CHECK(shared->dissipative_E == &data->dissipative_E);
   BOOST_CHECK(shared->Ex == &data->Ex);
   BOOST_CHECK(shared->Eu == &data->Eu);
@@ -236,6 +242,7 @@ void test_observer_euler_calc_matches_manual_discretization() {
       std::dynamic_pointer_cast<DynamicsDataConstrainedForward>(
           dynamics->createData());
   BOOST_REQUIRE(dyn_data != nullptr);
+  BOOST_CHECK(dyn_data->projection == nullptr);
   dynamics->calc(dyn_data, x, w.tail(dynamics->get_nu()));
 
   const std::size_t nv = state->get_nv();
@@ -417,7 +424,12 @@ void test_observer_euler_parameter_derivatives() {
   const Eigen::VectorXd tau =
       Eigen::VectorXd::Random(dynamics->get_actuation()->get_nu());
 
+  BOOST_CHECK(model->get_tau_meas().isZero());
+  BOOST_CHECK_THROW(model->update_tau(Eigen::VectorXd::Zero(tau.size() + 1)),
+                    crocoddyl::Exception);
   model->update_tau(tau);
+  BOOST_CHECK(model->get_tau_meas().isApprox(tau));
+  BOOST_CHECK(dynamics->get_tau_meas().isApprox(tau));
   model_nd.update_tau(tau);
   model->update_p(data, p);
   model_nd.update_p(data_nd, p);
@@ -585,6 +597,24 @@ void test_observer_euler_calc_diff_no_malloc_with_parameter_constraints() {
   }
 }
 
+void test_observer_euler_attaches_parameters_to_existing_data() {
+  std::shared_ptr<DynamicsModelConstrainedForward> dynamics;
+  const auto model = create_model(dynamics);
+  const auto state =
+      std::static_pointer_cast<StateMultibody>(model->get_state());
+  const auto data = std::dynamic_pointer_cast<IntegratedObserverDataEuler>(
+      model->createData());
+  BOOST_REQUIRE(data != nullptr);
+  BOOST_REQUIRE_EQUAL(data->Fp.cols(), 0);
+
+  const auto params = create_inertial_params(state);
+  model->set_params(data, params);
+  BOOST_CHECK_EQUAL(model->get_np(), params->get_np());
+  BOOST_CHECK_EQUAL(data->Fp.cols(), params->get_np());
+  BOOST_CHECK_EQUAL(data->Ep.cols(), params->get_np());
+  BOOST_CHECK_EQUAL(data->dynamics->Fp.cols(), params->get_np());
+}
+
 void test_integrated_observer_create_data_reuses_external_params_manager() {
   std::shared_ptr<DynamicsModelConstrainedForward> dynamics;
   std::shared_ptr<ParameterManager> params;
@@ -701,6 +731,8 @@ void register_unit_tests() {
       &test_observer_constraint_parameter_derivatives_propagate));
   framework::master_test_suite().add(BOOST_TEST_CASE(
       &test_observer_euler_calc_diff_no_malloc_with_parameter_constraints));
+  framework::master_test_suite().add(BOOST_TEST_CASE(
+      &test_observer_euler_attaches_parameters_to_existing_data));
   framework::master_test_suite().add(BOOST_TEST_CASE(
       &test_integrated_observer_create_data_reuses_external_params_manager));
   framework::master_test_suite().add(BOOST_TEST_CASE(

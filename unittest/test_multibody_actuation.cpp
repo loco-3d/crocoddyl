@@ -19,6 +19,7 @@
 #include "crocoddyl/multibody/actuations/joint-friction.hpp"
 #include "crocoddyl/multibody/actuations/joint-thruster.hpp"
 #include "crocoddyl/multibody/actuations/multibody.hpp"
+#include "crocoddyl/multibody/dynamics/constrained-forward.hpp"
 #include "crocoddyl/multibody/params/actuation.hpp"
 #include "unittest_common.hpp"
 
@@ -26,45 +27,8 @@ using namespace boost::unit_test;
 
 namespace {
 
-template <typename _Scalar>
-class DynamicsDataProbeTpl
-    : public crocoddyl::DynamicsModelAbstractTpl<_Scalar> {
- public:
-  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-  CROCODDYL_DERIVED_CAST(crocoddyl::DynamicsModelBase, DynamicsDataProbeTpl)
-
-  typedef _Scalar Scalar;
-  typedef crocoddyl::DynamicsModelAbstractTpl<Scalar> Base;
-  typedef typename Base::DynamicsDataAbstract DynamicsDataAbstract;
-  typedef typename Base::StateAbstract StateAbstract;
-  typedef typename Base::VectorXs VectorXs;
-
-  DynamicsDataProbeTpl(std::shared_ptr<StateAbstract> state,
-                       const std::size_t nu)
-      : Base(state, crocoddyl::DynamicsType::ContinuousControl, 0, nu) {}
-
-  void calc(const std::shared_ptr<DynamicsDataAbstract>& data,
-            const Eigen::Ref<const VectorXs>&,
-            const Eigen::Ref<const VectorXs>&) override {
-    data->vdot.setZero();
-  }
-
-  void calcDiff_xu(const std::shared_ptr<DynamicsDataAbstract>& data,
-                   const Eigen::Ref<const VectorXs>&,
-                   const Eigen::Ref<const VectorXs>&) override {
-    data->Fx.setZero();
-    data->Fu.setZero();
-  }
-
-  template <typename NewScalar>
-  DynamicsDataProbeTpl<NewScalar> cast() const {
-    return DynamicsDataProbeTpl<NewScalar>(
-        this->get_state()->template cast<NewScalar>(), this->get_nu());
-  }
-};
-
 template <typename Scalar>
-std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar> > createState() {
+std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar>> createState() {
   typedef crocoddyl::StateMultibodyTpl<Scalar> StateMultibody;
   std::shared_ptr<pinocchio::Model> model =
       std::make_shared<pinocchio::Model>();
@@ -77,8 +41,8 @@ std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar> > createState() {
 
 template <typename Scalar>
 pinocchio::JointIndex firstActuatedJoint(
-    const std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar> >& state) {
-  const std::shared_ptr<pinocchio::ModelTpl<Scalar> >& pin_model =
+    const std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar>>& state) {
+  const std::shared_ptr<pinocchio::ModelTpl<Scalar>>& pin_model =
       state->get_pinocchio();
   return pin_model->existJointName("root_joint")
              ? pin_model->getJointId("root_joint") + 1
@@ -87,8 +51,8 @@ pinocchio::JointIndex firstActuatedJoint(
 
 template <typename Scalar>
 pinocchio::JointIndex firstSingleDofActuatedJoint(
-    const std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar> >& state) {
-  const std::shared_ptr<pinocchio::ModelTpl<Scalar> >& pin_model =
+    const std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar>>& state) {
+  const std::shared_ptr<pinocchio::ModelTpl<Scalar>>& pin_model =
       state->get_pinocchio();
   const pinocchio::JointIndex first_joint = firstActuatedJoint(state);
   for (pinocchio::JointIndex jid = first_joint;
@@ -149,7 +113,7 @@ void check_fixed_smoothing_friction_parity(
 }
 
 template <typename Scalar>
-std::vector<crocoddyl::ThrusterTpl<Scalar> > createThrusters() {
+std::vector<crocoddyl::ThrusterTpl<Scalar>> createThrusters() {
   typedef crocoddyl::ThrusterTpl<Scalar> Thruster;
   typedef pinocchio::SE3Tpl<Scalar> SE3;
 
@@ -179,10 +143,10 @@ std::vector<crocoddyl::ThrusterTpl<Scalar> > createThrusters() {
 }
 
 template <typename Scalar>
-std::vector<std::shared_ptr<crocoddyl::JointDynamicsModelAbstractTpl<Scalar> > >
+std::vector<std::shared_ptr<crocoddyl::JointDynamicsModelAbstractTpl<Scalar>>>
 createThrusterActuationJoints(
-    const std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar> >& state,
-    const std::vector<crocoddyl::ThrusterTpl<Scalar> >& thrusters) {
+    const std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar>>& state,
+    const std::vector<crocoddyl::ThrusterTpl<Scalar>>& thrusters) {
   typedef crocoddyl::JointDynamicsModelAbstractTpl<Scalar>
       JointDynamicsModelAbstract;
   typedef crocoddyl::JointDynamicsModelIdentityTpl<Scalar>
@@ -190,11 +154,11 @@ createThrusterActuationJoints(
   typedef crocoddyl::JointDynamicsModelThrusterTpl<Scalar>
       JointDynamicsModelThruster;
 
-  const std::shared_ptr<pinocchio::ModelTpl<Scalar> >& pin_model =
+  const std::shared_ptr<pinocchio::ModelTpl<Scalar>>& pin_model =
       state->get_pinocchio();
   const pinocchio::JointIndex root_joint_id =
       pin_model->getJointId("root_joint");
-  std::vector<std::shared_ptr<JointDynamicsModelAbstract> > joints;
+  std::vector<std::shared_ptr<JointDynamicsModelAbstract>> joints;
   joints.reserve(static_cast<std::size_t>(pin_model->njoints) - 1);
   joints.push_back(std::make_shared<JointDynamicsModelThruster>(thrusters));
   for (pinocchio::JointIndex jid = root_joint_id + 1;
@@ -302,7 +266,7 @@ void test_partial_joint_selection() {
   const std::shared_ptr<pinocchio::Model> pin_model = state->get_pinocchio();
   const pinocchio::JointIndex joint_id = firstActuatedJoint(state);
   const auto& joint = pin_model->joints[joint_id];
-  std::vector<std::shared_ptr<JointDynamicsModelAbstract> > joints;
+  std::vector<std::shared_ptr<JointDynamicsModelAbstract>> joints;
   joints.push_back(std::make_shared<JointIdentityModel>(
       joint_id, static_cast<std::size_t>(joint.nq()),
       static_cast<std::size_t>(joint.nv())));
@@ -535,7 +499,7 @@ void test_actuation_multibody_params_friction() {
       std::make_shared<JointFrictionModel>(
           joint_id, static_cast<std::size_t>(joint.nq()), mu,
           crocoddyl::JointFrictionType::CoulombViscous);
-  std::vector<std::shared_ptr<JointDynamicsModelAbstract> > joints;
+  std::vector<std::shared_ptr<JointDynamicsModelAbstract>> joints;
   joints.push_back(friction);
   std::shared_ptr<ActuationModelMultibody> actuation =
       std::make_shared<ActuationModelMultibody>(state, joints);
@@ -595,7 +559,7 @@ void test_actuation_multibody_params_fixed_smoothing_friction() {
           joint_id, static_cast<std::size_t>(joint.nq()), mu,
           crocoddyl::JointFrictionType::CoulombViscousFixedSmoothing, false,
           fixed_smoothing);
-  std::vector<std::shared_ptr<JointDynamicsModelAbstract> > joints;
+  std::vector<std::shared_ptr<JointDynamicsModelAbstract>> joints;
   joints.push_back(friction);
   std::shared_ptr<ActuationModelMultibody> actuation =
       std::make_shared<ActuationModelMultibody>(state, joints);
@@ -626,9 +590,12 @@ void test_actuation_multibody_params_fixed_smoothing_friction() {
 
   const Eigen::VectorXd x = state->rand();
   const Eigen::VectorXd u = Eigen::VectorXd::Random(actuation->get_nu());
-  DynamicsDataProbeTpl<double> dynamics(state, actuation->get_nu());
-  const std::shared_ptr<crocoddyl::DynamicsDataAbstract> dynamics_data =
-      dynamics.createData();
+  const auto constraints =
+      std::make_shared<crocoddyl::ImplicitConstraintModelMultiple>(
+          state, actuation->get_nu());
+  crocoddyl::DynamicsModelConstrainedForward dynamics(state, actuation,
+                                                      constraints);
+  const auto dynamics_data = dynamics.createData();
   Eigen::MatrixXd dtau_dp(state->get_nv(), manager->get_np_dynamics());
   manager->calcDiff_dynamics(data_base, dynamics_data, dtau_dp, x, u);
 
@@ -650,7 +617,7 @@ void test_actuation_multibody_params_thruster() {
 
   std::shared_ptr<StateMultibody> state = createState<double>();
   const std::vector<crocoddyl::Thruster> thrusters = createThrusters<double>();
-  std::vector<std::shared_ptr<JointDynamicsModelAbstract> > joints =
+  std::vector<std::shared_ptr<JointDynamicsModelAbstract>> joints =
       createThrusterActuationJoints(state, thrusters);
   std::shared_ptr<JointThrusterModel> thruster =
       std::dynamic_pointer_cast<JointThrusterModel>(joints.front());
@@ -944,7 +911,7 @@ void test_multibody_parameter_layout_manager_and_copy() {
   const std::shared_ptr<Friction> friction = std::make_shared<Friction>(
       joint_id, static_cast<std::size_t>(joint.nq()), mu,
       crocoddyl::JointFrictionType::CoulombViscous);
-  std::vector<std::shared_ptr<JointModel> > joints(1, friction);
+  std::vector<std::shared_ptr<JointModel>> joints(1, friction);
   const std::shared_ptr<Actuation> actuation =
       std::make_shared<Actuation>(state, joints);
   const std::shared_ptr<ActuationData> actuation_data =
@@ -953,13 +920,13 @@ void test_multibody_parameter_layout_manager_and_copy() {
   BOOST_CHECK_EQUAL(actuation_data->joint[joint_id].size(), 1);
 
   const std::shared_ptr<Params> params = std::make_shared<Params>(actuation);
-  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar> > base_data =
+  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar>> base_data =
       params->createData();
   const std::shared_ptr<ParamsData> data =
       std::dynamic_pointer_cast<ParamsData>(base_data);
   BOOST_REQUIRE(data != nullptr);
   BOOST_CHECK(std::dynamic_pointer_cast<
-                  crocoddyl::DynamicsParamsDataAbstractTpl<Scalar> >(
+                  crocoddyl::DynamicsParamsDataAbstractTpl<Scalar>>(
                   base_data) != nullptr);
   BOOST_CHECK_EQUAL(data->np_action, 0);
   BOOST_CHECK_EQUAL(data->np_dynamics, 3);
@@ -980,9 +947,12 @@ void test_multibody_parameter_layout_manager_and_copy() {
   BOOST_CHECK_EQUAL(manager.get_np(), 0);
   manager.changeParamStatus("actuation", true);
   BOOST_CHECK_EQUAL(manager.get_np(), 3);
-  DynamicsDataProbeTpl<Scalar> dynamics(state, actuation->get_nu());
-  const std::shared_ptr<crocoddyl::DynamicsDataAbstractTpl<Scalar> >
-      dynamics_data = dynamics.createData();
+  const auto constraints =
+      std::make_shared<crocoddyl::ImplicitConstraintModelMultipleTpl<Scalar>>(
+          state, actuation->get_nu());
+  crocoddyl::DynamicsModelConstrainedForwardTpl<Scalar> dynamics(
+      state, actuation, constraints);
+  const auto dynamics_data = dynamics.createData();
   const VectorXs x = state->rand();
   const VectorXs u = VectorXs::Constant(actuation->get_nu(), Scalar(0.3));
   typename ParameterManager::MatrixXs dtau_dp(state->get_nv(),
@@ -1036,7 +1006,7 @@ void test_hot_paths_no_allocation() {
   const auto& joint = state->get_pinocchio()->joints[joint_id];
   VectorXs mu(3);
   mu << Scalar(-1.2), Scalar(0.7), Scalar(-1.5);
-  std::vector<std::shared_ptr<JointModel> > joints;
+  std::vector<std::shared_ptr<JointModel>> joints;
   joints.push_back(std::make_shared<Friction>(
       joint_id, static_cast<std::size_t>(joint.nq()), mu,
       crocoddyl::JointFrictionType::CoulombViscous));
@@ -1044,7 +1014,7 @@ void test_hot_paths_no_allocation() {
       std::make_shared<Actuation>(state, joints);
   const std::shared_ptr<ActuationData> data = actuation->createData();
   Params params(actuation);
-  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar> > params_data =
+  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar>> params_data =
       params.createData();
   const VectorXs x = state->rand();
   const VectorXs u = VectorXs::Constant(1, Scalar(0.3));
