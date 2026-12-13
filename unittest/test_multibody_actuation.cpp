@@ -481,61 +481,6 @@ void test_joint_thruster_model() {
   BOOST_CHECK(data->u.isApprox(data->Mtau * tau));
 }
 
-void test_actuation_multibody_params_friction() {
-  typedef crocoddyl::StateMultibody StateMultibody;
-  typedef crocoddyl::ActuationModelMultibody ActuationModelMultibody;
-  typedef crocoddyl::ActuationMultibodyParams ActuationMultibodyParams;
-  typedef crocoddyl::ActuationMultibodyParamsData ActuationMultibodyParamsData;
-  typedef crocoddyl::JointDynamicsModelAbstract JointDynamicsModelAbstract;
-  typedef crocoddyl::JointDynamicsModelFriction JointFrictionModel;
-
-  std::shared_ptr<StateMultibody> state = createState<double>();
-  const std::shared_ptr<pinocchio::Model> pin_model = state->get_pinocchio();
-  const pinocchio::JointIndex joint_id = firstSingleDofActuatedJoint(state);
-  const auto& joint = pin_model->joints[joint_id];
-  Eigen::VectorXd mu(3);
-  mu << std::log(0.15), std::log(3.), std::log(0.2);
-  std::shared_ptr<JointFrictionModel> friction =
-      std::make_shared<JointFrictionModel>(
-          joint_id, static_cast<std::size_t>(joint.nq()), mu,
-          crocoddyl::JointFrictionType::CoulombViscous);
-  std::vector<std::shared_ptr<JointDynamicsModelAbstract>> joints;
-  joints.push_back(friction);
-  std::shared_ptr<ActuationModelMultibody> actuation =
-      std::make_shared<ActuationModelMultibody>(state, joints);
-  ActuationMultibodyParams params(actuation);
-  const std::shared_ptr<crocoddyl::ParamsDataAbstract> data_base =
-      params.createData();
-  const std::shared_ptr<ActuationMultibodyParamsData> data =
-      std::dynamic_pointer_cast<ActuationMultibodyParamsData>(data_base);
-
-  BOOST_CHECK_EQUAL(params.get_np(), 3);
-  BOOST_CHECK(params.checkData(data_base));
-  BOOST_CHECK(data != nullptr);
-
-  Eigen::VectorXd p(3);
-  p << std::log(0.25), std::log(4.5), std::log(0.6);
-  params.update(data_base, p);
-  BOOST_CHECK(data->p.isApprox(p));
-  BOOST_CHECK(data->gamma.isApprox(friction->get_parameters()));
-  BOOST_CHECK(data->dgamma_dp.isApprox(
-      friction->get_parameters().asDiagonal().toDenseMatrix()));
-
-  const Eigen::VectorXd x = state->rand();
-  const Eigen::VectorXd u = Eigen::VectorXd::Random(actuation->get_nu());
-  Eigen::MatrixXd dtau_dp(state->get_nv(), params.get_np());
-  params.computeJointTorqueRegressor(
-      std::shared_ptr<crocoddyl::DynamicsDataAbstract>(), data_base, dtau_dp, x,
-      u);
-
-  Eigen::MatrixXd expected = Eigen::MatrixXd::Zero(state->get_nv(), 3);
-  friction->computeJointTorqueRegressor(
-      expected.block(joint.idx_v(), 0, joint.nv(), 3),
-      x.segment(joint.idx_q(), joint.nq()),
-      x.segment(state->get_nq() + joint.idx_v(), joint.nv()), u);
-  BOOST_CHECK(dtau_dp.isApprox(expected));
-}
-
 void test_actuation_multibody_params_fixed_smoothing_friction() {
   typedef crocoddyl::StateMultibody StateMultibody;
   typedef crocoddyl::ActuationModelMultibody ActuationModelMultibody;
@@ -693,88 +638,84 @@ template <typename Scalar>
 void test_all_friction_modes_and_errors() {
   typedef crocoddyl::JointDynamicsModelFrictionTpl<Scalar> Model;
   typedef crocoddyl::JointDynamicsDataAbstractTpl<Scalar> Data;
-  typedef Eigen::Matrix<Scalar, Eigen::Dynamic, 1> VectorXs;
-  typedef Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic> MatrixXs;
+  typedef typename Model::VectorXs VectorXs;
+  typedef typename Model::MatrixXs MatrixXs;
+  using crocoddyl::JointFrictionType;
 
-  const crocoddyl::JointFrictionType types[] = {
-      crocoddyl::JointFrictionType::Coulomb,
-      crocoddyl::JointFrictionType::Viscous,
-      crocoddyl::JointFrictionType::Stribeck,
-      crocoddyl::JointFrictionType::CoulombViscous,
-      crocoddyl::JointFrictionType::CoulombStribeck,
-      crocoddyl::JointFrictionType::ViscousStribeck,
-      crocoddyl::JointFrictionType::Full,
-      crocoddyl::JointFrictionType::CoulombFixedSmoothing,
-      crocoddyl::JointFrictionType::StribeckFixedSmoothing,
-      crocoddyl::JointFrictionType::CoulombViscousFixedSmoothing,
-      crocoddyl::JointFrictionType::CoulombStribeckFixedSmoothing,
-      crocoddyl::JointFrictionType::ViscousStribeckFixedSmoothing,
-      crocoddyl::JointFrictionType::FullFixedSmoothing};
-  const std::size_t np[] = {2, 1, 2, 3, 4, 3, 6, 1, 0, 2, 1, 1, 3};
-  const std::size_t ns[] = {0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 3, 2, 3};
+  struct FrictionCase {
+    JointFrictionType type;
+    Eigen::Index np;
+    Eigen::Index ns;
+  };
+  const FrictionCase cases[] = {
+      {JointFrictionType::Coulomb, 2, 0},
+      {JointFrictionType::Viscous, 1, 0},
+      {JointFrictionType::Stribeck, 2, 0},
+      {JointFrictionType::CoulombViscous, 3, 0},
+      {JointFrictionType::CoulombStribeck, 4, 0},
+      {JointFrictionType::ViscousStribeck, 3, 0},
+      {JointFrictionType::Full, 6, 0},
+      {JointFrictionType::CoulombFixedSmoothing, 1, 1},
+      {JointFrictionType::StribeckFixedSmoothing, 0, 2},
+      {JointFrictionType::CoulombViscousFixedSmoothing, 2, 1},
+      {JointFrictionType::CoulombStribeckFixedSmoothing, 1, 3},
+      {JointFrictionType::ViscousStribeckFixedSmoothing, 1, 2},
+      {JointFrictionType::FullFixedSmoothing, 3, 3}};
   const VectorXs q = VectorXs::Zero(1);
   const VectorXs v = VectorXs::Constant(1, Scalar(0.37));
   const VectorXs u = VectorXs::Constant(1, Scalar(0.61));
   const VectorXs no_control(0);
-  const VectorXs tau = VectorXs::Constant(1, Scalar(-0.2));
   const Scalar disturbance =
       std::is_same<Scalar, float>::value ? Scalar(1e-3) : Scalar(1e-6);
   const Scalar tolerance =
       std::is_same<Scalar, float>::value ? Scalar(5e-3) : Scalar(5e-6);
+  const VectorXs v_plus = v.array() + disturbance;
+  const VectorXs v_minus = v.array() - disturbance;
 
-  for (std::size_t i = 0; i < 13; ++i) {
-    VectorXs mu(static_cast<Eigen::Index>(np[i]));
+  for (const FrictionCase& test : cases) {
+    BOOST_TEST_INFO_SCOPE("Friction type " << static_cast<int>(test.type));
+    VectorXs mu(test.np);
     for (Eigen::Index j = 0; j < mu.size(); ++j) {
       mu[j] = Scalar(0.15) + Scalar(0.07) * Scalar(j);
     }
-    VectorXs smoothing(static_cast<Eigen::Index>(ns[i]));
+    VectorXs smoothing(test.ns);
     for (Eigen::Index j = 0; j < smoothing.size(); ++j) {
       smoothing[j] = Scalar(0.4) + Scalar(0.1) * Scalar(j);
     }
-    Model active = ns[i] == 0 ? Model(3, 1, mu, types[i], false)
-                              : Model(3, 1, mu, types[i], false, smoothing);
-    BOOST_CHECK_EQUAL(active.get_np(), np[i]);
+    Model active(3, 1, mu, test.type, false, smoothing);
+    BOOST_REQUIRE_EQUAL(active.get_np(), static_cast<std::size_t>(test.np));
     BOOST_CHECK_EQUAL(active.get_nu(), 1);
     const std::shared_ptr<Data> data = active.createData();
     active.calc(data, q, v, u);
     active.calcDiff(data, q, v, u);
 
-    VectorXs v_plus = v;
-    VectorXs v_minus = v;
-    v_plus[0] += disturbance;
-    v_minus[0] -= disturbance;
-    const std::shared_ptr<Data> velocity_plus = active.createData();
-    const std::shared_ptr<Data> velocity_minus = active.createData();
-    active.calc(velocity_plus, q, v_plus, u);
-    active.calc(velocity_minus, q, v_minus, u);
+    Model model_plus(active);
+    Model model_minus(active);
+    const std::shared_ptr<Data> data_plus = model_plus.createData();
+    const std::shared_ptr<Data> data_minus = model_minus.createData();
+    model_plus.calc(data_plus, q, v_plus, u);
+    model_minus.calc(data_minus, q, v_minus, u);
     const Scalar numerical_dtau_dv =
-        (velocity_plus->tau[0] - velocity_minus->tau[0]) /
-        (Scalar(2) * disturbance);
+        (data_plus->tau[0] - data_minus->tau[0]) / (Scalar(2) * disturbance);
     BOOST_CHECK_SMALL(
         static_cast<double>(data->dtau_dv(0, 0) - numerical_dtau_dv),
         static_cast<double>(tolerance));
 
-    MatrixXs regressor(1, static_cast<Eigen::Index>(np[i]));
+    MatrixXs regressor(1, test.np);
     active.computeJointTorqueRegressor(regressor, q, v, u);
-    MatrixXs numerical_regressor(1, static_cast<Eigen::Index>(np[i]));
-    MatrixXs numerical_dgamma(static_cast<Eigen::Index>(np[i]),
-                              static_cast<Eigen::Index>(np[i]));
-    for (Eigen::Index j = 0; j < static_cast<Eigen::Index>(np[i]); ++j) {
+    MatrixXs numerical_regressor(1, test.np);
+    MatrixXs numerical_dgamma(test.np, test.np);
+    for (Eigen::Index j = 0; j < test.np; ++j) {
       VectorXs p_plus = mu;
       VectorXs p_minus = mu;
       p_plus[j] += disturbance;
       p_minus[j] -= disturbance;
-      Model model_plus(active);
-      Model model_minus(active);
       model_plus.set_parameters(p_plus);
       model_minus.set_parameters(p_minus);
-      const std::shared_ptr<Data> parameter_plus = model_plus.createData();
-      const std::shared_ptr<Data> parameter_minus = model_minus.createData();
-      model_plus.calc(parameter_plus, q, v, u);
-      model_minus.calc(parameter_minus, q, v, u);
+      model_plus.calc(data_plus, q, v, u);
+      model_minus.calc(data_minus, q, v, u);
       numerical_regressor.col(j) =
-          (parameter_plus->tau - parameter_minus->tau) /
-          (Scalar(2) * disturbance);
+          (data_plus->tau - data_minus->tau) / (Scalar(2) * disturbance);
       numerical_dgamma.col(j) =
           (model_plus.get_parameters() - model_minus.get_parameters()) /
           (Scalar(2) * disturbance);
@@ -782,71 +723,33 @@ void test_all_friction_modes_and_errors() {
     BOOST_CHECK_SMALL(
         static_cast<double>((regressor + numerical_regressor).norm()),
         static_cast<double>(tolerance));
-    MatrixXs dgamma_dp(static_cast<Eigen::Index>(np[i]),
-                       static_cast<Eigen::Index>(np[i]));
+    MatrixXs dgamma_dp(test.np, test.np);
     active.updateParametrizationDerivative(dgamma_dp);
     BOOST_CHECK_SMALL(
         static_cast<double>((dgamma_dp - numerical_dgamma).norm()),
         static_cast<double>(tolerance));
 
-    Model passive = ns[i] == 0 ? Model(3, 1, mu, types[i], true)
-                               : Model(3, 1, mu, types[i], true, smoothing);
+    Model passive(3, 1, mu, test.type, true, smoothing);
     BOOST_CHECK(passive.get_passive());
     BOOST_CHECK_EQUAL(passive.get_nu(), 0);
     const std::shared_ptr<Data> passive_data = passive.createData();
     passive.calc(passive_data, q, v, no_control);
     passive.calcDiff(passive_data, q, v, no_control);
-    const std::shared_ptr<Data> passive_velocity_plus = passive.createData();
-    const std::shared_ptr<Data> passive_velocity_minus = passive.createData();
-    passive.calc(passive_velocity_plus, q, v_plus, no_control);
-    passive.calc(passive_velocity_minus, q, v_minus, no_control);
-    const Scalar passive_numerical_dtau_dv =
-        (passive_velocity_plus->tau[0] - passive_velocity_minus->tau[0]) /
-        (Scalar(2) * disturbance);
-    BOOST_CHECK_SMALL(static_cast<double>(passive_data->dtau_dv(0, 0) -
-                                          passive_numerical_dtau_dv),
-                      static_cast<double>(tolerance));
-    MatrixXs passive_regressor(1, static_cast<Eigen::Index>(np[i]));
-    MatrixXs passive_numerical_regressor(1, static_cast<Eigen::Index>(np[i]));
+    BOOST_CHECK((data->tau - passive_data->tau).isApprox(u));
+    BOOST_CHECK(passive_data->dtau_dv.isApprox(data->dtau_dv));
+    BOOST_CHECK_EQUAL(passive_data->dtau_du.cols(), 0);
+    MatrixXs passive_regressor(1, test.np);
     passive.computeJointTorqueRegressor(passive_regressor, q, v, no_control);
-    for (Eigen::Index j = 0; j < static_cast<Eigen::Index>(np[i]); ++j) {
-      VectorXs p_plus = mu;
-      VectorXs p_minus = mu;
-      p_plus[j] += disturbance;
-      p_minus[j] -= disturbance;
-      Model model_plus(passive);
-      Model model_minus(passive);
-      model_plus.set_parameters(p_plus);
-      model_minus.set_parameters(p_minus);
-      const std::shared_ptr<Data> parameter_plus = model_plus.createData();
-      const std::shared_ptr<Data> parameter_minus = model_minus.createData();
-      model_plus.calc(parameter_plus, q, v, no_control);
-      model_minus.calc(parameter_minus, q, v, no_control);
-      passive_numerical_regressor.col(j) =
-          (parameter_plus->tau - parameter_minus->tau) /
-          (Scalar(2) * disturbance);
-    }
-    BOOST_CHECK_SMALL(
-        static_cast<double>(
-            (passive_regressor + passive_numerical_regressor).norm()),
-        static_cast<double>(tolerance));
-    BOOST_CHECK_SMALL(
-        static_cast<double>((passive_regressor - regressor).norm()),
-        static_cast<double>(tolerance));
-    BOOST_CHECK(passive_data->dtau_du.cols() == 0);
+    BOOST_CHECK(passive_regressor.isApprox(regressor));
 
-    active.commands(data, q, v, tau);
-    BOOST_CHECK(data->tau.allFinite());
-    BOOST_CHECK(data->friction.allFinite());
-    BOOST_CHECK(data->dtau_dv.allFinite());
-    BOOST_CHECK(data->u.allFinite());
+    active.commands(data, q, v, data->tau);
+    BOOST_CHECK(data->u.isApprox(u));
   }
 
-  BOOST_CHECK_THROW(
-      Model(3, 1, VectorXs::Zero(1), crocoddyl::JointFrictionType::Full),
-      std::exception);
+  BOOST_CHECK_THROW(Model(3, 1, VectorXs::Zero(1), JointFrictionType::Full),
+                    std::exception);
   Model model(3, 1, VectorXs::Constant(1, Scalar(0.2)),
-              crocoddyl::JointFrictionType::Viscous);
+              JointFrictionType::Viscous);
   const std::shared_ptr<Data> data = model.createData();
   BOOST_CHECK_THROW(model.calc(data, VectorXs::Zero(2), v, u), std::exception);
   BOOST_CHECK_THROW(model.calc(data, q, VectorXs::Zero(2), u), std::exception);
@@ -901,7 +804,8 @@ void test_multibody_parameter_layout_manager_and_copy() {
   typedef crocoddyl::JointDynamicsModelFrictionTpl<Scalar> Friction;
   typedef crocoddyl::ParameterManagerTpl<Scalar> ParameterManager;
   typedef crocoddyl::ParameterDataManagerTpl<Scalar> ParameterDataManager;
-  typedef Eigen::Matrix<Scalar, Eigen::Dynamic, 1> VectorXs;
+  typedef typename ParameterManager::VectorXs VectorXs;
+  typedef typename ParameterManager::MatrixXs MatrixXs;
 
   const std::shared_ptr<StateMultibody> state = createState<Scalar>();
   const pinocchio::JointIndex joint_id = firstSingleDofActuatedJoint(state);
@@ -920,28 +824,26 @@ void test_multibody_parameter_layout_manager_and_copy() {
   BOOST_CHECK_EQUAL(actuation_data->joint[joint_id].size(), 1);
 
   const std::shared_ptr<Params> params = std::make_shared<Params>(actuation);
-  const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar>> base_data =
-      params->createData();
+  ParameterManager manager(state);
+  manager.addParam("actuation", params);
+  const std::shared_ptr<ParameterDataManager> manager_data =
+      manager.createData();
+  const auto& base_data = manager_data->dynamics_params.at("actuation");
   const std::shared_ptr<ParamsData> data =
       std::dynamic_pointer_cast<ParamsData>(base_data);
   BOOST_REQUIRE(data != nullptr);
-  BOOST_CHECK(std::dynamic_pointer_cast<
-                  crocoddyl::DynamicsParamsDataAbstractTpl<Scalar>>(
-                  base_data) != nullptr);
+  BOOST_CHECK(params->checkData(base_data));
   BOOST_CHECK_EQUAL(data->np_action, 0);
   BOOST_CHECK_EQUAL(data->np_dynamics, 3);
 
   VectorXs p(3);
   p << Scalar(-0.9), Scalar(0.8), Scalar(-1.1);
-  params->update(base_data, p);
+  manager.update(manager_data, p);
   BOOST_CHECK(data->p.isApprox(p));
   BOOST_CHECK(data->gamma.isApprox(friction->get_parameters()));
+  BOOST_CHECK(data->dgamma_dp.isApprox(
+      friction->get_parameters().asDiagonal().toDenseMatrix()));
 
-  ParameterManager manager(state);
-  manager.addParam("actuation", params);
-  const std::shared_ptr<ParameterDataManager> manager_data =
-      manager.createData();
-  manager.update(manager_data, p);
   BOOST_CHECK_EQUAL(manager.get_np(), 3);
   manager.changeParamStatus("actuation", false);
   BOOST_CHECK_EQUAL(manager.get_np(), 0);
@@ -953,12 +855,18 @@ void test_multibody_parameter_layout_manager_and_copy() {
   crocoddyl::DynamicsModelConstrainedForwardTpl<Scalar> dynamics(
       state, actuation, constraints);
   const auto dynamics_data = dynamics.createData();
-  const VectorXs x = state->rand();
+  VectorXs x = state->zero();
+  x[state->get_nq() + joint.idx_v()] = Scalar(0.37);
   const VectorXs u = VectorXs::Constant(actuation->get_nu(), Scalar(0.3));
-  typename ParameterManager::MatrixXs dtau_dp(state->get_nv(),
-                                              manager.get_np_dynamics());
+  MatrixXs dtau_dp(state->get_nv(), manager.get_np_dynamics());
   manager.calcDiff_dynamics(manager_data, dynamics_data, dtau_dp, x, u);
-  BOOST_CHECK(dtau_dp.allFinite());
+
+  MatrixXs expected = MatrixXs::Zero(state->get_nv(), 3);
+  friction->computeJointTorqueRegressor(
+      expected.block(joint.idx_v(), 0, joint.nv(), 3),
+      x.segment(joint.idx_q(), joint.nq()),
+      x.segment(state->get_nq() + joint.idx_v(), joint.nv()), u);
+  BOOST_CHECK(dtau_dp.isApprox(expected));
 
   ParamsData copied(*data);
   copied.gamma.setZero();
@@ -1059,8 +967,6 @@ void register_unit_tests() {
       BOOST_TEST_CASE(&test_partial_joint_selection));
   boost::unit_test::framework::master_test_suite().add(
       BOOST_TEST_CASE(&test_joint_thruster_model));
-  boost::unit_test::framework::master_test_suite().add(
-      BOOST_TEST_CASE(&test_actuation_multibody_params_friction));
   boost::unit_test::framework::master_test_suite().add(BOOST_TEST_CASE(
       &test_actuation_multibody_params_fixed_smoothing_friction));
   boost::unit_test::framework::master_test_suite().add(
