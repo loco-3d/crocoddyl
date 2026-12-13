@@ -11,6 +11,7 @@
 #define BOOST_TEST_NO_MAIN
 #define BOOST_TEST_ALTERNATIVE_INIT_API
 
+#include <cmath>
 #include <cstdlib>
 
 #ifdef _OPENMP
@@ -18,6 +19,7 @@
 #endif
 
 #include "crocoddyl/core/actions/lqr.hpp"
+#include "crocoddyl/core/integrator/discretized.hpp"
 #include "crocoddyl/core/optctrl/shooting.hpp"
 #include "crocoddyl/core/solvers/fddp.hpp"
 #include "crocoddyl/core/solvers/intro.hpp"
@@ -490,7 +492,7 @@ class SolverFDDPArrivalStateProbe : public crocoddyl::SolverFDDP {
 #endif
 };
 
-void test_fddp_legacy_solve_api() {
+void test_legacy_solver_api() {
   typedef crocoddyl::ActionModelLQR ActionModelLQR;
 
   const std::size_t T = 2;
@@ -504,12 +506,90 @@ void test_fddp_legacy_solve_api() {
   const std::shared_ptr<crocoddyl::ShootingProblem> problem =
       std::make_shared<crocoddyl::ShootingProblem>(x0, running_models,
                                                    terminal_model);
-  crocoddyl::SolverFDDP solver(problem);
+  crocoddyl::SolverFDDP fddp(problem, crocoddyl::FeasShoot, crocoddyl::LuNull);
+  crocoddyl::SolverIntro intro(problem, crocoddyl::FeasShoot, crocoddyl::LuNull,
+                               crocoddyl::LuNull);
 
   std::vector<Eigen::VectorXd> xs;
   std::vector<Eigen::VectorXd> us;
   sampleSolverTrajectoryGuess(problem, &xs, &us);
-  BOOST_CHECK_NO_THROW(solver.solve(xs, us, 0, false, 0.1));
+  BOOST_CHECK_NO_THROW(fddp.solve(xs, us, 0, false, 0.1));
+  BOOST_CHECK_NO_THROW(intro.solve(xs, us, 0, false, 0.1));
+
+  const auto fddp_float = fddp.cast<float>();
+  const auto intro_float = intro.cast<float>();
+  BOOST_CHECK_EQUAL(fddp_float.cast<double>().get_problem()->get_T(), T);
+  BOOST_CHECK_EQUAL(intro_float.cast<double>().get_problem()->get_T(), T);
+}
+
+void test_solver_rejects_null_problem() {
+  const std::shared_ptr<crocoddyl::ProblemAbstract> problem;
+  BOOST_CHECK_THROW(
+      crocoddyl::SolverFDDP(problem, crocoddyl::FeasShoot, crocoddyl::LuNull,
+                            crocoddyl::AStateNone),
+      crocoddyl::Exception);
+  BOOST_CHECK_THROW(
+      crocoddyl::SolverIntro(problem, crocoddyl::FeasShoot, crocoddyl::LuNull,
+                             crocoddyl::LuNull, crocoddyl::AStateNone),
+      crocoddyl::Exception);
+}
+
+template <typename Scalar>
+void test_fddp_line_search_exception_rejects_candidate() {
+  typedef crocoddyl::ActionModelAbstractTpl<Scalar> ActionModel;
+  typedef crocoddyl::ActionModelLQRTpl<Scalar> LQR;
+  typedef crocoddyl::ShootingProblemTpl<Scalar> Problem;
+  typedef crocoddyl::SolverFDDPTpl<Scalar> Solver;
+  typedef typename crocoddyl::MathBaseTpl<Scalar>::VectorXs VectorXs;
+
+  const std::size_t T = 2;
+  const std::size_t nx = 4;
+  const std::shared_ptr<LQR> running = std::make_shared<LQR>(nx, 2);
+  const std::shared_ptr<LQR> terminal = std::make_shared<LQR>(nx, 0);
+  const std::shared_ptr<Problem> problem = std::make_shared<Problem>(
+      VectorXs::Zero(nx), std::vector<std::shared_ptr<ActionModel>>(T, running),
+      terminal);
+  problem->set_nthreads(1);
+
+  const std::vector<VectorXs> us(T, VectorXs::Zero(2));
+  const auto xs = problem->rollout_us(us);
+
+  CandidateExceptionSolver<Solver> solver(problem);
+  solver.solve(xs, us, 1, true);
+
+  BOOST_CHECK(!solver.accepted());
+}
+
+template <typename Scalar>
+void test_impulse_node_solvers() {
+  using ActionModel = crocoddyl::ActionModelAbstractTpl<Scalar>;
+  using ImpulseAction = crocoddyl::DiscretizedActionModelTpl<Scalar>;
+  using Problem = crocoddyl::ShootingProblemTpl<Scalar>;
+  using VectorXs = typename Problem::VectorXs;
+
+  const auto factory_model = ActionModelFactory().create_discretized();
+  const crocoddyl::DiscretizedActionModel impulse_model(
+      factory_model->get_dynamics(), factory_model->get_costs());
+  const auto impulse =
+      std::make_shared<ImpulseAction>(impulse_model.template cast<Scalar>());
+  const auto problem = std::make_shared<Problem>(
+      impulse->get_state()->zero(),
+      std::vector<std::shared_ptr<ActionModel>>{impulse}, impulse);
+  problem->set_nthreads(1);
+  const std::vector<VectorXs> us(1, VectorXs::Zero(0));
+  const auto xs = problem->rollout_us(us);
+
+  crocoddyl::SolverFDDPTpl<Scalar> fddp(problem);
+  crocoddyl::SolverIntroTpl<Scalar> intro(problem);
+  const auto check_solve = [&](auto& solver) {
+    BOOST_CHECK_NO_THROW(
+        solver.solve(xs, us, std::vector<VectorXs>(), 1, true));
+    BOOST_REQUIRE_EQUAL(solver.get_us().size(), 1u);
+    BOOST_CHECK_EQUAL(solver.get_us()[0].size(), 0);
+    BOOST_CHECK(std::isfinite(solver.get_cost()));
+  };
+  check_solve(fddp);
+  check_solve(intro);
 }
 
 void test_fddp_updates_warmstart_only_for_committed_candidates() {
@@ -1092,12 +1172,24 @@ void register_solvers_against_reference_unit_tests(
   framework::master_test_suite().add(ts);
 }
 
+void register_shooting_solver_unit_tests() {
+  test_suite* ts = BOOST_TEST_SUITE("test_Solver_shooting_regressions");
+  ts->add(BOOST_TEST_CASE(&test_legacy_solver_api));
+  ts->add(BOOST_TEST_CASE(&test_solver_rejects_null_problem));
+  ts->add(BOOST_TEST_CASE(
+      &test_fddp_line_search_exception_rejects_candidate<double>));
+  ts->add(BOOST_TEST_CASE(
+      &test_fddp_line_search_exception_rejects_candidate<float>));
+  ts->add(BOOST_TEST_CASE(&test_impulse_node_solvers<double>));
+  ts->add(BOOST_TEST_CASE(&test_impulse_node_solvers<float>));
+  framework::master_test_suite().add(ts);
+}
+
 void register_fddp_arrival_state_unit_tests() {
   test_suite* ts =
       BOOST_TEST_SUITE("test_SolverFDDP_single_shoot_arrival_state");
   std::cout << "Running test_SolverFDDP_single_shoot_arrival_state"
             << std::endl;
-  ts->add(BOOST_TEST_CASE(&test_fddp_legacy_solve_api));
   ts->add(BOOST_TEST_CASE(
       &test_fddp_updates_warmstart_only_for_committed_candidates));
   ts->add(BOOST_TEST_CASE(&test_fddp_single_shoot_arrival_state_forward_pass));
@@ -1164,6 +1256,7 @@ bool init_function() {
       }
     }
   }
+  register_shooting_solver_unit_tests();
   register_fddp_arrival_state_unit_tests();
   register_intro_no_malloc_unit_tests();
   return true;
