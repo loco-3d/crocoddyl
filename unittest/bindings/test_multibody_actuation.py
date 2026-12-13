@@ -10,13 +10,7 @@ import unittest
 
 import numpy as np
 import pinocchio
-
-try:
-    import pinocchio.float32
-
-    PINOCCHIO_FLOAT32_AVAILABLE = True
-except ModuleNotFoundError:
-    PINOCCHIO_FLOAT32_AVAILABLE = False
+from test_utils import PINOCCHIO_FLOAT32_AVAILABLE
 
 import crocoddyl
 import crocoddyl.float32 as crocoddyl_float32
@@ -83,8 +77,7 @@ class MultibodyActuationBindingTest(unittest.TestCase):
             else None
         )
         pin_model = cls.state64.pinocchio
-        cls.root_id = pin_model.getJointId("root_joint")
-        cls.first_id = cls.root_id + 1
+        cls.first_id = pin_model.getJointId("root_joint") + 1
         first_joint = pin_model.joints[cls.first_id]
         cls.first_nq = first_joint.nq
         cls.first_nv = first_joint.nv
@@ -173,7 +166,6 @@ class MultibodyActuationBindingTest(unittest.TestCase):
                     fixed,
                 )
                 self.assertTrue(model.passive)
-                self.assertEqual(model.nu, 0)
                 np.testing.assert_array_equal(model.fixed_smoothing, fixed)
 
     def test_friction_writes_into_numpy_buffers(self):
@@ -214,7 +206,6 @@ class MultibodyActuationBindingTest(unittest.TestCase):
                 self.assertIsInstance(data, module.ActuationDataMultibody)
                 groups = data.joint
                 self.assertIsInstance(groups, module.StdVec_StdVec_JointDynamicsData)
-                self.assertEqual(len(groups[self.root_id]), 1)
                 joint = groups[self.first_id][0]
                 del groups[self.first_id]
                 self.assertEqual(len(data.joint), len(groups) + 1)

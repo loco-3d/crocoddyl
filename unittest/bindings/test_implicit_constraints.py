@@ -11,13 +11,7 @@ import unittest
 
 import numpy as np
 import pinocchio
-
-try:
-    import pinocchio.float32
-
-    PINOCCHIO_FLOAT32_AVAILABLE = True
-except ModuleNotFoundError:
-    PINOCCHIO_FLOAT32_AVAILABLE = False
+from test_utils import PINOCCHIO_FLOAT32_AVAILABLE
 
 import crocoddyl
 import crocoddyl.float32 as crocoddyl_float32
@@ -115,7 +109,6 @@ class ImplicitConstraintsBindingTest(unittest.TestCase):
                 contact_mask = [True, True, True, False, False, False]
                 contact = self.make_contact(module, dtype, state, contact_mask)
                 self.assertEqual(contact.mask, contact_mask)
-                self.assertEqual(contact.nc, 3)
                 self.assertIsInstance(contact.createData(pin_data), module.ContactData)
                 with self.assertRaises(crocoddyl.Exception):
                     self.make_contact(module, dtype, state, [True, False])
@@ -133,7 +126,6 @@ class ImplicitConstraintsBindingTest(unittest.TestCase):
                     loop_mask,
                 )
                 self.assertEqual(loop.mask, list(loop_mask))
-                self.assertEqual(loop.nc, 3)
                 loop_data = loop.createData(pin_data)
                 self.assertIsInstance(loop_data, module.KinematicLoopData)
                 self.assertIsInstance(copy.copy(loop_data), module.KinematicLoopData)

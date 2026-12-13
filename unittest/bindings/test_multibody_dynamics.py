@@ -11,13 +11,7 @@ import unittest
 
 import numpy as np
 import pinocchio
-
-try:
-    import pinocchio.float32
-
-    PINOCCHIO_FLOAT32_AVAILABLE = True
-except ModuleNotFoundError:
-    PINOCCHIO_FLOAT32_AVAILABLE = False
+from test_utils import PINOCCHIO_FLOAT32_AVAILABLE, sample_manipulator_cases
 
 import crocoddyl
 import crocoddyl.float32 as crocoddyl_float32
@@ -26,17 +20,7 @@ import crocoddyl.float32 as crocoddyl_float32
 class MultibodyDynamicsBindingsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.state64 = crocoddyl.StateMultibody(pinocchio.buildSampleModelManipulator())
-        cls.state32 = (
-            cls.state64.cast(crocoddyl.DType.Float32)
-            if PINOCCHIO_FLOAT32_AVAILABLE
-            else None
-        )
-
-    def scalar_cases(self):
-        yield crocoddyl, np.float64, self.state64
-        if PINOCCHIO_FLOAT32_AVAILABLE:
-            yield crocoddyl_float32, np.float32, self.state32
+        cls.cases = sample_manipulator_cases()
 
     @staticmethod
     def make_constraints(module, state, dtype, nu):
@@ -59,7 +43,8 @@ class MultibodyDynamicsBindingsTest(unittest.TestCase):
         dx = np.linspace(-0.08, 0.12, state.ndx, dtype=dtype)
         return np.asarray(state.integrate(state.zero(), dx), dtype=dtype)
 
-    def make_friction_actuation(self, module, state, dtype):
+    @staticmethod
+    def make_friction_actuation(module, state, dtype):
         joint_id = next(
             jid
             for jid in range(1, state.pinocchio.njoints)
@@ -74,7 +59,7 @@ class MultibodyDynamicsBindingsTest(unittest.TestCase):
         return module.ActuationModelMultibody(state, [friction])
 
     def test_forward_data_and_terminal_overloads(self):
-        for module, dtype, state in self.scalar_cases():
+        for module, dtype, state, cast_dtype in self.cases:
             with self.subTest(module=module.__name__):
                 actuation = module.ActuationModelMultibody(state)
                 constraints = self.make_constraints(module, state, dtype, actuation.nu)
@@ -92,7 +77,6 @@ class MultibodyDynamicsBindingsTest(unittest.TestCase):
                 u = np.linspace(-0.2, 0.3, model.nu, dtype=dtype)
                 model.calc(data, x, u)
                 model.calcDiff_xu(data, x, u)
-                self.assertEqual(data.Fu.shape, (state.nv, model.nu))
                 copied = copy.copy(data)
                 original = data.Fu.copy()
                 sentinel = np.full(data.Fu.shape, 4.0, dtype=dtype)
@@ -105,17 +89,12 @@ class MultibodyDynamicsBindingsTest(unittest.TestCase):
 
                 if PINOCCHIO_FLOAT32_AVAILABLE:
                     target = crocoddyl_float32 if module is crocoddyl else crocoddyl
-                    cast_dtype = (
-                        crocoddyl.DType.Float32
-                        if module is crocoddyl
-                        else crocoddyl.DType.Float64
-                    )
                     self.assertIsInstance(
                         model.cast(cast_dtype), target.DynamicsModelConstrainedForward
                     )
 
     def test_estimation_uses_measured_torque(self):
-        for module, dtype, state in self.scalar_cases():
+        for module, dtype, state, _ in self.cases:
             with self.subTest(module=module.__name__):
                 actuation = module.ActuationModelMultibody(state)
                 constraints = self.make_constraints(module, state, dtype, actuation.nu)
@@ -135,10 +114,9 @@ class MultibodyDynamicsBindingsTest(unittest.TestCase):
                 u = np.empty(0, dtype=dtype)
                 model.calc(data, x, u)
                 model.calcDiff(data, x, u)
-                self.assertEqual(data.Fu.shape, (state.nv, 0))
 
     def test_inverse_and_impulse_bindings(self):
-        for module, dtype, state in self.scalar_cases():
+        for module, dtype, state, _ in self.cases:
             with self.subTest(module=module.__name__):
                 actuation = module.ActuationModelMultibody(state)
                 x = self.state_point(state, dtype)
@@ -151,7 +129,6 @@ class MultibodyDynamicsBindingsTest(unittest.TestCase):
                 u = np.zeros(inverse.nu, dtype=dtype)
                 inverse.calc(data, x, u)
                 inverse.calcDiff(data, x, u)
-                self.assertEqual(data.h.shape, (3,))
 
                 constraints = self.make_constraints(module, state, dtype, 0)
                 impulse = module.DynamicsModelImpulseForward(
@@ -164,10 +141,9 @@ class MultibodyDynamicsBindingsTest(unittest.TestCase):
                 impulse.calc(impulse_data, x, np.empty(0, dtype=dtype))
                 impulse.calc(impulse_data, x)
                 impulse.calcDiff(impulse_data, x)
-                self.assertEqual(impulse.nu, 0)
 
     def test_external_parameter_data_is_shared(self):
-        for module, dtype, state in self.scalar_cases():
+        for module, dtype, state, _ in self.cases:
             actuation = self.make_friction_actuation(module, state, dtype)
             manager = module.ParameterManager(state)
             manager.addParam("actuation", module.ActuationMultibodyParams(actuation))

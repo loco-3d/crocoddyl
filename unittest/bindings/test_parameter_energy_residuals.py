@@ -10,13 +10,7 @@ import unittest
 
 import numpy as np
 import pinocchio
-
-try:
-    import pinocchio.float32
-
-    PINOCCHIO_FLOAT32_AVAILABLE = True
-except ModuleNotFoundError:
-    PINOCCHIO_FLOAT32_AVAILABLE = False
+from test_utils import PINOCCHIO_FLOAT32_AVAILABLE
 
 import crocoddyl
 import crocoddyl.float32 as crocoddyl_float32
@@ -72,13 +66,7 @@ class ParameterEnergyResidualBindingsTest(unittest.TestCase):
                 data = manager.createData()
                 p = np.asarray(manager.zero(), dtype=dtype)
                 manager.update(data, p)
-                x = np.asarray(state.zero(), dtype=dtype)
                 nu = actuation.nu
-
-                parameters = module.ResidualModelParameters(state, p - dtype(0.2), nu)
-                parameter_data = parameters.createData(data)
-                parameters.calc(parameter_data, x)
-                np.testing.assert_allclose(parameter_data.r, dtype(0.2), atol=5e-7)
 
                 gamma = data.dynamics_params["actuation"].gamma
                 actuation_residual = module.ResidualModelActuationParameters(

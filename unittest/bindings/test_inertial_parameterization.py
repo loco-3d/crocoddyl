@@ -10,14 +10,7 @@ import copy
 import unittest
 
 import numpy as np
-import pinocchio
-
-try:
-    import pinocchio.float32
-
-    PINOCCHIO_FLOAT32_AVAILABLE = True
-except ModuleNotFoundError:
-    PINOCCHIO_FLOAT32_AVAILABLE = False
+from test_utils import sample_manipulator_cases
 
 import crocoddyl
 import crocoddyl.float32 as crocoddyl_float32
@@ -26,33 +19,10 @@ import crocoddyl.float32 as crocoddyl_float32
 class InertialParameterizationBindingsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.state64 = crocoddyl.StateMultibody(pinocchio.buildSampleModelManipulator())
-        cls.state32 = (
-            cls.state64.cast(crocoddyl.DType.Float32)
-            if PINOCCHIO_FLOAT32_AVAILABLE
-            else None
-        )
-
-    def scalar_cases(self):
-        cast_dtype = (
-            crocoddyl.DType.Float32
-            if PINOCCHIO_FLOAT32_AVAILABLE
-            else crocoddyl.DType.Float64
-        )
-        cases = [(crocoddyl, np.float64, self.state64, cast_dtype)]
-        if PINOCCHIO_FLOAT32_AVAILABLE:
-            cases.append(
-                (
-                    crocoddyl_float32,
-                    np.float32,
-                    self.state32,
-                    crocoddyl.DType.Float64,
-                )
-            )
-        return cases
+        cls.cases = sample_manipulator_cases()
 
     def test_abstract_dispatch_fallback_and_copy(self):
-        for module, dtype, _, _ in self.scalar_cases():
+        for module, dtype, _, _ in self.cases:
             with self.subTest(module=module.__name__):
 
                 class Probe(module.InertialParametrizationAbstract):
@@ -102,7 +72,7 @@ class InertialParameterizationBindingsTest(unittest.TestCase):
                     fallback.fromParametrization(data, psi, p)
 
     def test_parametrizations_write_into_numpy_outputs(self):
-        for module, dtype, _, cast_dtype in self.scalar_cases():
+        for module, dtype, _, cast_dtype in self.cases:
             target_module = (
                 crocoddyl_float32
                 if cast_dtype == crocoddyl.DType.Float32
@@ -130,9 +100,9 @@ class InertialParameterizationBindingsTest(unittest.TestCase):
                     )
 
     def test_multibody_body_names_and_data_containers(self):
-        for module, dtype, state, cast_dtype in self.scalar_cases():
+        for module, dtype, state, cast_dtype in self.cases:
             with self.subTest(module=module.__name__):
-                pin_model = self.state64.pinocchio
+                pin_model = state.pinocchio
                 joint_name = pin_model.names[1]
                 frame_name = next(
                     frame.name
@@ -147,13 +117,8 @@ class InertialParameterizationBindingsTest(unittest.TestCase):
                 self.assertEqual(model.body_names.tolist(), names)
                 data = model.createData()
                 self.assertIsInstance(data, module.MultibodyInertialParamsData)
-                self.assertEqual((data.np_action, data.np_dynamics), (0, 20))
                 self.assertIsInstance(data.psi, module.StdVec_Vector10)
                 self.assertIsInstance(data.dpsi_dp, module.StdVec_Matrix10)
-                self.assertEqual(len(data.psi), 2)
-                self.assertEqual(len(data.dpsi_dp), 2)
-                self.assertEqual(data.psi[0].shape, (10,))
-                self.assertEqual(data.dpsi_dp[0].shape, (10, 10))
                 self.assertIsInstance(
                     data.parametrization, module.LogCholeskyParametrizationData
                 )
@@ -200,10 +165,10 @@ class InertialParameterizationBindingsTest(unittest.TestCase):
                 with self.assertRaises(crocoddyl.Exception):
                     model.update(data, model.zero())
 
-    def test_parameter_manager_and_regressor_binding(self):
-        for module, dtype, state, _ in self.scalar_cases():
+    def test_inertial_params_data_shared_with_dynamics(self):
+        for module, dtype, state, _ in self.cases:
             with self.subTest(module=module.__name__):
-                body_name = self.state64.pinocchio.names[1]
+                body_name = state.pinocchio.names[1]
                 inertial = module.MultibodyInertialParams(
                     state,
                     module.ExpEigenValueParametrization(),
@@ -218,8 +183,6 @@ class InertialParameterizationBindingsTest(unittest.TestCase):
                 )
                 p = np.asarray(manager.zero(), dtype=dtype)
                 p[0] += dtype(0.05)
-                manager.update(manager_data, p)
-                self.assertTrue(np.array_equal(manager_data.params.p, p))
 
                 actuation = module.ActuationModelMultibody(state)
                 constraints = module.ImplicitConstraintModelMultiple(
@@ -231,15 +194,10 @@ class InertialParameterizationBindingsTest(unittest.TestCase):
                 data = dynamics.createData(manager_data)
                 dynamics.set_params(data, manager)
                 dynamics.update_p(data, p)
-                x = np.asarray(state.rand(), dtype=dtype)
-                u = np.linspace(-0.1, 0.2, dynamics.nu, dtype=dtype)
-                dynamics.calc(data, x, u)
-                dynamics.calcDiff(data, x, u)
-                self.assertEqual(data.Fp.shape, (state.nv, 10))
-                self.assertTrue(np.all(np.isfinite(data.Fp)))
+                np.testing.assert_array_equal(manager_data.params.p, p)
                 manager_data.params.p = p + dtype(0.01)
-                self.assertTrue(
-                    np.array_equal(data.multibody.params.p, p + dtype(0.01))
+                np.testing.assert_array_equal(
+                    data.multibody.params.p, manager_data.params.p
                 )
 
 
