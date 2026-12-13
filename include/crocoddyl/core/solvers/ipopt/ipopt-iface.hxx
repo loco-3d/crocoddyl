@@ -288,16 +288,10 @@ void IpoptInterfaceTpl<Scalar>::evaluate(const Ipopt::Number* x, bool new_x,
     }
   };
   // Parameter phases and constraint managers can share mutable model data.
-#ifdef CROCODDYL_WITH_MULTITHREADING
-  if (hasObjectiveHessian() && problem_->get_nthreads() > 1) {
-#pragma omp parallel for num_threads(problem_->get_nthreads())
-    for (std::size_t t = 0; t < T; ++t) evaluateNode(t);
-    evaluateNode(T);
-  } else
-#endif
-  {
-    for (std::size_t t = 0; t <= T; ++t) evaluateNode(t);
-  }
+  const std::size_t nthreads =
+      hasObjectiveHessian() ? problem_->get_nthreads() : 1;
+  parallelFor(0, T, nthreads, evaluateNode);
+  evaluateNode(T);
 
   const auto& phase_models = problem_->get_paramsModel();
   const auto& phase_datas = problem_->get_paramsData();

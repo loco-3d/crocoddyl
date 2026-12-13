@@ -300,12 +300,9 @@ Scalar ShootingProblemTpl<Scalar>::calc(const std::vector<VectorXs>& xs,
   }
   START_PROFILER("ShootingProblem::calc");
 
-#ifdef CROCODDYL_WITH_MULTITHREADING
-#pragma omp parallel for num_threads(this->nthreads_)
-#endif
-  for (std::size_t i = 0; i < T_; ++i) {
+  parallelFor(0, T_, this->get_nthreads(), [&](const std::size_t i) {
     running_models_[i]->calc(running_datas_[i], xs[i], us[i]);
-  }
+  });
   terminal_model_->calc(terminal_data_, xs.back());
 
   cost_ = Scalar(0.);
@@ -335,12 +332,9 @@ Scalar ShootingProblemTpl<Scalar>::calcDiff(const std::vector<VectorXs>& xs,
   }
   START_PROFILER("ShootingProblem::calcDiff");
 
-#ifdef CROCODDYL_WITH_MULTITHREADING
-#pragma omp parallel for num_threads(this->nthreads_)
-#endif
-  for (std::size_t i = 0; i < T_; ++i) {
+  parallelFor(0, T_, this->get_nthreads(), [&](const std::size_t i) {
     running_models_[i]->calcDiff(running_datas_[i], xs[i], us[i]);
-  }
+  });
   terminal_model_->calcDiff(terminal_data_, xs.back());
 
   cost_ = Scalar(0.);
@@ -403,12 +397,9 @@ void ShootingProblemTpl<Scalar>::quasiStatic(std::vector<VectorXs>& us,
                                     std::to_string(T_) + ")");
   }
 
-#ifdef CROCODDYL_WITH_MULTITHREADING
-#pragma omp parallel for num_threads(this->nthreads_)
-#endif
-  for (std::size_t i = 0; i < T_; ++i) {
+  parallelFor(0, T_, this->get_nthreads(), [&](const std::size_t i) {
     running_models_[i]->quasiStatic(running_datas_[i], us[i], xs[i]);
-  }
+  });
 }
 
 template <typename Scalar>

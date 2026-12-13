@@ -280,10 +280,7 @@ void SolverIntroTpl<Scalar>::calcLuNullDir() {
       problem_->get_runningModels();
   const std::vector<std::shared_ptr<ActionDataAbstract>>& datas =
       problem_->get_runningDatas();
-#ifdef CROCODDYL_WITH_MULTITHREADING
-#pragma omp parallel for num_threads(problem_->get_nthreads())
-#endif
-  for (std::size_t t = 0; t < T; ++t) {
+  parallelFor(0, T, problem_->get_nthreads(), [&](const std::size_t t) {
     const std::shared_ptr<ActionModelAbstract>& model = models[t];
     const std::shared_ptr<ActionDataAbstract>& data = datas[t];
     if (model->get_nu() > 0 && model->get_nh() > 0) {
@@ -310,7 +307,7 @@ void SolverIntroTpl<Scalar>::calcLuNullDir() {
         Pz_[t].noalias() = Y * Ps_[t];
       }
     }
-  }
+  });
   STOP_PROFILER("SolverIntro::calcLuNullDir");
 }
 
@@ -322,10 +319,7 @@ void SolverIntroTpl<Scalar>::calcQrNullDir() {
       problem_->get_runningModels();
   const std::vector<std::shared_ptr<ActionDataAbstract>>& datas =
       problem_->get_runningDatas();
-#ifdef CROCODDYL_WITH_MULTITHREADING
-#pragma omp parallel for num_threads(problem_->get_nthreads())
-#endif
-  for (std::size_t t = 0; t < T; ++t) {
+  parallelFor(0, T, problem_->get_nthreads(), [&](const std::size_t t) {
     const std::shared_ptr<ActionModelAbstract>& model = models[t];
     const std::shared_ptr<ActionDataAbstract>& data = datas[t];
     if (model->get_nu() > 0 && model->get_nh() > 0) {
@@ -350,7 +344,7 @@ void SolverIntroTpl<Scalar>::calcQrNullDir() {
         Pz_[t].noalias() = Y * Ps_[t];
       }
     }
-  }
+  });
   STOP_PROFILER("SolverIntro::calcQrNullDir");
 }
 

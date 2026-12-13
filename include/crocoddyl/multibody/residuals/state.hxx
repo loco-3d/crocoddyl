@@ -105,20 +105,18 @@ void ResidualModelStateTpl<Scalar>::calcCostDiff(
     typedef Eigen::Block<MatrixXs> MatrixBlock;
     for (pinocchio::JointIndex i = 1;
          i < (pinocchio::JointIndex)pin_model_->njoints; ++i) {
-      const MatrixBlock& RxBlock =
-          rdata->Rx.block(pin_model_->idx_vs[i], pin_model_->idx_vs[i],
-                          pin_model_->nvs[i], pin_model_->nvs[i]);
-      cdata->Lx.segment(pin_model_->idx_vs[i], pin_model_->nvs[i]).noalias() =
-          RxBlock.transpose() *
-          adata->Ar.segment(pin_model_->idx_vs[i], pin_model_->nvs[i]);
-      cdata->Lxx
-          .block(pin_model_->idx_vs[i], pin_model_->idx_vs[i],
-                 pin_model_->nvs[i], pin_model_->nvs[i])
-          .noalias() = RxBlock.transpose() *
-                       adata->Arr.diagonal()
-                           .segment(pin_model_->idx_vs[i], pin_model_->nvs[i])
-                           .asDiagonal() *
-                       RxBlock;
+      const std::size_t idx = pin_model_->idx_vs[i];
+      const std::size_t nvi = pin_model_->nvs[i];
+      const MatrixBlock& RxBlock = rdata->Rx.block(idx, idx, nvi, nvi);
+      // Arr_Rx is used as preallocated storage for Arr * Rx, which avoids the
+      // temporary that Eigen creates when evaluating Rx^T * Arr * Rx directly
+      MatrixBlock Arr_RxBlock = rdata->Arr_Rx.block(idx, idx, nvi, nvi);
+      cdata->Lx.segment(idx, nvi).noalias() =
+          RxBlock.transpose() * adata->Ar.segment(idx, nvi);
+      Arr_RxBlock.noalias() =
+          adata->Arr.diagonal().segment(idx, nvi).asDiagonal() * RxBlock;
+      cdata->Lxx.block(idx, idx, nvi, nvi).noalias() =
+          RxBlock.transpose() * Arr_RxBlock;
     }
     cdata->Lx.tail(nv) = adata->Ar.tail(nv);
     cdata->Lxx.diagonal().tail(nv) = adata->Arr.diagonal().tail(nv);
