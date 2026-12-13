@@ -35,6 +35,26 @@ void test_constructor_rejects_empty_horizon() {
       crocoddyl::Exception);
 }
 
+void test_update_node_with_existing_data() {
+  ActionModelFactory factory;
+  const auto model = factory.create(ActionModelTypes::ActionModelLQR);
+  const auto replacement = factory.create(ActionModelTypes::ActionModelLQR);
+  const auto replacement_data = replacement->createData();
+  crocoddyl::ShootingProblem problem(model->get_state()->zero(), {model, model},
+                                     model);
+  const auto first_data = problem.get_runningDatas().front();
+  const auto terminal_data = problem.get_terminalData();
+
+  problem.updateNode(1, replacement, replacement_data);
+  BOOST_CHECK(problem.get_runningModels().front() == model);
+  BOOST_CHECK(problem.get_runningDatas().front() == first_data);
+  BOOST_CHECK(problem.get_runningModels().back() == replacement);
+  BOOST_CHECK(problem.get_runningDatas().back() == replacement_data);
+  BOOST_CHECK(problem.get_terminalData() == terminal_data);
+  BOOST_CHECK(problem.is_updated());
+  BOOST_CHECK(!problem.is_updated());
+}
+
 //----------------------------------------------------------------------------//
 
 void test_calc_model(
@@ -48,8 +68,11 @@ void test_calc_model(
     datas[i] = model->createData();
   }
   crocoddyl::ShootingProblem problem1(x0, models, model);
-  crocoddyl::ShootingProblem problem2(x0, models, model, datas,
-                                      model->createData());
+  const auto terminal_data = model->createData();
+  crocoddyl::ShootingProblem problem2(x0, models, model, datas, terminal_data);
+  const crocoddyl::ProblemAbstract& supplied_data_problem = problem2;
+  BOOST_CHECK(supplied_data_problem.get_runningDatas() == datas);
+  BOOST_CHECK(supplied_data_problem.get_terminalData() == terminal_data);
 
   // Run the print function
   std::ostringstream tmp;
@@ -454,6 +477,8 @@ void register_action_model_unit_tests(
 bool init_function() {
   framework::master_test_suite().add(
       BOOST_TEST_CASE(&test_constructor_rejects_empty_horizon));
+  framework::master_test_suite().add(
+      BOOST_TEST_CASE(&test_update_node_with_existing_data));
   for (size_t i = 0; i < ActionModelTypes::all.size(); ++i) {
     register_action_model_unit_tests(ActionModelTypes::all[i]);
   }

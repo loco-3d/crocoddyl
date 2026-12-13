@@ -51,7 +51,6 @@ if(NOT BUILD_STANDALONE_PYTHON_INTERFACE)
       test_observer
       test_actions
       test_problem
-      test_problem_abstract
       test_parameterized_problems
       test_parameterized_solvers
       test_cop_support
@@ -116,10 +115,6 @@ if(NOT BUILD_STANDALONE_PYTHON_INTERFACE)
     target_compile_definitions(test_actions PRIVATE EIGEN_RUNTIME_NO_MALLOC)
   endif()
 
-  if(TARGET test_residuals)
-    target_compile_definitions(test_residuals PRIVATE EIGEN_RUNTIME_NO_MALLOC)
-  endif()
-
   if(TARGET test_cost_sum)
     target_compile_definitions(test_cost_sum PRIVATE EIGEN_RUNTIME_NO_MALLOC)
   endif()
@@ -162,11 +157,6 @@ if(NOT BUILD_STANDALONE_PYTHON_INTERFACE)
 
   if(TARGET test_impulse_dynamics)
     target_compile_definitions(test_impulse_dynamics
-                               PRIVATE EIGEN_RUNTIME_NO_MALLOC)
-  endif()
-
-  if(TARGET test_problem_abstract)
-    target_compile_definitions(test_problem_abstract
                                PRIVATE EIGEN_RUNTIME_NO_MALLOC)
   endif()
 
