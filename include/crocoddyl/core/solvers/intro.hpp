@@ -220,7 +220,6 @@ class SolverIntroTpl : public SolverFDDPTpl<_Scalar> {
 
   using SolverAbstract::feasnorm_;
   using SolverAbstract::is_feasible_;
-  using SolverAbstract::th_gaptol_;
   using SolverAbstract::us_;
   using SolverAbstract::xs_;
   using SolverFDDP::alphas_;

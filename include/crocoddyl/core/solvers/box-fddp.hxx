@@ -200,7 +200,6 @@ SolverBoxFDDPTpl<NewScalar> SolverBoxFDDPTpl<Scalar>::cast() const {
   // Setting the abstract parameters
   ret.setCallbacks(vector_cast<NewScalar>(callbacks_));
   ret.set_th_acceptstep(scalar_cast<NewScalar>(th_acceptstep_));
-  ret.set_th_gaptol(scalar_cast<NewScalar>(this->th_gaptol_));
   ret.set_feasnorm(this->feasnorm_);
   ret.set_th_stop(std::sqrt(std::numeric_limits<NewScalar>::epsilon()) <
                           NewScalar(th_stop_)
