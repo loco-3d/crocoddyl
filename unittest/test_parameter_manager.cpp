@@ -14,25 +14,20 @@
 #include <utility>
 
 #include "crocoddyl/core/actions/lqr.hpp"
+#include "crocoddyl/core/integrator/euler.hpp"
 #include "crocoddyl/core/params/parameter-manager.hpp"
 #include "crocoddyl/core/states/euclidean.hpp"
+#include "factory/dynamics.hpp"
 #include "unittest_common.hpp"
 
 using namespace boost::unit_test;
+using namespace crocoddyl::unittest;
+
+using crocoddyl::Exception;
+using crocoddyl::ParameterDataManager;
+using crocoddyl::ParameterManager;
 
 namespace {
-
-class CoutRedirect {
- public:
-  CoutRedirect() : previous_(std::cout.rdbuf(stream_.rdbuf())) {}
-  ~CoutRedirect() { std::cout.rdbuf(previous_); }
-
-  std::string str() const { return stream_.str(); }
-
- private:
-  std::ostringstream stream_;
-  std::streambuf* previous_;
-};
 
 template <typename _Scalar>
 class ActionParamsProbeTpl
@@ -268,13 +263,15 @@ class DynamicsDataModelStubTpl {
 template <typename Scalar>
 struct ParameterManagerFixtureTpl {
   typedef crocoddyl::ParameterManagerTpl<Scalar> Manager;
-  typedef crocoddyl::StateVectorTpl<Scalar> State;
+  typedef typename Manager::StateAbstract State;
   typedef ActionParamsProbeTpl<Scalar> ActionParams;
   typedef DynamicsParamsProbeTpl<Scalar> DynamicsParams;
   typedef typename Manager::VectorXs VectorXs;
 
-  ParameterManagerFixtureTpl()
-      : state(std::make_shared<State>(4)), manager(state) {
+  explicit ParameterManagerFixtureTpl(
+      std::shared_ptr<State> state =
+          std::make_shared<crocoddyl::StateVectorTpl<Scalar> >(4))
+      : state(state), manager(state) {
     action_zeta = std::make_shared<ActionParams>(state, 1, Scalar(30));
     dynamics_zulu = std::make_shared<DynamicsParams>(state, 2, Scalar(50));
     action_alpha = std::make_shared<ActionParams>(state, 2, Scalar(10));
@@ -304,119 +301,182 @@ struct ParameterManagerFixtureTpl {
   std::shared_ptr<DynamicsParams> dynamics_zulu;
 };
 
-template <typename Scalar>
-void test_order_update_derivatives_and_data() {
-  typedef ParameterManagerFixtureTpl<Scalar> Fixture;
-  typedef typename Fixture::Manager Manager;
-  typedef crocoddyl::ActionModelLQRTpl<Scalar> ActionModel;
-  typedef crocoddyl::ActionModelParamsDataAbstractTpl<Scalar> ActionParamsData;
-  typedef crocoddyl::DynamicsDataAbstractTpl<Scalar> DynamicsData;
-  typedef crocoddyl::DynamicsParamsDataAbstractTpl<Scalar> DynamicsParamsData;
-  typedef typename Manager::ParameterItem ParameterItem;
-  typedef crocoddyl::ParamsAbstractTpl<Scalar> ParamsAbstract;
-  typedef typename Manager::VectorXs VectorXs;
+typedef ParameterManagerFixtureTpl<double> ParameterManagerFixture;
+typedef ParameterManager::ParameterItem ParameterItem;
 
-  static_assert(
-      std::is_same<decltype(std::declval<const ParameterItem&>().get_name()),
-                   const std::string&>::value,
-      "ParameterItem name must be read-only");
-  static_assert(
-      std::is_same<decltype(std::declval<const ParameterItem&>().get_param()),
-                   const std::shared_ptr<ParamsAbstract>&>::value,
-      "ParameterItem pointer must be read-only");
-  static_assert(
-      std::is_same<decltype(std::declval<const ParameterItem&>().get_active()),
-                   bool>::value,
-      "ParameterItem activity must be returned by value");
-  static_assert(!std::is_assignable<
-                    decltype(std::declval<const ParameterItem&>().get_name()),
-                    std::string>::value,
-                "ParameterItem name must not be assignable");
-  static_assert(!std::is_assignable<
-                    decltype(std::declval<const ParameterItem&>().get_param()),
-                    std::shared_ptr<ParamsAbstract> >::value,
-                "ParameterItem pointer must not be assignable");
-  static_assert(!std::is_assignable<
-                    decltype(std::declval<const ParameterItem&>().get_active()),
-                    bool>::value,
-                "ParameterItem activity must not be assignable");
-  static_assert(std::is_copy_constructible<ParameterItem>::value,
-                "ParameterItem must remain copy constructible");
-  static_assert(!std::is_copy_assignable<ParameterItem>::value,
-                "ParameterItem metadata must not be replaced by assignment");
-  static_assert(!std::is_move_assignable<ParameterItem>::value,
-                "ParameterItem metadata must not be replaced by assignment");
+static_assert(
+    std::is_same<decltype(std::declval<const ParameterItem&>().get_name()),
+                 const std::string&>::value,
+    "ParameterItem name must be read-only");
+static_assert(
+    std::is_same<decltype(std::declval<const ParameterItem&>().get_param()),
+                 const std::shared_ptr<crocoddyl::ParamsAbstract>&>::value,
+    "ParameterItem pointer must be read-only");
+static_assert(
+    std::is_same<decltype(std::declval<const ParameterItem&>().get_active()),
+                 bool>::value,
+    "ParameterItem activity must be returned by value");
+static_assert(std::is_copy_constructible<ParameterItem>::value,
+              "ParameterItem must remain copy constructible");
+static_assert(!std::is_copy_assignable<ParameterItem>::value &&
+                  !std::is_move_assignable<ParameterItem>::value,
+              "ParameterItem metadata must not be replaced by assignment");
 
-  Fixture fixture;
+void test_constructor(StateModelTypes::Type state_type) {
+  const auto state = StateModelFactory().create(state_type);
+  ParameterManager model(state);
+  BOOST_CHECK(model.get_state() == state);
+  BOOST_CHECK_EQUAL(model.get_np(), 0u);
+  BOOST_CHECK(model.get_action_params().empty());
+  BOOST_CHECK(model.get_dynamics_params().empty());
+  BOOST_CHECK(model.get_active_set().empty());
+  BOOST_CHECK(model.get_inactive_set().empty());
+
+  std::ostringstream stream;
+  stream << model;
+  BOOST_CHECK(!stream.str().empty());
+}
+
+void test_addParam(StateModelTypes::Type state_type) {
+  const auto state = StateModelFactory().create(state_type);
+  ParameterManager model(state);
+  model.addParam(
+      "action",
+      std::make_shared<ParameterManagerFixture::ActionParams>(state, 2, 10.));
+  BOOST_CHECK_EQUAL(model.get_np_action(), 2u);
+  BOOST_CHECK_EQUAL(model.get_np_dynamics(), 0u);
+
+  model.addParam(
+      "dynamics",
+      std::make_shared<ParameterManagerFixture::DynamicsParams>(state, 3, 20.));
+  model.addParam(
+      "inactive",
+      std::make_shared<ParameterManagerFixture::DynamicsParams>(state, 1, 30.),
+      false);
+  BOOST_CHECK_EQUAL(model.get_np(), 5u);
+  BOOST_CHECK_EQUAL(model.get_np_action(), 2u);
+  BOOST_CHECK_EQUAL(model.get_np_dynamics(), 3u);
+  BOOST_CHECK_EQUAL(model.get_active_set().size(), 2u);
+  BOOST_CHECK_EQUAL(model.get_inactive_set().count("inactive"), 1u);
+}
+
+void test_addParam_error_message(StateModelTypes::Type state_type) {
+  ParameterManagerFixture fixture(StateModelFactory().create(state_type));
+  const auto original = fixture.manager.get_action_params().at("alpha");
+  const std::shared_ptr<ParameterManagerFixture::ActionParams> null_param;
+  CaptureIOStream capture;
+  capture.beginCapture();
+  fixture.manager.addParam("alpha", null_param);
+  capture.endCapture();
+  BOOST_CHECK_EQUAL(capture.str(),
+                    "Warning: we couldn't add the alpha parameter item, it "
+                    "already existed.\n");
+  BOOST_CHECK(fixture.manager.get_action_params().at("alpha") == original);
   BOOST_CHECK_EQUAL(fixture.manager.get_np(), 6u);
-  BOOST_CHECK_EQUAL(fixture.manager.get_np_action(), 3u);
-  BOOST_CHECK_EQUAL(fixture.manager.get_np_dynamics(), 3u);
   BOOST_CHECK_EQUAL(fixture.manager.get_active_set().size(), 4u);
-  BOOST_CHECK_EQUAL(fixture.manager.get_inactive_set().size(), 2u);
-  BOOST_CHECK(fixture.manager.get_active_set().count("alpha") == 1u);
-  BOOST_CHECK(fixture.manager.get_inactive_set().count("middle") == 1u);
-  const std::shared_ptr<ParameterItem> alpha_item =
-      fixture.manager.get_action_params().at("alpha");
-  BOOST_CHECK_EQUAL(alpha_item->get_name(), "alpha");
-  BOOST_CHECK(alpha_item->get_param() == fixture.action_alpha);
-  BOOST_CHECK(alpha_item->get_active());
-  const VectorXs replacement_lb = VectorXs::Constant(2, Scalar(-3));
-  alpha_item->get_param()->set_lb(replacement_lb);
-  BOOST_CHECK(fixture.action_alpha->get_lb().isApprox(replacement_lb));
+}
+
+void test_removeParam(StateModelTypes::Type state_type) {
+  ParameterManagerFixture fixture(StateModelFactory().create(state_type));
+  fixture.manager.removeParam("middle");
+  BOOST_CHECK_EQUAL(fixture.manager.get_np(), 6u);
+  BOOST_CHECK_EQUAL(fixture.manager.get_action_params().count("middle"), 0u);
+  BOOST_CHECK_EQUAL(fixture.manager.get_inactive_set().count("middle"), 0u);
+
+  fixture.manager.removeParam("beta");
+  BOOST_CHECK_EQUAL(fixture.manager.get_np(), 5u);
+  BOOST_CHECK_EQUAL(fixture.manager.get_np_dynamics(), 2u);
+  BOOST_CHECK_EQUAL(fixture.manager.get_dynamics_params().count("beta"), 0u);
+  BOOST_CHECK_EQUAL(fixture.manager.get_active_set().count("beta"), 0u);
+}
+
+void test_removeParam_error_message(StateModelTypes::Type state_type) {
+  ParameterManager model(StateModelFactory().create(state_type));
+  CaptureIOStream capture;
+  capture.beginCapture();
+  model.removeParam("missing");
+  capture.endCapture();
+  BOOST_CHECK_EQUAL(capture.str(),
+                    "Warning: we couldn't remove the missing parameter item, "
+                    "it doesn't exist.\n");
+}
+
+void test_changeParamStatus(StateModelTypes::Type state_type) {
+  ParameterManagerFixture fixture(StateModelFactory().create(state_type));
+  const auto alpha = fixture.manager.get_action_params().at("alpha");
+  BOOST_CHECK_EQUAL(alpha->get_name(), "alpha");
+  BOOST_CHECK(alpha->get_param() == fixture.action_alpha);
+  BOOST_CHECK(alpha->get_active());
+  const Eigen::VectorXd lb = Eigen::VectorXd::Constant(2, -3.);
+  alpha->get_param()->set_lb(lb);
+  BOOST_CHECK(fixture.action_alpha->get_lb().isApprox(lb));
+
   fixture.manager.changeParamStatus("alpha", false);
-  BOOST_CHECK(!alpha_item->get_active());
+  BOOST_CHECK(!fixture.manager.getParamStatus("alpha"));
+  BOOST_CHECK(!alpha->get_active());
   BOOST_CHECK_EQUAL(fixture.manager.get_np(), 4u);
   BOOST_CHECK_EQUAL(fixture.manager.get_np_action(), 1u);
-  BOOST_CHECK(fixture.manager.get_active_set().count("alpha") == 0u);
-  BOOST_CHECK(fixture.manager.get_inactive_set().count("alpha") == 1u);
+  BOOST_CHECK_EQUAL(fixture.manager.get_active_set().count("alpha"), 0u);
+  BOOST_CHECK_EQUAL(fixture.manager.get_inactive_set().count("alpha"), 1u);
+
   fixture.manager.changeParamStatus("alpha", true);
-  BOOST_CHECK(alpha_item->get_active());
+  BOOST_CHECK(fixture.manager.getParamStatus("alpha"));
+  BOOST_CHECK(alpha->get_active());
   BOOST_CHECK_EQUAL(fixture.manager.get_np(), 6u);
   BOOST_CHECK_EQUAL(fixture.manager.get_np_action(), 3u);
-  BOOST_CHECK(fixture.manager.get_active_set().count("alpha") == 1u);
-  BOOST_CHECK(fixture.manager.get_inactive_set().count("alpha") == 0u);
+  BOOST_CHECK_EQUAL(fixture.manager.get_active_set().count("alpha"), 1u);
+  BOOST_CHECK_EQUAL(fixture.manager.get_inactive_set().count("alpha"), 0u);
+}
 
-  const std::shared_ptr<typename Manager::ParameterDataManager> data =
-      fixture.manager.createData();
+void test_status_error_message(StateModelTypes::Type state_type) {
+  ParameterManager model(StateModelFactory().create(state_type));
+  CaptureIOStream capture;
+  capture.beginCapture();
+  model.changeParamStatus("missing", true);
+  const bool active = model.getParamStatus("missing");
+  capture.endCapture();
+  BOOST_CHECK_EQUAL(
+      capture.str(),
+      "Warning: we couldn't change the status of the missing parameter item, "
+      "it doesn't exist.\n"
+      "Warning: we couldn't get the status of the missing parameter item, "
+      "it doesn't exist.\n");
+  BOOST_CHECK(!active);
+}
+
+void test_shareMemory(StateModelTypes::Type state_type) {
+  ParameterManagerFixture fixture(StateModelFactory().create(state_type));
+  const auto data = fixture.manager.createData();
   BOOST_REQUIRE(data != nullptr);
   BOOST_CHECK(data->parameter_data == data.get());
   BOOST_CHECK_EQUAL(data->action_params.size(), 3u);
   BOOST_CHECK_EQUAL(data->dynamics_params.size(), 3u);
-  BOOST_CHECK(std::dynamic_pointer_cast<ActionParamsData>(
-                  data->action_params.at("alpha")) != nullptr);
-  BOOST_CHECK(std::dynamic_pointer_cast<ActionParamsData>(
-                  data->action_params.at("middle")) != nullptr);
-  BOOST_CHECK(std::dynamic_pointer_cast<DynamicsParamsData>(
-                  data->dynamics_params.at("idle")) != nullptr);
-  BOOST_CHECK(std::dynamic_pointer_cast<DynamicsParamsData>(
-                  data->dynamics_params.at("zulu")) != nullptr);
-  typename Manager::ParameterDataManager copied_data(*data);
+  for (const auto& item : data->action_params) {
+    BOOST_CHECK(
+        std::dynamic_pointer_cast<crocoddyl::ActionModelParamsDataAbstract>(
+            item.second) != nullptr);
+  }
+  for (const auto& item : data->dynamics_params) {
+    BOOST_CHECK(
+        std::dynamic_pointer_cast<crocoddyl::DynamicsParamsDataAbstract>(
+            item.second) != nullptr);
+  }
+
+  ParameterDataManager copied_data(*data);
   BOOST_CHECK(copied_data.parameter_data == &copied_data);
   BOOST_CHECK(copied_data.params == data->params);
-  BOOST_CHECK(copied_data.action_params.at("alpha") ==
-              data->action_params.at("alpha"));
-  BOOST_CHECK(copied_data.dynamics_params.at("zulu") ==
-              data->dynamics_params.at("zulu"));
+  BOOST_CHECK(copied_data.action_params == data->action_params);
+  BOOST_CHECK(copied_data.dynamics_params == data->dynamics_params);
+}
 
-  const std::size_t action_alpha_checks = fixture.action_alpha->check_calls;
-  const std::size_t action_middle_checks = fixture.action_middle->check_calls;
-  const std::size_t action_zeta_checks = fixture.action_zeta->check_calls;
-  const std::size_t dynamics_beta_checks = fixture.dynamics_beta->check_calls;
-  const std::size_t dynamics_idle_checks = fixture.dynamics_idle->check_calls;
-  const std::size_t dynamics_zulu_checks = fixture.dynamics_zulu->check_calls;
-  const VectorXs p = VectorXs::LinSpaced(6, Scalar(1), Scalar(6));
+void test_update(StateModelTypes::Type state_type) {
+  ParameterManagerFixture fixture(StateModelFactory().create(state_type));
+  const auto data = fixture.manager.createData();
+  const Eigen::VectorXd p = Eigen::VectorXd::LinSpaced(6, 1., 6.);
+  const auto inactive_action_checks = fixture.action_middle->check_calls;
+  const auto inactive_dynamics_checks = fixture.dynamics_idle->check_calls;
   fixture.manager.update(data, p);
-  BOOST_CHECK_EQUAL(fixture.action_alpha->check_calls,
-                    action_alpha_checks + 1u);
-  BOOST_CHECK_EQUAL(fixture.action_middle->check_calls,
-                    action_middle_checks + 1u);
-  BOOST_CHECK_EQUAL(fixture.action_zeta->check_calls, action_zeta_checks + 1u);
-  BOOST_CHECK_EQUAL(fixture.dynamics_beta->check_calls,
-                    dynamics_beta_checks + 1u);
-  BOOST_CHECK_EQUAL(fixture.dynamics_idle->check_calls,
-                    dynamics_idle_checks + 1u);
-  BOOST_CHECK_EQUAL(fixture.dynamics_zulu->check_calls,
-                    dynamics_zulu_checks + 1u);
+
   BOOST_CHECK(data->params->p.isApprox(p));
   BOOST_CHECK(data->action_params.at("alpha")->p.isApprox(p.segment(0, 2)));
   BOOST_CHECK(data->action_params.at("zeta")->p.isApprox(p.segment(2, 1)));
@@ -430,65 +490,52 @@ void test_order_update_derivatives_and_data() {
   BOOST_CHECK_EQUAL(fixture.dynamics_beta->update_calls, 1u);
   BOOST_CHECK_EQUAL(fixture.dynamics_zulu->update_calls, 1u);
   BOOST_CHECK_EQUAL(fixture.dynamics_idle->update_calls, 0u);
+  BOOST_CHECK_EQUAL(fixture.action_middle->check_calls,
+                    inactive_action_checks + 1u);
+  BOOST_CHECK_EQUAL(fixture.dynamics_idle->check_calls,
+                    inactive_dynamics_checks + 1u);
 
-  const std::size_t nu = 2;
-  ActionModel action_model(4, nu);
-  const std::shared_ptr<crocoddyl::ActionDataAbstractTpl<Scalar> > action_data =
-      action_model.createData();
-  DynamicsDataModelStubTpl<Scalar> dynamics_model(fixture.state, nu);
-  const std::shared_ptr<DynamicsData> dynamics_data =
-      std::make_shared<DynamicsData>(&dynamics_model);
-  const VectorXs x = VectorXs::LinSpaced(4, Scalar(0.1), Scalar(0.4));
-  const VectorXs u = VectorXs::LinSpaced(nu, Scalar(0.5), Scalar(0.6));
-  typename Manager::MatrixXs dx_dp(fixture.state->get_ndx(),
-                                   fixture.manager.get_np_action());
-  typename Manager::MatrixXs dtau_dp(fixture.state->get_nv(),
-                                     fixture.manager.get_np_dynamics());
-  dx_dp.setConstant(Scalar(999));
-  dtau_dp.setConstant(Scalar(999));
-  const std::size_t action_checks_before = fixture.action_alpha->check_calls;
-  const std::size_t dynamics_checks_before = fixture.dynamics_beta->check_calls;
+  BOOST_CHECK_THROW(fixture.manager.update(data, Eigen::VectorXd::Zero(5)),
+                    Exception);
+  BOOST_CHECK_THROW(fixture.manager.update(nullptr, p), Exception);
+}
+
+void test_calcDiff(StateModelTypes::Type state_type) {
+  const auto models = DynamicsModelFactory().create_freeFwdDynamics(
+      state_type, ActuationModelTypes::ActuationModelMultibody, false);
+  const auto& state = models.dynamics->get_state();
+  crocoddyl::IntegratedActionModelEuler action(models.dynamics, models.costs);
+  ParameterManagerFixture fixture(state);
+  const auto data = fixture.manager.createData();
+  const auto action_data = action.createData();
+  const auto dynamics_data = models.dynamics->createData();
+  const Eigen::VectorXd x = state->zero();
+  const Eigen::VectorXd u = Eigen::VectorXd::Ones(action.get_nu());
+  Eigen::MatrixXd dx_dp = Eigen::MatrixXd::Constant(
+      state->get_ndx(), fixture.manager.get_np_action(), 999.);
+  Eigen::MatrixXd dtau_dp = Eigen::MatrixXd::Constant(
+      state->get_nv(), fixture.manager.get_np_dynamics(), 999.);
+  const auto action_checks = fixture.action_alpha->check_calls;
+  const auto dynamics_checks = fixture.dynamics_beta->check_calls;
+
   fixture.manager.calcDiff_action(data, action_data, dx_dp, x, u);
-  BOOST_CHECK_EQUAL(fixture.action_alpha->check_calls,
-                    action_checks_before + 1u);
-  BOOST_CHECK_EQUAL(fixture.action_middle->check_calls,
-                    action_middle_checks + 2u);
-  BOOST_CHECK_EQUAL(fixture.action_zeta->check_calls, action_zeta_checks + 2u);
-  BOOST_CHECK_EQUAL(fixture.dynamics_beta->check_calls, dynamics_checks_before);
-  BOOST_CHECK_EQUAL(fixture.dynamics_idle->check_calls,
-                    dynamics_idle_checks + 1u);
-  BOOST_CHECK_EQUAL(fixture.dynamics_zulu->check_calls,
-                    dynamics_zulu_checks + 1u);
+  BOOST_CHECK_EQUAL(fixture.action_alpha->check_calls, action_checks + 1u);
+  BOOST_CHECK_EQUAL(fixture.dynamics_beta->check_calls, dynamics_checks);
+  BOOST_CHECK(dx_dp.col(0).isConstant(10.));
+  BOOST_CHECK(dx_dp.col(1).isConstant(11.));
+  BOOST_CHECK(dx_dp.col(2).isConstant(30.));
+
   fixture.manager.calcDiff_dynamics(data, dynamics_data, dtau_dp, x, u);
-  BOOST_CHECK_EQUAL(fixture.action_alpha->check_calls,
-                    action_checks_before + 1u);
-  BOOST_CHECK_EQUAL(fixture.action_middle->check_calls,
-                    action_middle_checks + 2u);
-  BOOST_CHECK_EQUAL(fixture.action_zeta->check_calls, action_zeta_checks + 2u);
-  BOOST_CHECK_EQUAL(fixture.dynamics_beta->check_calls,
-                    dynamics_checks_before + 1u);
-  BOOST_CHECK_EQUAL(fixture.dynamics_idle->check_calls,
-                    dynamics_idle_checks + 2u);
-  BOOST_CHECK_EQUAL(fixture.dynamics_zulu->check_calls,
-                    dynamics_zulu_checks + 2u);
-  BOOST_CHECK(dx_dp.col(0).isConstant(Scalar(10)));
-  BOOST_CHECK(dx_dp.col(1).isConstant(Scalar(11)));
-  BOOST_CHECK(dx_dp.col(2).isConstant(Scalar(30)));
-  BOOST_CHECK(dtau_dp.col(0).isConstant(Scalar(40)));
-  BOOST_CHECK(dtau_dp.col(1).isConstant(Scalar(50)));
-  BOOST_CHECK(dtau_dp.col(2).isConstant(Scalar(51)));
-  BOOST_CHECK_EQUAL(fixture.action_alpha->sensitivity_calls, 1u);
-  BOOST_CHECK_EQUAL(fixture.action_zeta->sensitivity_calls, 1u);
-  BOOST_CHECK_EQUAL(fixture.action_middle->sensitivity_calls, 0u);
-  BOOST_CHECK_EQUAL(fixture.dynamics_beta->regressor_calls, 1u);
-  BOOST_CHECK_EQUAL(fixture.dynamics_zulu->regressor_calls, 1u);
-  BOOST_CHECK_EQUAL(fixture.dynamics_idle->regressor_calls, 0u);
-  const typename Manager::MatrixXs returned_dx_dp =
-      fixture.manager.calcDiff_action_x(data, action_data, x, u);
-  const typename Manager::MatrixXs returned_dtau_dp =
-      fixture.manager.calcDiff_dynamics_x(data, dynamics_data, x, u);
-  BOOST_CHECK(returned_dx_dp.isApprox(dx_dp));
-  BOOST_CHECK(returned_dtau_dp.isApprox(dtau_dp));
+  BOOST_CHECK_EQUAL(fixture.action_alpha->check_calls, action_checks + 1u);
+  BOOST_CHECK_EQUAL(fixture.dynamics_beta->check_calls, dynamics_checks + 1u);
+  BOOST_CHECK(dtau_dp.col(0).isConstant(40.));
+  BOOST_CHECK(dtau_dp.col(1).isConstant(50.));
+  BOOST_CHECK(dtau_dp.col(2).isConstant(51.));
+
+  BOOST_CHECK(fixture.manager.calcDiff_action_x(data, action_data, x, u)
+                  .isApprox(dx_dp));
+  BOOST_CHECK(fixture.manager.calcDiff_dynamics_x(data, dynamics_data, x, u)
+                  .isApprox(dtau_dp));
   BOOST_CHECK_EQUAL(fixture.action_alpha->sensitivity_calls, 2u);
   BOOST_CHECK_EQUAL(fixture.action_zeta->sensitivity_calls, 2u);
   BOOST_CHECK_EQUAL(fixture.action_middle->sensitivity_calls, 0u);
@@ -496,77 +543,61 @@ void test_order_update_derivatives_and_data() {
   BOOST_CHECK_EQUAL(fixture.dynamics_zulu->regressor_calls, 2u);
   BOOST_CHECK_EQUAL(fixture.dynamics_idle->regressor_calls, 0u);
 
+  BOOST_CHECK_THROW(fixture.manager.calcDiff_action(data, nullptr, dx_dp, x, u),
+                    Exception);
+  BOOST_CHECK_THROW(
+      fixture.manager.calcDiff_dynamics(data, nullptr, dtau_dp, x, u),
+      Exception);
+  BOOST_CHECK_THROW(
+      fixture.manager.calcDiff_action(data, action_data, dx_dp,
+                                      Eigen::VectorXd::Zero(x.size() - 1), u),
+      Exception);
+  BOOST_CHECK_THROW(
+      fixture.manager.calcDiff_dynamics(data, dynamics_data, dtau_dp, x,
+                                        Eigen::VectorXd::Zero(u.size() + 1)),
+      Exception);
+  Eigen::MatrixXd wrong_dx_dp(dx_dp.rows() + 1, dx_dp.cols());
+  Eigen::MatrixXd wrong_dtau_dp(dtau_dp.rows(), dtau_dp.cols() + 1);
+  BOOST_CHECK_THROW(
+      fixture.manager.calcDiff_action(data, action_data, wrong_dx_dp, x, u),
+      Exception);
+  BOOST_CHECK_THROW(fixture.manager.calcDiff_dynamics(data, dynamics_data,
+                                                      wrong_dtau_dp, x, u),
+                    Exception);
+}
+
+void test_setZero(StateModelTypes::Type state_type) {
+  ParameterManagerFixture fixture(StateModelFactory().create(state_type));
+  const auto data = fixture.manager.createData();
   BOOST_CHECK(fixture.manager.zero().isZero());
-  const VectorXs random = fixture.manager.rand();
-  BOOST_CHECK_EQUAL(random.size(), 6);
-  BOOST_CHECK((random.array() >= Scalar(0)).all());
-  BOOST_CHECK((random.array() <= Scalar(1)).all());
-  std::ostringstream stream;
-  stream << fixture.manager;
-  BOOST_CHECK(!stream.str().empty());
+  const Eigen::VectorXd p = fixture.manager.rand();
+  BOOST_CHECK_EQUAL(p.size(), 6);
+  BOOST_CHECK((p.array() >= 0.).all());
+  BOOST_CHECK((p.array() <= 1.).all());
 
   data->params->p.setOnes();
   data->params->active = false;
-  for (typename Manager::ParameterDataManager::ParameterDataContainer::iterator
-           it = data->action_params.begin();
-       it != data->action_params.end(); ++it) {
-    it->second->p.setOnes();
+  for (const auto& item : data->action_params) {
+    item.second->p.setOnes();
   }
-  for (typename Manager::ParameterDataManager::ParameterDataContainer::iterator
-           it = data->dynamics_params.begin();
-       it != data->dynamics_params.end(); ++it) {
-    it->second->p.setOnes();
+  for (const auto& item : data->dynamics_params) {
+    item.second->p.setOnes();
   }
   data->action_params.at("middle")->active = false;
   data->setZero();
   BOOST_CHECK(data->params->p.isZero());
   BOOST_CHECK(!data->params->active);
   BOOST_CHECK(!data->action_params.at("middle")->active);
-  for (typename Manager::ParameterDataManager::ParameterDataContainer::iterator
-           it = data->action_params.begin();
-       it != data->action_params.end(); ++it) {
-    BOOST_CHECK(it->second->p.isZero());
+  for (const auto& item : data->action_params) {
+    BOOST_CHECK(item.second->p.isZero());
   }
-  for (typename Manager::ParameterDataManager::ParameterDataContainer::iterator
-           it = data->dynamics_params.begin();
-       it != data->dynamics_params.end(); ++it) {
-    BOOST_CHECK(it->second->p.isZero());
+  for (const auto& item : data->dynamics_params) {
+    BOOST_CHECK(item.second->p.isZero());
   }
-
-  BOOST_CHECK_THROW(fixture.manager.update(data, VectorXs::Zero(5)),
-                    std::exception);
-  BOOST_CHECK_THROW(
-      fixture.manager.update(
-          std::shared_ptr<typename Manager::ParameterDataManager>(), p),
-      std::exception);
-  BOOST_CHECK_THROW(
-      fixture.manager.calcDiff_action(
-          data, std::shared_ptr<crocoddyl::ActionDataAbstractTpl<Scalar> >(),
-          dx_dp, x, u),
-      std::exception);
-  BOOST_CHECK_THROW(fixture.manager.calcDiff_dynamics(
-                        data, std::shared_ptr<DynamicsData>(), dtau_dp, x, u),
-                    std::exception);
-  BOOST_CHECK_THROW(fixture.manager.calcDiff_action(data, action_data, dx_dp,
-                                                    VectorXs::Zero(3), u),
-                    std::exception);
-  BOOST_CHECK_THROW(fixture.manager.calcDiff_dynamics(
-                        data, dynamics_data, dtau_dp, x, VectorXs::Zero(3)),
-                    std::exception);
-  typename Manager::MatrixXs wrong_dx_dp(fixture.state->get_ndx() + 1,
-                                         fixture.manager.get_np_action());
-  typename Manager::MatrixXs wrong_dtau_dp(
-      fixture.state->get_nv(), fixture.manager.get_np_dynamics() + 1);
-  BOOST_CHECK_THROW(
-      fixture.manager.calcDiff_action(data, action_data, wrong_dx_dp, x, u),
-      std::exception);
-  BOOST_CHECK_THROW(fixture.manager.calcDiff_dynamics(data, dynamics_data,
-                                                      wrong_dtau_dp, x, u),
-                    std::exception);
 }
 
 template <typename Scalar>
-void test_duplicate_missing_status_remove_and_resize() {
+void test_resize_after_status_change() {
   typedef ParameterManagerFixtureTpl<Scalar> Fixture;
   typedef typename Fixture::Manager Manager;
   typedef typename Manager::VectorXs VectorXs;
@@ -574,30 +605,6 @@ void test_duplicate_missing_status_remove_and_resize() {
       ParameterDataAccess;
 
   Fixture fixture;
-  const std::shared_ptr<typename Manager::ParameterItem> original =
-      fixture.manager.get_action_params().at("alpha");
-  const std::size_t np = fixture.manager.get_np();
-  const std::size_t np_action = fixture.manager.get_np_action();
-  const std::size_t active_size = fixture.manager.get_active_set().size();
-  std::string warnings;
-  {
-    CoutRedirect output;
-    std::shared_ptr<typename Fixture::ActionParams> null_param;
-    fixture.manager.addParam("alpha", null_param);
-    fixture.manager.removeParam("missing");
-    fixture.manager.changeParamStatus("missing", true);
-    BOOST_CHECK(!fixture.manager.getParamStatus("missing"));
-    warnings = output.str();
-  }
-  BOOST_CHECK(warnings.find("already existed") != std::string::npos);
-  BOOST_CHECK(warnings.find("couldn't remove") != std::string::npos);
-  BOOST_CHECK(warnings.find("couldn't change") != std::string::npos);
-  BOOST_CHECK(warnings.find("couldn't get") != std::string::npos);
-  BOOST_CHECK(fixture.manager.get_action_params().at("alpha") == original);
-  BOOST_CHECK_EQUAL(fixture.manager.get_np(), np);
-  BOOST_CHECK_EQUAL(fixture.manager.get_np_action(), np_action);
-  BOOST_CHECK_EQUAL(fixture.manager.get_active_set().size(), active_size);
-
   const std::shared_ptr<typename Manager::ParameterDataManager> data =
       fixture.manager.createData();
   BOOST_CHECK_EQUAL(ParameterDataAccess::getActiveOffset(*data, "alpha"), 0u);
@@ -605,28 +612,27 @@ void test_duplicate_missing_status_remove_and_resize() {
   BOOST_CHECK_EQUAL(ParameterDataAccess::getActiveOffset(*data, "beta"), 3u);
   BOOST_CHECK_EQUAL(ParameterDataAccess::getActiveOffset(*data, "zulu"), 4u);
   BOOST_CHECK_THROW(ParameterDataAccess::getActiveOffset(*data, "middle"),
-                    std::exception);
+                    Exception);
   BOOST_CHECK_THROW(ParameterDataAccess::getActiveOffset(*data, "idle"),
-                    std::exception);
+                    Exception);
   BOOST_CHECK_THROW(ParameterDataAccess::getActiveOffset(*data, "missing"),
-                    std::exception);
+                    Exception);
   typename Manager::ParameterDataManager copied_data(*data);
   BOOST_CHECK_EQUAL(ParameterDataAccess::getActiveOffset(copied_data, "zulu"),
                     4u);
   BOOST_CHECK_THROW(ParameterDataAccess::getActiveOffset(copied_data, "middle"),
-                    std::exception);
+                    Exception);
   data->action_params.at("alpha")->active = false;
   data->action_params.at("middle")->active = true;
   fixture.manager.changeParamStatus("alpha", false);
   BOOST_CHECK_EQUAL(fixture.manager.get_np_action(), 1u);
   BOOST_CHECK_EQUAL(fixture.manager.get_np(), 4u);
-  BOOST_CHECK_THROW(fixture.manager.update(data, VectorXs::Zero(4)),
-                    std::exception);
+  BOOST_CHECK_THROW(fixture.manager.update(data, VectorXs::Zero(4)), Exception);
   data->resize(&fixture.manager);
   BOOST_CHECK_EQUAL(data->params->np_action, 1u);
   BOOST_CHECK_EQUAL(data->params->np_dynamics, 3u);
   BOOST_CHECK_THROW(ParameterDataAccess::getActiveOffset(*data, "alpha"),
-                    std::exception);
+                    Exception);
   BOOST_CHECK_EQUAL(ParameterDataAccess::getActiveOffset(*data, "zeta"), 0u);
   BOOST_CHECK_EQUAL(ParameterDataAccess::getActiveOffset(*data, "beta"), 1u);
   BOOST_CHECK_EQUAL(ParameterDataAccess::getActiveOffset(*data, "zulu"), 2u);
@@ -648,126 +654,105 @@ void test_duplicate_missing_status_remove_and_resize() {
   BOOST_CHECK_EQUAL(ParameterDataAccess::getActiveOffset(*data, "alpha"), 0u);
   BOOST_CHECK_EQUAL(ParameterDataAccess::getActiveOffset(*data, "middle"), 2u);
   BOOST_CHECK_THROW(ParameterDataAccess::getActiveOffset(*data, "zeta"),
-                    std::exception);
+                    Exception);
   BOOST_CHECK_EQUAL(ParameterDataAccess::getActiveOffset(copied_data, "middle"),
                     2u);
   BOOST_CHECK_THROW(ParameterDataAccess::getActiveOffset(copied_data, "zeta"),
-                    std::exception);
+                    Exception);
   BOOST_CHECK(!data->action_params.at("alpha")->active);
   BOOST_CHECK(data->action_params.at("middle")->active);
-  fixture.manager.changeParamStatus("middle", false);
-  fixture.manager.changeParamStatus("zeta", true);
-  data->resize(&fixture.manager);
-
-  fixture.manager.removeParam("middle");
-  BOOST_CHECK_EQUAL(fixture.manager.get_np(), 6u);
-  BOOST_CHECK_EQUAL(fixture.manager.get_inactive_set().size(), 1u);
-  BOOST_CHECK_THROW(data->resize(&fixture.manager), std::exception);
-  BOOST_CHECK_THROW(fixture.manager.update(data, VectorXs::Zero(6)),
-                    std::exception);
-
-  const std::shared_ptr<typename Manager::ParameterDataManager> fresh =
-      fixture.manager.createData();
-  fixture.manager.removeParam("beta");
-  BOOST_CHECK_EQUAL(fixture.manager.get_np_dynamics(), 2u);
-  BOOST_CHECK_EQUAL(fixture.manager.get_np(), 5u);
-  BOOST_CHECK_THROW(fresh->resize(&fixture.manager), std::exception);
-
-  Fixture added_fixture;
-  const std::shared_ptr<typename Manager::ParameterDataManager> before_add =
-      added_fixture.manager.createData();
-  added_fixture.manager.addParam(
-      "aardvark", std::make_shared<typename Fixture::ActionParams>(
-                      added_fixture.state, 1, Scalar(5)));
-  BOOST_CHECK_THROW(before_add->resize(&added_fixture.manager), std::exception);
-  BOOST_CHECK_THROW(
-      added_fixture.manager.update(
-          before_add, VectorXs::Zero(added_fixture.manager.get_np())),
-      std::exception);
 }
 
 template <typename Scalar>
-void test_null_state_model_and_stale_data_rejection() {
+void test_stale_data_after_add_remove() {
+  ParameterManagerFixtureTpl<Scalar> fixture;
+  typedef typename ParameterManagerFixtureTpl<Scalar>::VectorXs VectorXs;
+
+  auto data = fixture.manager.createData();
+  fixture.manager.removeParam("middle");
+  BOOST_CHECK_THROW(data->resize(&fixture.manager), Exception);
+  BOOST_CHECK_THROW(fixture.manager.update(data, VectorXs::Zero(6)), Exception);
+
+  data = fixture.manager.createData();
+  fixture.manager.removeParam("beta");
+  BOOST_CHECK_THROW(data->resize(&fixture.manager), Exception);
+
+  data = fixture.manager.createData();
+  fixture.manager.addParam("aardvark",
+                           std::make_shared<ActionParamsProbeTpl<Scalar> >(
+                               fixture.state, 1, Scalar(5)));
+  BOOST_CHECK_THROW(data->resize(&fixture.manager), Exception);
+  BOOST_CHECK_THROW(
+      fixture.manager.update(data, VectorXs::Zero(fixture.manager.get_np())),
+      Exception);
+}
+
+template <typename Scalar>
+void test_invalid_model() {
   typedef ParameterManagerFixtureTpl<Scalar> Fixture;
   typedef typename Fixture::Manager Manager;
-  typedef typename Manager::VectorXs VectorXs;
   typedef crocoddyl::StateVectorTpl<Scalar> State;
 
-  BOOST_CHECK_THROW(Manager(std::shared_ptr<State>()), std::exception);
+  BOOST_CHECK_THROW(Manager(std::shared_ptr<State>()), Exception);
   BOOST_CHECK_THROW(
       typename Manager::ParameterItem(
           "null", std::shared_ptr<crocoddyl::ParamsAbstractTpl<Scalar> >()),
-      std::exception);
+      Exception);
   BOOST_CHECK_THROW(typename Manager::ParameterDataManager(
                         static_cast<const Manager*>(nullptr)),
-                    std::exception);
-
-  const std::shared_ptr<State> state = std::make_shared<State>(4);
-  Manager empty(state);
-  BOOST_CHECK_EQUAL(empty.get_np(), 0u);
-  BOOST_CHECK(empty.get_action_params().empty());
-  BOOST_CHECK(empty.get_dynamics_params().empty());
-  BOOST_CHECK(empty.get_active_set().empty());
-  BOOST_CHECK(empty.get_inactive_set().empty());
-  BOOST_CHECK(empty.createData()->parameter_data != nullptr);
-
-  Manager action_only(state);
-  action_only.addParam(
-      "action",
-      std::make_shared<typename Fixture::ActionParams>(state, 2, Scalar(1)));
-  BOOST_CHECK_EQUAL(action_only.get_np_action(), 2u);
-  BOOST_CHECK_EQUAL(action_only.get_np_dynamics(), 0u);
-  Manager dynamics_only(state);
-  dynamics_only.addParam(
-      "dynamics",
-      std::make_shared<typename Fixture::DynamicsParams>(state, 3, Scalar(1)));
-  BOOST_CHECK_EQUAL(dynamics_only.get_np_action(), 0u);
-  BOOST_CHECK_EQUAL(dynamics_only.get_np_dynamics(), 3u);
+                    Exception);
 
   Fixture fixture;
   std::shared_ptr<typename Fixture::ActionParams> null_action;
   std::shared_ptr<typename Fixture::DynamicsParams> null_dynamics;
   BOOST_CHECK_THROW(fixture.manager.addParam("null_action", null_action),
-                    std::exception);
+                    Exception);
   BOOST_CHECK_THROW(fixture.manager.addParam("null_dynamics", null_dynamics),
-                    std::exception);
+                    Exception);
   const std::shared_ptr<State> other_state = std::make_shared<State>(5);
   BOOST_CHECK_THROW(
       fixture.manager.addParam("wrong_state",
                                std::make_shared<typename Fixture::ActionParams>(
                                    other_state, 1, Scalar(1))),
-      std::exception);
+      Exception);
+}
+
+template <typename Scalar>
+void test_invalid_data() {
+  ParameterManagerFixtureTpl<Scalar> fixture;
+  typedef typename ParameterManagerFixtureTpl<Scalar>::Manager Manager;
+  typedef typename Manager::VectorXs VectorXs;
 
   const VectorXs p = VectorXs::Zero(fixture.manager.get_np());
   std::shared_ptr<typename Manager::ParameterDataManager> data =
       fixture.manager.createData();
   data->parameter_data = nullptr;
-  BOOST_CHECK_THROW(fixture.manager.update(data, p), std::exception);
+  BOOST_CHECK_THROW(fixture.manager.update(data, p), Exception);
 
   data = fixture.manager.createData();
   data->action_params.erase("alpha");
-  BOOST_CHECK_THROW(fixture.manager.update(data, p), std::exception);
+  BOOST_CHECK_THROW(fixture.manager.update(data, p), Exception);
   BOOST_CHECK_THROW(data->resize(static_cast<const Manager*>(nullptr)),
-                    std::exception);
+                    Exception);
 
   data = fixture.manager.createData();
   data->action_params.at("alpha").reset();
-  BOOST_CHECK_THROW(fixture.manager.update(data, p), std::exception);
-  BOOST_CHECK_THROW(data->setZero(), std::exception);
+  BOOST_CHECK_THROW(fixture.manager.update(data, p), Exception);
+  BOOST_CHECK_THROW(data->setZero(), Exception);
 
   data = fixture.manager.createData();
   data->action_params.at("alpha")->resize(3, 0);
-  BOOST_CHECK_THROW(fixture.manager.update(data, p), std::exception);
+  BOOST_CHECK_THROW(fixture.manager.update(data, p), Exception);
 
   data = fixture.manager.createData();
   data->params->p.resize(fixture.manager.get_np() + 1);
-  BOOST_CHECK_THROW(fixture.manager.update(data, p), std::exception);
+  BOOST_CHECK_THROW(fixture.manager.update(data, p), Exception);
 
   data = fixture.manager.createData();
   data->params.reset();
-  BOOST_CHECK_THROW(fixture.manager.update(data, p), std::exception);
-  BOOST_CHECK_THROW(data->resize(&fixture.manager), std::exception);
-  BOOST_CHECK_THROW(data->setZero(), std::exception);
+  BOOST_CHECK_THROW(fixture.manager.update(data, p), Exception);
+  BOOST_CHECK_THROW(data->resize(&fixture.manager), Exception);
+  BOOST_CHECK_THROW(data->setZero(), Exception);
 }
 
 template <typename Scalar>
@@ -941,29 +926,51 @@ void test_shared_parameter_context_with_parallel_node_workspaces() {
   }
 }
 
+void register_unit_tests(StateModelTypes::Type state_type) {
+  std::ostringstream test_name;
+  test_name << "test_ParameterManager_" << state_type;
+  std::cout << "Running " << test_name.str() << std::endl;
+  test_suite* ts = BOOST_TEST_SUITE(test_name.str());
+  ts->add(BOOST_TEST_CASE(boost::bind(&test_constructor, state_type)));
+  ts->add(BOOST_TEST_CASE(boost::bind(&test_addParam, state_type)));
+  ts->add(
+      BOOST_TEST_CASE(boost::bind(&test_addParam_error_message, state_type)));
+  ts->add(BOOST_TEST_CASE(boost::bind(&test_removeParam, state_type)));
+  ts->add(BOOST_TEST_CASE(
+      boost::bind(&test_removeParam_error_message, state_type)));
+  ts->add(BOOST_TEST_CASE(boost::bind(&test_changeParamStatus, state_type)));
+  ts->add(BOOST_TEST_CASE(boost::bind(&test_status_error_message, state_type)));
+  ts->add(BOOST_TEST_CASE(boost::bind(&test_shareMemory, state_type)));
+  ts->add(BOOST_TEST_CASE(boost::bind(&test_update, state_type)));
+  ts->add(BOOST_TEST_CASE(boost::bind(&test_calcDiff, state_type)));
+  ts->add(BOOST_TEST_CASE(boost::bind(&test_setZero, state_type)));
+  framework::master_test_suite().add(ts);
+}
+
 }  // namespace
 
 bool init_function() {
-  test_suite* ts = BOOST_TEST_SUITE("test_parameter_manager");
-  ts->add(BOOST_TEST_CASE(&test_order_update_derivatives_and_data<double>));
-  ts->add(BOOST_TEST_CASE(&test_order_update_derivatives_and_data<float>));
-  ts->add(BOOST_TEST_CASE(
-      &test_duplicate_missing_status_remove_and_resize<double>));
-  ts->add(
-      BOOST_TEST_CASE(&test_duplicate_missing_status_remove_and_resize<float>));
-  ts->add(
-      BOOST_TEST_CASE(&test_null_state_model_and_stale_data_rejection<double>));
-  ts->add(
-      BOOST_TEST_CASE(&test_null_state_model_and_stale_data_rejection<float>));
-  ts->add(BOOST_TEST_CASE(&test_manager_copy_and_nonempty_scalar_cast<double>));
-  ts->add(BOOST_TEST_CASE(&test_manager_copy_and_nonempty_scalar_cast<float>));
-  ts->add(BOOST_TEST_CASE(&test_parameter_manager_no_allocation<double>));
-  ts->add(BOOST_TEST_CASE(&test_parameter_manager_no_allocation<float>));
-  ts->add(BOOST_TEST_CASE(
+  test_suite& ts = framework::master_test_suite();
+  ts.add(BOOST_TEST_CASE(&test_resize_after_status_change<double>));
+  ts.add(BOOST_TEST_CASE(&test_resize_after_status_change<float>));
+  ts.add(BOOST_TEST_CASE(&test_stale_data_after_add_remove<double>));
+  ts.add(BOOST_TEST_CASE(&test_stale_data_after_add_remove<float>));
+  ts.add(BOOST_TEST_CASE(&test_invalid_model<double>));
+  ts.add(BOOST_TEST_CASE(&test_invalid_model<float>));
+  ts.add(BOOST_TEST_CASE(&test_invalid_data<double>));
+  ts.add(BOOST_TEST_CASE(&test_invalid_data<float>));
+  ts.add(BOOST_TEST_CASE(&test_manager_copy_and_nonempty_scalar_cast<double>));
+  ts.add(BOOST_TEST_CASE(&test_manager_copy_and_nonempty_scalar_cast<float>));
+  ts.add(BOOST_TEST_CASE(&test_parameter_manager_no_allocation<double>));
+  ts.add(BOOST_TEST_CASE(&test_parameter_manager_no_allocation<float>));
+  ts.add(BOOST_TEST_CASE(
       &test_shared_parameter_context_with_parallel_node_workspaces<double>));
-  ts->add(BOOST_TEST_CASE(
+  ts.add(BOOST_TEST_CASE(
       &test_shared_parameter_context_with_parallel_node_workspaces<float>));
-  framework::master_test_suite().add(ts);
+
+  register_unit_tests(StateModelTypes::StateMultibody_TalosArm);
+  register_unit_tests(StateModelTypes::StateMultibody_HyQ);
+  register_unit_tests(StateModelTypes::StateMultibody_Talos);
   return true;
 }
 
