@@ -27,8 +27,8 @@
 #include "crocoddyl/multibody/implicit-constraints/multiple-implicit-constraints.hpp"
 #include "crocoddyl/multibody/params/actuation.hpp"
 #include "crocoddyl/multibody/residuals/contact-force.hpp"
+#include "dynamics-constraint-layout.hpp"
 #include "factory/state.hpp"
-#include "unittest_common.hpp"
 
 using namespace boost::unit_test;
 using namespace crocoddyl::unittest;
@@ -126,63 +126,44 @@ Scalar derivative_tolerance() {
   return std::is_same<Scalar, float>::value ? Scalar(2e-2) : Scalar(8e-4);
 }
 
-template <typename Scalar, typename Model, typename Data>
-void check_forward_finite_differences(const std::shared_ptr<Model>& model,
-                                      const std::shared_ptr<Data>& data,
-                                      const typename Model::VectorXs& x,
-                                      const typename Model::VectorXs& u) {
-  typedef typename Model::VectorXs VectorXs;
+template <typename Model>
+void check_forward_derivatives(const std::shared_ptr<Model>& model,
+                               const typename Model::Data& data,
+                               const typename Model::VectorXs& x,
+                               const typename Model::VectorXs& u) {
+  typedef typename Model::Scalar Scalar;
+  typedef typename Model::Data Data;
   typedef typename Model::MatrixXs MatrixXs;
-  const Scalar eps =
-      std::is_same<Scalar, float>::value ? Scalar(5e-3) : Scalar(1e-6);
-  MatrixXs Fx(data->Fx.rows(), data->Fx.cols());
-  MatrixXs Fu(data->Fu.rows(), data->Fu.cols());
-  const std::shared_ptr<Data> plus =
-      std::dynamic_pointer_cast<Data>(model->createData());
-  const std::shared_ptr<Data> minus =
-      std::dynamic_pointer_cast<Data>(model->createData());
-  const Eigen::Index nc =
-      static_cast<Eigen::Index>(model->get_constraints()->get_nc());
-  MatrixXs df_dx(nc, Fx.cols());
-  MatrixXs df_du(nc, Fu.cols());
-  MatrixXs dP_dv(1, model->get_state()->get_nv());
-  for (Eigen::Index i = 0; i < Fx.cols(); ++i) {
-    VectorXs dx = VectorXs::Zero(model->get_state()->get_ndx());
-    dx[i] = eps;
-    VectorXs xp(model->get_state()->get_nx());
-    VectorXs xm(model->get_state()->get_nx());
-    model->get_state()->integrate(x, dx, xp);
-    model->get_state()->integrate(x, -dx, xm);
-    model->calc(plus, xp, u);
-    model->calc(minus, xm, u);
-    Fx.col(i).noalias() = (plus->vdot - minus->vdot) / (Scalar(2) * eps);
-    df_dx.col(i).noalias() = (plus->pinocchio.lambda_c.head(nc) -
-                              minus->pinocchio.lambda_c.head(nc)) /
-                             (Scalar(2) * eps);
-    if (i >= static_cast<Eigen::Index>(model->get_state()->get_nv())) {
-      dP_dv.col(i - static_cast<Eigen::Index>(model->get_state()->get_nv())) =
-          (plus->dissipative_P - minus->dissipative_P) / (Scalar(2) * eps);
-    }
+
+  crocoddyl::DynamicsModelNumDiffTpl<Scalar> numdiff(model);
+  const auto numerical =
+      std::static_pointer_cast<crocoddyl::DynamicsDataNumDiffTpl<Scalar>>(
+          numdiff.createData());
+  numdiff.calc(numerical, x, u);
+  numdiff.calcDiff_xu(numerical, x, u);
+  const Scalar tol = derivative_tolerance<Scalar>();
+  BOOST_CHECK(data.Fx.isApprox(numerical->Fx, tol));
+  BOOST_CHECK(data.Fu.isApprox(numerical->Fu, tol));
+  BOOST_CHECK(data.dP_dv.isApprox(numerical->dP_dv, tol));
+
+  // Reuse the perturbed dynamics data to differentiate the contact forces.
+  const Eigen::Index nc = model->get_constraints()->get_nc();
+  const auto nominal = std::static_pointer_cast<Data>(numerical->data_0);
+  const auto force = nominal->pinocchio.lambda_c.head(nc);
+  MatrixXs df_dx(nc, data.Fx.cols());
+  MatrixXs df_du(nc, data.Fu.cols());
+  for (Eigen::Index i = 0; i < df_dx.cols(); ++i) {
+    const auto perturbed = std::static_pointer_cast<Data>(numerical->data_x[i]);
+    df_dx.col(i) =
+        (perturbed->pinocchio.lambda_c.head(nc) - force) / numerical->xh_jac;
   }
-  for (Eigen::Index i = 0; i < Fu.cols(); ++i) {
-    VectorXs up = u;
-    VectorXs um = u;
-    up[i] += eps;
-    um[i] -= eps;
-    model->calc(plus, x, up);
-    model->calc(minus, x, um);
-    Fu.col(i).noalias() = (plus->vdot - minus->vdot) / (Scalar(2) * eps);
-    df_du.col(i).noalias() = (plus->pinocchio.lambda_c.head(nc) -
-                              minus->pinocchio.lambda_c.head(nc)) /
-                             (Scalar(2) * eps);
+  for (Eigen::Index i = 0; i < df_du.cols(); ++i) {
+    const auto perturbed = std::static_pointer_cast<Data>(numerical->data_u[i]);
+    df_du.col(i) =
+        (perturbed->pinocchio.lambda_c.head(nc) - force) / numerical->uh_jac;
   }
-  BOOST_CHECK(data->Fx.isApprox(Fx, derivative_tolerance<Scalar>()));
-  BOOST_CHECK(data->Fu.isApprox(Fu, derivative_tolerance<Scalar>()));
-  BOOST_CHECK(data->df_dx.topRows(nc).isApprox(
-      df_dx, Scalar(2) * derivative_tolerance<Scalar>()));
-  BOOST_CHECK(data->df_du.topRows(nc).isApprox(
-      df_du, Scalar(2) * derivative_tolerance<Scalar>()));
-  BOOST_CHECK(data->dP_dv.isApprox(dP_dv, derivative_tolerance<Scalar>()));
+  BOOST_CHECK(data.df_dx.topRows(nc).isApprox(df_dx, Scalar(2) * tol));
+  BOOST_CHECK(data.df_du.topRows(nc).isApprox(df_du, Scalar(2) * tol));
 }
 
 template <typename Scalar>
@@ -229,7 +210,7 @@ void test_constrained_forward() {
   BOOST_CHECK(data->Fx.allFinite());
   BOOST_CHECK(data->Fu.allFinite());
   BOOST_CHECK_EQUAL(data->multibody.constraints->Jc.rows(), 5);
-  check_forward_finite_differences<Scalar>(model, data, x, u);
+  check_forward_derivatives(model, *data, x, u);
 
   const auto residual =
       std::make_shared<crocoddyl::ResidualModelContactForceTpl<Scalar>>(
@@ -701,83 +682,26 @@ void test_constraint_layout_modes_and_exception_safety() {
   typedef typename Fixture::Actuation Actuation;
   typedef typename Fixture::Constraints Constraints;
   typedef crocoddyl::DynamicsModelConstrainedForwardTpl<Scalar> Forward;
-  typedef crocoddyl::DynamicsDataConstrainedForwardTpl<Scalar> ForwardData;
   typedef crocoddyl::DynamicsModelConstrainedInverseTpl<Scalar> Inverse;
-  typedef crocoddyl::DynamicsDataConstrainedInverseTpl<Scalar> InverseData;
   typedef typename Fixture::VectorXs VectorXs;
 
   const std::shared_ptr<State> state = Fixture::state();
   const std::shared_ptr<Actuation> actuation =
       std::make_shared<Actuation>(state);
   const VectorXs x = state->rand();
-  const bool modes[] = {false, true};
-  for (const bool compute_all : modes) {
-    const std::shared_ptr<Constraints> forward_constraints =
-        std::make_shared<Constraints>(state, actuation->get_nu());
-    forward_constraints->addConstraint(
-        "a_inactive", Fixture::contact(state, actuation->get_nu(), 2), false);
-    forward_constraints->addConstraint(
-        "z_active", Fixture::contact(state, actuation->get_nu(), 3));
-    forward_constraints->setComputeAllConstraints(compute_all);
-    Forward forward(state, actuation, forward_constraints);
-    const std::shared_ptr<ForwardData> forward_data =
-        std::dynamic_pointer_cast<ForwardData>(forward.createData());
-    const VectorXs forward_u = VectorXs::Zero(forward.get_nu());
-    forward.calc(forward_data, x, forward_u);
-    forward.calcDiff(forward_data, x, forward_u);
-    BOOST_CHECK_EQUAL(forward_data->multibody.constraints->Jc.rows(), 5);
-    if (compute_all) {
-      BOOST_CHECK(forward_data->multibody.constraints->Jc.topRows(2).isZero());
-      BOOST_CHECK(
-          !forward_data->multibody.constraints->Jc.bottomRows(3).isZero());
-    } else {
-      BOOST_CHECK(!forward_data->multibody.constraints->Jc.topRows(3).isZero());
-      BOOST_CHECK(
-          forward_data->multibody.constraints->Jc.bottomRows(2).isZero());
-    }
-    BOOST_CHECK_EQUAL(forward_constraints->getComputeAllConstraints(),
-                      compute_all);
+  const auto make_constraints = [&](const std::size_t nu) {
+    const auto constraints = std::make_shared<Constraints>(state, nu);
+    constraints->addConstraint("a_inactive", Fixture::contact(state, nu, 2),
+                               false);
+    constraints->addConstraint("z_active", Fixture::contact(state, nu, 3));
+    return constraints;
+  };
 
-    const std::shared_ptr<ForwardData> invalid_forward =
-        std::dynamic_pointer_cast<ForwardData>(forward.createData());
-    invalid_forward->multibody.constraints->constraints.erase("a_inactive");
-    BOOST_CHECK_THROW(forward.calc(invalid_forward, x, forward_u),
-                      crocoddyl::Exception);
-    BOOST_CHECK_EQUAL(forward_constraints->getComputeAllConstraints(),
-                      compute_all);
+  Forward forward(state, actuation, make_constraints(actuation->get_nu()));
+  checkDynamicsConstraintLayout(forward, x);
 
-    const std::size_t inverse_nu = state->get_nv() + 3;
-    const std::shared_ptr<Constraints> inverse_constraints =
-        std::make_shared<Constraints>(state, inverse_nu);
-    inverse_constraints->addConstraint(
-        "a_inactive", Fixture::contact(state, inverse_nu, 2), false);
-    inverse_constraints->addConstraint("z_active",
-                                       Fixture::contact(state, inverse_nu, 3));
-    inverse_constraints->setComputeAllConstraints(compute_all);
-    Inverse inverse(state, actuation, inverse_constraints);
-    const std::shared_ptr<InverseData> inverse_data =
-        std::dynamic_pointer_cast<InverseData>(inverse.createData());
-    const VectorXs inverse_u = VectorXs::Zero(inverse.get_nu());
-    inverse.calc(inverse_data, x, inverse_u);
-    inverse.calcDiff(inverse_data, x, inverse_u);
-    BOOST_CHECK_EQUAL(inverse_data->multibody.constraints->Jc.rows(), 5);
-    if (compute_all) {
-      BOOST_CHECK(inverse_data->multibody.constraints->Jc.topRows(2).isZero());
-      BOOST_CHECK(
-          !inverse_data->multibody.constraints->Jc.bottomRows(3).isZero());
-    } else {
-      BOOST_CHECK(!inverse_data->multibody.constraints->Jc.topRows(3).isZero());
-      BOOST_CHECK(
-          inverse_data->multibody.constraints->Jc.bottomRows(2).isZero());
-    }
-    const std::shared_ptr<InverseData> invalid_inverse =
-        std::dynamic_pointer_cast<InverseData>(inverse.createData());
-    invalid_inverse->multibody.constraints->constraints.erase("a_inactive");
-    BOOST_CHECK_THROW(inverse.calc(invalid_inverse, x, inverse_u),
-                      crocoddyl::Exception);
-    BOOST_CHECK_EQUAL(inverse_constraints->getComputeAllConstraints(),
-                      compute_all);
-  }
+  Inverse inverse(state, actuation, make_constraints(state->get_nv() + 3));
+  checkDynamicsConstraintLayout(inverse, x);
 }
 
 template <typename Scalar>

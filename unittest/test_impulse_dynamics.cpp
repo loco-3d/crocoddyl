@@ -23,8 +23,8 @@
 #include "crocoddyl/multibody/implicit-constraints/multiple-implicit-constraints.hpp"
 #include "crocoddyl/multibody/params/actuation.hpp"
 #include "crocoddyl/multibody/residuals/impulse-com.hpp"
+#include "dynamics-constraint-layout.hpp"
 #include "factory/state.hpp"
-#include "unittest_common.hpp"
 
 using namespace boost::unit_test;
 using namespace crocoddyl::unittest;
@@ -106,11 +106,6 @@ struct ImpulseFixture {
 };
 
 template <typename Scalar>
-Scalar fd_step() {
-  return std::is_same<Scalar, float>::value ? Scalar(5e-3) : Scalar(1e-6);
-}
-
-template <typename Scalar>
 Scalar fd_tolerance() {
   return std::is_same<Scalar, float>::value ? Scalar(2e-2) : Scalar(1e-3);
 }
@@ -130,16 +125,16 @@ void test_running_terminal_and_derivatives() {
       std::make_shared<Constraints>(state, 0);
   constraints->addConstraint("contact", Fixture::contact(state, 3));
   constraints->addConstraint("loop", Fixture::loop(state, 2), false);
-  Model model(state, constraints);
+  const auto model = std::make_shared<Model>(state, constraints);
   Model restitution_model(state, constraints, 0, Scalar(0.15));
   Model damped_model(state, constraints, 0, Scalar(0), Scalar(0.2));
   const std::shared_ptr<Data> data =
-      std::dynamic_pointer_cast<Data>(model.createData());
+      std::dynamic_pointer_cast<Data>(model->createData());
   BOOST_REQUIRE(data != nullptr);
-  BOOST_CHECK(model.checkData(data));
-  BOOST_CHECK(model.get_dyn_type() == crocoddyl::DynamicsType::DiscreteTime);
-  BOOST_CHECK_EQUAL(model.get_nu(), 0u);
-  BOOST_CHECK_EQUAL(model.get_r_coeff(), Scalar(0));
+  BOOST_CHECK(model->checkData(data));
+  BOOST_CHECK(model->get_dyn_type() == crocoddyl::DynamicsType::DiscreteTime);
+  BOOST_CHECK_EQUAL(model->get_nu(), 0u);
+  BOOST_CHECK_EQUAL(model->get_r_coeff(), Scalar(0));
   BOOST_CHECK_EQUAL(restitution_model.get_r_coeff(), Scalar(0.15));
   BOOST_CHECK_EQUAL(damped_model.get_damping_factor(), Scalar(0.2));
   BOOST_CHECK(data->shared == &data->multibody);
@@ -163,48 +158,33 @@ void test_running_terminal_and_derivatives() {
   VectorXs x(state->get_nx());
   state->integrate(x0, dx, x);
   const VectorXs u;
-  model.calc(data, x, u);
-  model.calcDiff(data, x, u);
+  model->calc(data, x, u);
+  model->calcDiff(data, x, u);
   BOOST_CHECK(data->vdot.allFinite());
   BOOST_CHECK(data->Fx.allFinite());
   BOOST_CHECK(data->Fu.cols() == 0);
 
-  const Scalar eps = fd_step<Scalar>();
-  MatrixXs Fx(data->Fx.rows(), data->Fx.cols());
-  const Eigen::Index nc =
-      static_cast<Eigen::Index>(model.get_constraints()->get_nc());
+  crocoddyl::DynamicsModelNumDiffTpl<Scalar> numdiff(model);
+  const auto numerical =
+      std::static_pointer_cast<crocoddyl::DynamicsDataNumDiffTpl<Scalar>>(
+          numdiff.createData());
+  numdiff.calc(numerical, x, u);
+  numdiff.calcDiff_xu(numerical, x, u);
+  const Scalar tol = fd_tolerance<Scalar>();
+  BOOST_CHECK((data->Fx - numerical->Fx).isZero(tol));
+  BOOST_CHECK((data->dP_dv - numerical->dP_dv).isZero(tol));
+
+  // Reuse the perturbed dynamics data to differentiate the impulses.
+  const Eigen::Index nc = constraints->get_nc();
+  const auto nominal = std::static_pointer_cast<Data>(numerical->data_0);
+  const auto impulse = nominal->pinocchio.impulse_c.head(nc);
   MatrixXs df_dx(nc, data->Fx.cols());
-  MatrixXs dP_dv(1, state->get_nv());
-  const std::shared_ptr<Data> plus =
-      std::dynamic_pointer_cast<Data>(model.createData());
-  const std::shared_ptr<Data> minus =
-      std::dynamic_pointer_cast<Data>(model.createData());
-  VectorXs dy(state->get_ndx());
-  for (Eigen::Index i = 0; i < Fx.cols(); ++i) {
-    VectorXs dx = VectorXs::Zero(state->get_ndx());
-    dx[i] = eps;
-    VectorXs xp(state->get_nx());
-    VectorXs xm(state->get_nx());
-    state->integrate(x, dx, xp);
-    state->integrate(x, -dx, xm);
-    model.calc(plus, xp, u);
-    model.calc(minus, xm, u);
-    state->diff(minus->vdot, plus->vdot, dy);
-    Fx.col(i) = dy / (Scalar(2) * eps);
-    df_dx.col(i).noalias() = (plus->pinocchio.impulse_c.head(nc) -
-                              minus->pinocchio.impulse_c.head(nc)) /
-                             (Scalar(2) * eps);
-    if (i >= static_cast<Eigen::Index>(state->get_nv())) {
-      dP_dv.col(i - static_cast<Eigen::Index>(state->get_nv())) =
-          (plus->dissipative_P - minus->dissipative_P) / (Scalar(2) * eps);
-    }
+  for (Eigen::Index i = 0; i < df_dx.cols(); ++i) {
+    const auto perturbed = std::static_pointer_cast<Data>(numerical->data_x[i]);
+    df_dx.col(i) =
+        (perturbed->pinocchio.impulse_c.head(nc) - impulse) / numerical->xh_jac;
   }
-  BOOST_CHECK_SMALL((data->Fx - Fx).cwiseAbs().maxCoeff(),
-                    fd_tolerance<Scalar>());
-  BOOST_CHECK_SMALL((data->df_dx.topRows(nc) - df_dx).cwiseAbs().maxCoeff(),
-                    Scalar(2) * fd_tolerance<Scalar>());
-  BOOST_CHECK_SMALL((data->dP_dv - dP_dv).cwiseAbs().maxCoeff(),
-                    fd_tolerance<Scalar>());
+  BOOST_CHECK((data->df_dx.topRows(nc) - df_dx).isZero(Scalar(2) * tol));
 
   const auto residual =
       std::make_shared<crocoddyl::ResidualModelImpulseCoMTpl<Scalar>>(state);
@@ -229,8 +209,8 @@ void test_running_terminal_and_derivatives() {
   data->Fx.setZero();
   BOOST_CHECK(!copied.Fx.isZero());
 
-  model.calc(data, x);
-  model.calcDiff(data, x);
+  model->calc(data, x);
+  model->calcDiff(data, x);
   BOOST_CHECK(data->vdot.isZero());
   BOOST_CHECK(data->Fx.isZero());
   BOOST_CHECK(data->Fp.isZero());
@@ -334,38 +314,12 @@ void test_constraint_layout_modes_and_exception_safety() {
   typedef typename Fixture::State State;
   typedef typename Fixture::Constraints Constraints;
   typedef crocoddyl::DynamicsModelImpulseForwardTpl<Scalar> Model;
-  typedef crocoddyl::DynamicsDataImpulseForwardTpl<Scalar> Data;
-  typedef typename Fixture::VectorXs VectorXs;
-
   const std::shared_ptr<State> state = Fixture::state();
-  const VectorXs x = state->rand();
-  const VectorXs u;
-  const bool modes[] = {false, true};
-  for (const bool compute_all : modes) {
-    const std::shared_ptr<Constraints> constraints =
-        std::make_shared<Constraints>(state, 0);
-    constraints->addConstraint("a_inactive", Fixture::contact(state, 2), false);
-    constraints->addConstraint("z_active", Fixture::contact(state, 3));
-    constraints->setComputeAllConstraints(compute_all);
-    Model model(state, constraints);
-    const std::shared_ptr<Data> data =
-        std::dynamic_pointer_cast<Data>(model.createData());
-    model.calc(data, x, u);
-    model.calcDiff(data, x, u);
-    BOOST_CHECK_EQUAL(data->multibody.constraints->Jc.rows(), 5);
-    if (compute_all) {
-      BOOST_CHECK(data->multibody.constraints->Jc.topRows(2).isZero());
-      BOOST_CHECK(!data->multibody.constraints->Jc.bottomRows(3).isZero());
-    } else {
-      BOOST_CHECK(!data->multibody.constraints->Jc.topRows(3).isZero());
-      BOOST_CHECK(data->multibody.constraints->Jc.bottomRows(2).isZero());
-    }
-    const std::shared_ptr<Data> invalid =
-        std::dynamic_pointer_cast<Data>(model.createData());
-    invalid->multibody.constraints->constraints.erase("a_inactive");
-    BOOST_CHECK_THROW(model.calc(invalid, x, u), crocoddyl::Exception);
-    BOOST_CHECK_EQUAL(constraints->getComputeAllConstraints(), compute_all);
-  }
+  const auto constraints = std::make_shared<Constraints>(state, 0);
+  constraints->addConstraint("a_inactive", Fixture::contact(state, 2), false);
+  constraints->addConstraint("z_active", Fixture::contact(state, 3));
+  Model model(state, constraints);
+  checkDynamicsConstraintLayout(model, state->rand());
 }
 
 template <typename Scalar>
