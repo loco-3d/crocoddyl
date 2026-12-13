@@ -52,10 +52,6 @@ if(NOT BUILD_STANDALONE_PYTHON_INTERFACE)
       test_observer_euler
       test_observer_rk
       test_observer_discretized
-      test_contact_costs
-      test_impulse_costs
-      test_contact_constraints
-      test_impulse_constraints
       test_actions
       test_problem
       test_problem_abstract

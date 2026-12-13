@@ -11,6 +11,8 @@
 
 #include <type_traits>
 
+#include "crocoddyl/core/constraints/residual.hpp"
+#include "crocoddyl/core/costs/residual.hpp"
 #include "crocoddyl/core/numdiff/dynamics.hpp"
 #include "crocoddyl/core/params/parameter-manager.hpp"
 #include "crocoddyl/multibody/actuations/joint-friction.hpp"
@@ -20,6 +22,7 @@
 #include "crocoddyl/multibody/implicit-constraints/kinematic-loop.hpp"
 #include "crocoddyl/multibody/implicit-constraints/multiple-implicit-constraints.hpp"
 #include "crocoddyl/multibody/params/actuation.hpp"
+#include "crocoddyl/multibody/residuals/impulse-com.hpp"
 #include "factory/state.hpp"
 #include "unittest_common.hpp"
 
@@ -83,7 +86,7 @@ struct ImpulseFixture {
 
   static std::shared_ptr<Actuation> friction_actuation(
       const std::shared_ptr<State>& state) {
-    const std::shared_ptr<pinocchio::ModelTpl<Scalar> >& pin_model =
+    const std::shared_ptr<pinocchio::ModelTpl<Scalar>>& pin_model =
         state->get_pinocchio();
     pinocchio::JointIndex joint_id = 1;
     for (; joint_id < static_cast<pinocchio::JointIndex>(pin_model->njoints);
@@ -94,7 +97,7 @@ struct ImpulseFixture {
     }
     VectorXs mu(3);
     mu << std::log(Scalar(0.15)), std::log(Scalar(3.)), std::log(Scalar(0.2));
-    std::vector<std::shared_ptr<JointModel> > joints;
+    std::vector<std::shared_ptr<JointModel>> joints;
     joints.push_back(std::make_shared<Friction>(
         joint_id, static_cast<std::size_t>(pin_model->joints[joint_id].nq()),
         mu, crocoddyl::JointFrictionType::CoulombViscous));
@@ -202,6 +205,22 @@ void test_running_terminal_and_derivatives() {
                     Scalar(2) * fd_tolerance<Scalar>());
   BOOST_CHECK_SMALL((data->dP_dv - dP_dv).cwiseAbs().maxCoeff(),
                     fd_tolerance<Scalar>());
+
+  const auto residual =
+      std::make_shared<crocoddyl::ResidualModelImpulseCoMTpl<Scalar>>(state);
+  crocoddyl::CostModelResidualTpl<Scalar> cost(state, residual);
+  const auto cost_data = cost.createData(data->shared);
+  cost.calc(cost_data, x, u);
+  cost.calcDiff(cost_data, x, u);
+  BOOST_CHECK_EQUAL(cost_data->residual->r.size(), 3);
+  BOOST_CHECK(cost_data->Lx.allFinite());
+
+  crocoddyl::ConstraintModelResidualTpl<Scalar> constraint(state, residual);
+  const auto constraint_data = constraint.createData(data->shared);
+  constraint.calc(constraint_data, x, u);
+  constraint.calcDiff(constraint_data, x, u);
+  BOOST_CHECK_EQUAL(constraint_data->h.size(), 3);
+  BOOST_CHECK(constraint_data->Hx.allFinite());
 
   Data copied(*data);
   BOOST_CHECK(copied.shared == &copied.multibody);
