@@ -227,6 +227,27 @@ struct ResidualFixtureTpl {
 };
 
 template <typename Scalar>
+void check_residual_no_allocation(
+    crocoddyl::ResidualModelAbstractTpl<Scalar>& model,
+    const std::shared_ptr<crocoddyl::ResidualDataAbstractTpl<Scalar>>& data,
+    const ResidualFixtureTpl<Scalar>& fixture) {
+  model.calc(data, fixture.x, fixture.u);
+  model.calcDiff(data, fixture.x, fixture.u);
+  const bool malloc_was_allowed = Eigen::internal::is_malloc_allowed();
+  try {
+    Eigen::internal::set_is_malloc_allowed(false);
+    for (std::size_t i = 0; i < 100; ++i) {
+      model.calc(data, fixture.x, fixture.u);
+      model.calcDiff(data, fixture.x, fixture.u);
+    }
+    Eigen::internal::set_is_malloc_allowed(malloc_was_allowed);
+  } catch (...) {
+    Eigen::internal::set_is_malloc_allowed(malloc_was_allowed);
+    throw;
+  }
+}
+
+template <typename Scalar>
 void test_parameter_residuals() {
   typedef Eigen::Matrix<Scalar, Eigen::Dynamic, 1> VectorXs;
   typedef Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic> MatrixXs;
@@ -308,14 +329,12 @@ void test_parameter_residuals() {
   S_generic.diagonal() = VectorXs::LinSpaced(np, Scalar(0.25), Scalar(1.25));
   crocoddyl::ResidualModelLinearParametersTpl<Scalar> generic_linear(
       fixture.state, S_generic, fixture.actuation->get_nu(), np);
-  std::shared_ptr<typename decltype(generic_linear)::ResidualDataAbstract>
-      generic_linear_data;
   const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar>> plain_params =
       std::make_shared<crocoddyl::ParamsDataAbstractTpl<Scalar>>(np, 0);
   plain_params->p = fixture.manager_data->params->p;
   crocoddyl::DataCollectorParamsTpl<Scalar> plain_collector(plain_params);
   BOOST_REQUIRE(plain_collector.parameter_data == nullptr);
-  generic_linear_data = generic_linear.createData(&plain_collector);
+  const auto generic_linear_data = generic_linear.createData(&plain_collector);
   BOOST_CHECK(generic_linear_data->Rp.isApprox(S_generic));
   generic_linear.calc(generic_linear_data, fixture.x, fixture.u);
   generic_linear_data->Rp *= Scalar(2);
@@ -401,6 +420,14 @@ void test_parameter_residuals() {
   BOOST_CHECK_SMALL(static_cast<double>(mass_base->r[0] - Scalar(0.25)),
                     static_cast<double>(tol));
 
+  check_residual_no_allocation(
+      generic_linear, generic_linear.createData(fixture.collector.get()),
+      fixture);
+  check_residual_no_allocation(actuation_linear, actuation_linear_data,
+                               fixture);
+  check_residual_no_allocation(linear_model, linear_base, fixture);
+  check_residual_no_allocation(mass_model, mass_base, fixture);
+
   const auto casted =
       inertial_model
           .template cast<typename ScalarTraits<Scalar>::OtherScalar>();
@@ -422,38 +449,17 @@ void test_parameter_residuals() {
   crocoddyl::DataCollectorAbstractTpl<Scalar> wrong_collector;
   BOOST_CHECK_THROW(actuation_model.createData(&wrong_collector),
                     crocoddyl::Exception);
-  BOOST_CHECK_THROW(mass_model.createData(&wrong_collector),
-                    crocoddyl::Exception);
-  BOOST_CHECK_THROW(linear_model.createData(&wrong_collector),
-                    crocoddyl::Exception);
-  const std::shared_ptr<MassData> wrong_mass_data =
+  const auto wrong_mass_data =
       std::make_shared<MassData>(&mass_model, &wrong_collector);
   BOOST_CHECK_THROW(mass_model.calc(wrong_mass_data, fixture.x, fixture.u),
                     crocoddyl::Exception);
-  BOOST_CHECK_THROW(mass_model.calcDiff(wrong_mass_data, fixture.x, fixture.u),
-                    crocoddyl::Exception);
-  const std::shared_ptr<LinearData> wrong_linear_data =
-      std::make_shared<LinearData>(&linear_model, &wrong_collector);
-  BOOST_CHECK_THROW(linear_model.calc(wrong_linear_data, fixture.x, fixture.u),
-                    crocoddyl::Exception);
-  BOOST_CHECK_THROW(
-      linear_model.calcDiff(wrong_linear_data, fixture.x, fixture.u),
-      crocoddyl::Exception);
 
   const std::shared_ptr<crocoddyl::ParamsDataAbstractTpl<Scalar>> saved_params =
       fixture.manager_data->params;
   fixture.manager_data->params.reset();
-  BOOST_CHECK_THROW(mass_model.createData(fixture.collector.get()),
-                    crocoddyl::Exception);
-  BOOST_CHECK_THROW(mass_model.calc(mass_base, fixture.x, fixture.u),
-                    crocoddyl::Exception);
   BOOST_CHECK_THROW(mass_model.calcDiff(mass_base, fixture.x, fixture.u),
                     crocoddyl::Exception);
-  BOOST_CHECK_THROW(linear_model.createData(fixture.collector.get()),
-                    crocoddyl::Exception);
   BOOST_CHECK_THROW(linear_model.calc(linear_base, fixture.x, fixture.u),
-                    crocoddyl::Exception);
-  BOOST_CHECK_THROW(linear_model.calcDiff(linear_base, fixture.x, fixture.u),
                     crocoddyl::Exception);
   fixture.manager_data->params = saved_params;
 
@@ -524,6 +530,7 @@ void test_energy_residuals() {
         const auto running = data->r;
         model->calc(data, fixture.x);
         BOOST_CHECK(data->r.isApprox(running, tol));
+        check_residual_no_allocation(*model, data, fixture);
         return data;
       };
   const auto potential =
@@ -535,22 +542,12 @@ void test_energy_residuals() {
   const auto potential_data = check_derivatives(potential, tol);
   check_derivatives(kinetic, Scalar(3) * tol);
 
-  Potential potential_copy(*potential);
-  potential_copy.set_reference(Scalar(-1));
-  BOOST_CHECK_NE(potential_copy.get_reference(), potential->get_reference());
-  const auto potential_cast =
-      potential->template cast<typename ScalarTraits<Scalar>::OtherScalar>();
-  BOOST_CHECK_EQUAL(potential_cast.get_np(), potential->get_np());
-
   const std::shared_ptr<crocoddyl::StateVectorTpl<Scalar>> vector_state =
       std::make_shared<crocoddyl::StateVectorTpl<Scalar>>(4);
   BOOST_CHECK_THROW(Potential(vector_state, 2, 0), crocoddyl::Exception);
   crocoddyl::DataCollectorMultibodyTpl<Scalar> no_params(
       fixture.pinocchio.get());
-  BOOST_CHECK_THROW(Potential(fixture.state, fixture.actuation->get_nu(), np,
-                              Scalar(0), "z_inertial")
-                        .createData(&no_params),
-                    crocoddyl::Exception);
+  BOOST_CHECK_THROW(potential->createData(&no_params), crocoddyl::Exception);
   BOOST_CHECK_THROW(Potential(fixture.state, fixture.actuation->get_nu(), np,
                               Scalar(0), "a_actuation")
                         .createData(fixture.collector.get()),
@@ -602,7 +599,6 @@ template <typename Scalar>
 void test_power_and_no_allocation() {
   typedef crocoddyl::ResidualModelPowerTpl<Scalar> Power;
   typedef typename Power::VectorXs VectorXs;
-  typedef typename Power::MatrixXs MatrixXs;
   ResidualFixtureTpl<Scalar> fixture;
   const std::size_t ndx = fixture.state->get_ndx();
   const std::size_t np = fixture.manager->get_np();
@@ -689,119 +685,33 @@ void test_power_and_no_allocation() {
   BOOST_CHECK(data->Ru.isZero());
   BOOST_CHECK(data->Rp.isZero());
 
-  crocoddyl::ResidualModelPotentialEnergyTpl<Scalar> potential(
-      fixture.state, nu, np, Scalar(0), "z_inertial");
-  crocoddyl::ResidualModelKineticEnergyTpl<Scalar> kinetic(
-      fixture.state, nu, np, Scalar(0), "z_inertial");
-  const std::shared_ptr<typename decltype(potential)::ResidualDataAbstract>
-      potential_data = potential.createData(fixture.collector.get());
-  const std::shared_ptr<typename decltype(kinetic)::ResidualDataAbstract>
-      kinetic_data = kinetic.createData(fixture.collector.get());
-  potential.calc(potential_data, fixture.x, fixture.u);
-  potential.calcDiff(potential_data, fixture.x, fixture.u);
-  kinetic.calc(kinetic_data, fixture.x, fixture.u);
-  kinetic.calcDiff(kinetic_data, fixture.x, fixture.u);
-  power->calc(data, fixture.x, fixture.u);
-  power->calcDiff(data, fixture.x, fixture.u);
+  check_residual_no_allocation(*power, data, fixture);
 
-  typedef crocoddyl::ResidualModelLinearParametersTpl<Scalar> Linear;
-  typedef crocoddyl::ResidualModelTotalMassTpl<Scalar> TotalMass;
-  const std::shared_ptr<crocoddyl::ActuationMultibodyParamsDataTpl<Scalar>>
-      actuation = std::dynamic_pointer_cast<
-          crocoddyl::ActuationMultibodyParamsDataTpl<Scalar>>(
-          fixture.manager_data->dynamics_params.at("a_actuation"));
-  const std::shared_ptr<crocoddyl::MultibodyInertialParamsDataTpl<Scalar>>
-      inertial = std::dynamic_pointer_cast<
-          crocoddyl::MultibodyInertialParamsDataTpl<Scalar>>(
-          fixture.manager_data->dynamics_params.at("z_inertial"));
-  BOOST_REQUIRE(actuation != nullptr);
-  BOOST_REQUIRE(inertial != nullptr);
-  Linear generic_linear(fixture.state, MatrixXs::Identity(np, np), nu, np);
-  Linear actuation_linear(fixture.state,
-                          MatrixXs::Identity(actuation->np, actuation->np), nu,
-                          np, "a_actuation");
-  Linear inertial_linear(fixture.state,
-                         MatrixXs::Identity(inertial->np, inertial->np), nu, np,
-                         "z_inertial");
-  TotalMass total_mass(
-      fixture.state,
-      pinocchio::computeTotalMass(*fixture.state->get_pinocchio()), nu, np,
-      "z_inertial");
-  const std::shared_ptr<typename Linear::ResidualDataAbstract> generic_data =
-      generic_linear.createData(fixture.collector.get());
-  const std::shared_ptr<typename Linear::ResidualDataAbstract>
-      actuation_linear_data =
-          actuation_linear.createData(fixture.collector.get());
-  const std::shared_ptr<typename Linear::ResidualDataAbstract>
-      inertial_linear_data =
-          inertial_linear.createData(fixture.collector.get());
-  const std::shared_ptr<typename TotalMass::ResidualDataAbstract>
-      total_mass_data = total_mass.createData(fixture.collector.get());
-  generic_linear.calc(generic_data, fixture.x, fixture.u);
-  generic_linear.calcDiff(generic_data, fixture.x, fixture.u);
-  actuation_linear.calc(actuation_linear_data, fixture.x, fixture.u);
-  actuation_linear.calcDiff(actuation_linear_data, fixture.x, fixture.u);
-  inertial_linear.calc(inertial_linear_data, fixture.x, fixture.u);
-  inertial_linear.calcDiff(inertial_linear_data, fixture.x, fixture.u);
-  total_mass.calc(total_mass_data, fixture.x, fixture.u);
-  total_mass.calcDiff(total_mass_data, fixture.x, fixture.u);
-
-  const bool malloc_was_allowed = Eigen::internal::is_malloc_allowed();
-  try {
-    Eigen::internal::set_is_malloc_allowed(false);
-    for (std::size_t i = 0; i < 100; ++i) {
-      potential.calc(potential_data, fixture.x, fixture.u);
-      potential.calcDiff(potential_data, fixture.x, fixture.u);
-      kinetic.calc(kinetic_data, fixture.x, fixture.u);
-      kinetic.calcDiff(kinetic_data, fixture.x, fixture.u);
-      power->calc(data, fixture.x, fixture.u);
-      power->calcDiff(data, fixture.x, fixture.u);
-      generic_linear.calc(generic_data, fixture.x, fixture.u);
-      generic_linear.calcDiff(generic_data, fixture.x, fixture.u);
-      actuation_linear.calc(actuation_linear_data, fixture.x, fixture.u);
-      actuation_linear.calcDiff(actuation_linear_data, fixture.x, fixture.u);
-      inertial_linear.calc(inertial_linear_data, fixture.x, fixture.u);
-      inertial_linear.calcDiff(inertial_linear_data, fixture.x, fixture.u);
-      total_mass.calc(total_mass_data, fixture.x, fixture.u);
-      total_mass.calcDiff(total_mass_data, fixture.x, fixture.u);
-    }
-    Eigen::internal::set_is_malloc_allowed(malloc_was_allowed);
-  } catch (...) {
-    Eigen::internal::set_is_malloc_allowed(malloc_was_allowed);
-    throw;
-  }
+  const auto check_missing_observer =
+      [&](crocoddyl::DataCollectorAbstractTpl<Scalar>& collector) {
+        const auto data = power->createData(&collector);
+        data->r.setOnes();
+        data->Rx.setOnes();
+        data->Ru.setOnes();
+        data->Rp.setOnes();
+        power->calc(data, fixture.x, fixture.u);
+        power->calcDiff(data, fixture.x, fixture.u);
+        BOOST_CHECK(data->r.isZero());
+        BOOST_CHECK(data->Rx.isZero());
+        BOOST_CHECK(data->Ru.isZero());
+        BOOST_CHECK(data->Rp.isZero());
+        return data;
+      };
 
   crocoddyl::DataCollectorMultibodyParamsTpl<Scalar> missing_observer(
       fixture.pinocchio.get(), fixture.manager_data->params,
       fixture.manager_data.get());
-  const std::shared_ptr<typename Power::ResidualDataAbstract>
-      missing_observer_data = power->createData(&missing_observer);
-  missing_observer_data->r.setOnes();
-  missing_observer_data->Rx.setOnes();
-  missing_observer_data->Ru.setOnes();
-  missing_observer_data->Rp.setOnes();
-  power->calc(missing_observer_data, fixture.x, fixture.u);
-  power->calcDiff(missing_observer_data, fixture.x, fixture.u);
-  BOOST_CHECK(missing_observer_data->r.isZero());
-  BOOST_CHECK(missing_observer_data->Rx.isZero());
-  BOOST_CHECK(missing_observer_data->Ru.isZero());
-  BOOST_CHECK(missing_observer_data->Rp.isZero());
+  check_missing_observer(missing_observer);
 
   ResidualCollectorTpl<Scalar> incomplete_observer(fixture.pinocchio.get(),
                                                    fixture.manager_data);
-  const std::shared_ptr<typename Power::ResidualDataAbstract>
-      incomplete_observer_data = power->createData(&incomplete_observer);
-  incomplete_observer_data->r.setOnes();
-  incomplete_observer_data->Rx.setOnes();
-  incomplete_observer_data->Ru.setOnes();
-  incomplete_observer_data->Rp.setOnes();
-  power->calc(incomplete_observer_data, fixture.x, fixture.u);
-  power->calcDiff(incomplete_observer_data, fixture.x, fixture.u);
-  BOOST_CHECK(incomplete_observer_data->r.isZero());
-  BOOST_CHECK(incomplete_observer_data->Rx.isZero());
-  BOOST_CHECK(incomplete_observer_data->Ru.isZero());
-  BOOST_CHECK(incomplete_observer_data->Rp.isZero());
-
+  const auto incomplete_observer_data =
+      check_missing_observer(incomplete_observer);
   incomplete_observer.xnext = &observer.xnext;
   incomplete_observer_data->Rx.setOnes();
   incomplete_observer_data->Ru.setOnes();

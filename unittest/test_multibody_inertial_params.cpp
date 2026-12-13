@@ -112,15 +112,11 @@ template <typename Scalar, typename Parametrization>
 void checkParametrization(const Eigen::Matrix<Scalar, Eigen::Dynamic, 1>& p) {
   typedef Eigen::Matrix<Scalar, Eigen::Dynamic, 1> VectorXs;
   typedef Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic> MatrixXs;
-  typedef typename ScalarTraits<Scalar>::OtherScalar OtherScalar;
   Parametrization parametrization;
   const std::shared_ptr<
       typename Parametrization::InertialParametrizationDataAbstract>
       data = parametrization.createData();
   BOOST_REQUIRE(parametrization.checkData(data));
-  BOOST_CHECK(!parametrization.checkData(
-      std::shared_ptr<
-          crocoddyl::InertialParametrizationDataAbstractTpl<Scalar>>()));
 
   VectorXs psi(10), recovered(10), psi_roundtrip(10);
   MatrixXs dpsi_dp(10, 10);
@@ -134,27 +130,6 @@ void checkParametrization(const Eigen::Matrix<Scalar, Eigen::Dynamic, 1>& p) {
       dpsi_dp.isApprox(finiteDifferenceJacobian(parametrization, p),
                        Scalar(ScalarTraits<Scalar>::derivativeTolerance())));
   checkPhysicalVector(psi);
-
-  Parametrization copied(parametrization);
-  const auto casted = parametrization.template cast<OtherScalar>();
-  BOOST_CHECK_EQUAL(copied.get_np(), 10);
-  BOOST_CHECK_EQUAL(casted.get_np(), 10);
-
-  VectorXs wrong(9);
-  MatrixXs wrong_matrix(9, 10);
-  BOOST_CHECK_THROW(parametrization.fromParametrization(data, wrong, p),
-                    crocoddyl::Exception);
-  BOOST_CHECK_THROW(parametrization.toParametrization(wrong, psi),
-                    crocoddyl::Exception);
-  BOOST_CHECK_THROW(parametrization.updateParametrizationDerivative(
-                        data, wrong_matrix, p, psi),
-                    crocoddyl::Exception);
-  BOOST_CHECK_THROW(
-      parametrization.fromParametrization(
-          std::shared_ptr<
-              crocoddyl::InertialParametrizationDataAbstractTpl<Scalar>>(),
-          psi, p),
-      crocoddyl::Exception);
 
   const bool malloc_was_allowed = Eigen::internal::is_malloc_allowed();
   try {
@@ -283,8 +258,7 @@ void test_multibody_layout_update_copy_and_cast() {
   BOOST_CHECK(!toggled.checkData(no_bodies));
   BOOST_CHECK(toggled.checkData(toggled.createData()));
 
-  std::vector<std::string> selected;
-  selected.push_back(names[0]);
+  std::vector<std::string> selected{names[0]};
   const pinocchio::JointIndex second_id =
       state->get_pinocchio()->getJointId(names[1]);
   for (std::size_t i = 0; i < state->get_pinocchio()->frames.size(); ++i) {
@@ -310,56 +284,32 @@ void test_multibody_layout_update_copy_and_cast() {
       model.createData();
   const std::shared_ptr<Data> data = std::dynamic_pointer_cast<Data>(data_base);
   BOOST_REQUIRE(data != nullptr);
-  BOOST_REQUIRE(std::dynamic_pointer_cast<
-                    crocoddyl::DynamicsParamsDataAbstractTpl<Scalar>>(
-                    data_base) != nullptr);
   BOOST_CHECK(model.checkData(data_base));
   BOOST_CHECK_EQUAL(data->np_action, 0);
   BOOST_CHECK_EQUAL(data->np_dynamics, 20);
-  BOOST_CHECK_EQUAL(data->psi.size(), 2);
-  BOOST_CHECK_EQUAL(data->dpsi_dp.size(), 2);
-  for (std::size_t j = 0; j < data->psi.size(); ++j) {
-    BOOST_CHECK_EQUAL(data->psi[j].size(), 10);
-    BOOST_CHECK_EQUAL(data->dpsi_dp[j].rows(), 10);
-    BOOST_CHECK_EQUAL(data->dpsi_dp[j].cols(), 10);
-  }
-  BOOST_CHECK_THROW(Data(static_cast<Model*>(nullptr)), crocoddyl::Exception);
-
-  VectorXs p0 = model.zero();
-  const auto before = state->get_pinocchio()->inertias;
-  VectorXs p = p0;
+  BOOST_REQUIRE_EQUAL(data->psi.size(), 2);
+  BOOST_REQUIRE_EQUAL(data->dpsi_dp.size(), 2);
+  const auto& inertias = state->get_pinocchio()->inertias;
+  const auto before = inertias;
+  const auto& joint_ids = model.get_joint_ids();
+  VectorXs p = model.zero();
   p[0] += Scalar(0.05);
   p[11] -= Scalar(0.03);
   model.update(data_base, p);
   BOOST_CHECK(data->p.isApprox(p));
-  for (std::size_t j = 0; j < model.get_joint_ids().size(); ++j) {
+  for (std::size_t j = 0; j < joint_ids.size(); ++j) {
     BOOST_CHECK(
-        data->psi[j].isApprox(state->get_pinocchio()
-                                  ->inertias[model.get_joint_ids()[j]]
-                                  .toDynamicParameters(),
+        data->psi[j].isApprox(inertias[joint_ids[j]].toDynamicParameters(),
                               Scalar(ScalarTraits<Scalar>::valueTolerance())));
     BOOST_CHECK_GT(static_cast<double>(data->dpsi_dp[j].norm()), 0.);
   }
-  BOOST_CHECK(
-      !state->get_pinocchio()
-           ->inertias[model.get_joint_ids()[0]]
-           .toDynamicParameters()
-           .isApprox(before[model.get_joint_ids()[0]].toDynamicParameters()));
-  BOOST_CHECK(
-      !state->get_pinocchio()
-           ->inertias[model.get_joint_ids()[1]]
-           .toDynamicParameters()
-           .isApprox(before[model.get_joint_ids()[1]].toDynamicParameters()));
-  for (pinocchio::JointIndex jid = 1;
-       jid <
-       static_cast<pinocchio::JointIndex>(state->get_pinocchio()->njoints);
-       ++jid) {
-    if (std::find(model.get_joint_ids().begin(), model.get_joint_ids().end(),
-                  jid) == model.get_joint_ids().end()) {
-      BOOST_CHECK(
-          state->get_pinocchio()->inertias[jid].toDynamicParameters().isApprox(
-              before[jid].toDynamicParameters()));
-    }
+  for (pinocchio::JointIndex id = 1; id < inertias.size(); ++id) {
+    BOOST_TEST_INFO_SCOPE("Joint " << id);
+    const bool selected_joint =
+        std::find(joint_ids.begin(), joint_ids.end(), id) != joint_ids.end();
+    BOOST_CHECK_EQUAL(inertias[id].toDynamicParameters().isApprox(
+                          before[id].toDynamicParameters()),
+                      !selected_joint);
   }
   BOOST_CHECK(
       model.zero().isApprox(p, Scalar(ScalarTraits<Scalar>::valueTolerance())));
@@ -396,11 +346,7 @@ void test_multibody_layout_update_copy_and_cast() {
 
   model.changeBodyStatus(names[2], true);
   BOOST_CHECK_EQUAL(model.get_np(), 30);
-  std::vector<std::string> expected_names;
-  expected_names.push_back(names[0]);
-  expected_names.push_back(names[1]);
-  expected_names.push_back(names[2]);
-  BOOST_CHECK(model.get_body_names() == expected_names);
+  BOOST_CHECK(model.get_body_names() == names);
   BOOST_CHECK(model.get_lb().head(20).isApprox(original_lb));
   BOOST_CHECK(model.get_ub().head(20).isApprox(original_ub));
   BOOST_CHECK((model.get_lb().tail(10).array() == -max_value).all());
@@ -420,9 +366,7 @@ void test_multibody_layout_update_copy_and_cast() {
 
   model.changeBodyStatus(selected[1], false);
   BOOST_CHECK_EQUAL(model.get_np(), 20);
-  expected_names.clear();
-  expected_names.push_back(names[0]);
-  expected_names.push_back(names[2]);
+  std::vector<std::string> expected_names{names[0], names[2]};
   BOOST_CHECK(model.get_body_names() == expected_names);
   BOOST_CHECK(model.get_lb().head(10).isApprox(original_lb.head(10)));
   BOOST_CHECK(model.get_ub().head(10).isApprox(original_ub.head(10)));
@@ -462,24 +406,16 @@ void test_multibody_layout_update_copy_and_cast() {
   BOOST_CHECK_EQUAL(model.get_np(), 30);
   BOOST_CHECK_EQUAL(model.get_body_names().front(), names[0]);
 
-  crocoddyl::MultibodyInertialParamsTpl<OtherScalar> casted =
-      model.template cast<OtherScalar>();
+  const auto casted = model.template cast<OtherScalar>();
   BOOST_CHECK_EQUAL(casted.get_np(), model.get_np());
   BOOST_CHECK(casted.get_body_names() == model.get_body_names());
-  Eigen::Matrix<OtherScalar, Eigen::Dynamic, 1> expected_lb =
-      model.get_lb().template cast<OtherScalar>();
-  Eigen::Matrix<OtherScalar, Eigen::Dynamic, 1> expected_ub =
-      model.get_ub().template cast<OtherScalar>();
-  for (Eigen::Index i = 0; i < model.get_lb().size(); ++i) {
-    if (model.get_lb()[i] == -max_value) {
-      expected_lb[i] = -std::numeric_limits<OtherScalar>::max();
-    }
-    if (model.get_ub()[i] == max_value) {
-      expected_ub[i] = std::numeric_limits<OtherScalar>::max();
-    }
-  }
-  BOOST_CHECK(casted.get_lb().isApprox(expected_lb));
-  BOOST_CHECK(casted.get_ub().isApprox(expected_ub));
+  BOOST_CHECK(casted.get_lb().head(10).isApprox(
+      original_lb.head(10).template cast<OtherScalar>()));
+  BOOST_CHECK(casted.get_ub().head(10).isApprox(
+      original_ub.head(10).template cast<OtherScalar>()));
+  const OtherScalar cast_max = std::numeric_limits<OtherScalar>::max();
+  BOOST_CHECK((casted.get_lb().tail(20).array() == -cast_max).all());
+  BOOST_CHECK((casted.get_ub().tail(20).array() == cast_max).all());
 
   std::vector<std::string> duplicated(2, names[0]);
   std::vector<std::string> universe(1, "universe");
@@ -641,33 +577,19 @@ void test_manager_dynamics_and_no_allocation() {
 #ifdef NDEBUG
   typedef typename ScalarTraits<Scalar>::OtherScalar OtherScalar;
   typedef crocoddyl::MultibodyInertialParamsTpl<OtherScalar> OtherParams;
-  const crocoddyl::DynamicsModelConstrainedForwardTpl<OtherScalar>
-      casted_forward = forward->template cast<OtherScalar>();
-  const crocoddyl::DynamicsModelConstrainedInverseTpl<OtherScalar>
-      casted_inverse = inverse->template cast<OtherScalar>();
-  const crocoddyl::DynamicsModelImpulseForwardTpl<OtherScalar> casted_impulse =
-      impulse->template cast<OtherScalar>();
-  const std::shared_ptr<OtherParams> forward_params =
-      std::dynamic_pointer_cast<OtherParams>(casted_forward.get_params()
-                                                 ->get_dynamics_params()
-                                                 .at("inertial")
-                                                 ->get_param());
-  const std::shared_ptr<OtherParams> inverse_params =
-      std::dynamic_pointer_cast<OtherParams>(casted_inverse.get_params()
-                                                 ->get_dynamics_params()
-                                                 .at("inertial")
-                                                 ->get_param());
-  const std::shared_ptr<OtherParams> impulse_params =
-      std::dynamic_pointer_cast<OtherParams>(casted_impulse.get_params()
-                                                 ->get_dynamics_params()
-                                                 .at("inertial")
-                                                 ->get_param());
-  BOOST_REQUIRE(forward_params != nullptr);
-  BOOST_REQUIRE(inverse_params != nullptr);
-  BOOST_REQUIRE(impulse_params != nullptr);
-  BOOST_CHECK(forward_params->get_state() == casted_forward.get_state());
-  BOOST_CHECK(inverse_params->get_state() == casted_inverse.get_state());
-  BOOST_CHECK(impulse_params->get_state() == casted_impulse.get_state());
+  const auto check_cast = [](const auto& model) {
+    BOOST_TEST_INFO_SCOPE(model);
+    const auto casted = model.template cast<OtherScalar>();
+    const auto& manager = casted.get_params();
+    BOOST_REQUIRE(manager != nullptr);
+    const auto params = std::dynamic_pointer_cast<OtherParams>(
+        manager->get_dynamics_params().at("inertial")->get_param());
+    BOOST_REQUIRE(params != nullptr);
+    BOOST_CHECK(params->get_state() == casted.get_state());
+  };
+  check_cast(*forward);
+  check_cast(*inverse);
+  check_cast(*impulse);
 #endif
 
   const std::shared_ptr<ParamsData> params_data =

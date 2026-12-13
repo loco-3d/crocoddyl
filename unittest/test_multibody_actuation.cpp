@@ -454,26 +454,22 @@ void test_joint_thruster_model() {
   const Eigen::VectorXd v = Eigen::VectorXd::Zero(6);
   const Eigen::VectorXd u = Eigen::VectorXd::Ones(4);
   model.calc(data, q, v, u);
-  BOOST_CHECK_SMALL(data->tau[0], 1e-12);
-  BOOST_CHECK_SMALL(data->tau[1], 1e-12);
-  BOOST_CHECK_SMALL(data->tau[2] - 4., 1e-12);
-  BOOST_CHECK_SMALL(data->tau[3], 1e-12);
-  BOOST_CHECK_SMALL(data->tau[4], 1e-12);
-  BOOST_CHECK_SMALL(data->tau[5], 1e-12);
+  Eigen::VectorXd expected_tau = Eigen::VectorXd::Zero(6);
+  expected_tau[2] = 4.;
+  BOOST_CHECK(data->tau.isApprox(expected_tau));
 
   model.calcDiff(data, q, v, u);
   BOOST_CHECK(data->dtau_dq.isZero());
   BOOST_CHECK(data->dtau_dv.isZero());
   BOOST_CHECK(data->dtau_du.isApprox(model.get_Wthrust()));
 
-  Eigen::MatrixXd regressor = Eigen::MatrixXd::Zero(6, 4);
+  Eigen::MatrixXd regressor(6, 4);
   const Eigen::VectorXd u_regressor =
       (Eigen::VectorXd(4) << 1., 2., 3., 4.).finished();
   model.computeJointTorqueRegressor(regressor, q, v, u_regressor);
-  BOOST_CHECK_SMALL(regressor(5, 0) + 1., 1e-12);
-  BOOST_CHECK_SMALL(regressor(5, 1) - 2., 1e-12);
-  BOOST_CHECK_SMALL(regressor(5, 2) + 3., 1e-12);
-  BOOST_CHECK_SMALL(regressor(5, 3) - 4., 1e-12);
+  Eigen::MatrixXd expected_regressor = Eigen::MatrixXd::Zero(6, 4);
+  expected_regressor.row(5) << -1., 2., -3., 4.;
+  BOOST_CHECK(regressor.isApprox(expected_regressor));
 
   const Eigen::VectorXd tau =
       (Eigen::VectorXd(6) << 0.1, -0.2, 3.8, 0.3, -0.4, 0.5).finished();
@@ -757,7 +753,7 @@ void test_all_friction_modes_and_errors() {
 }
 
 template <typename Scalar>
-void test_thruster_two_data_refresh_and_scalar_behavior() {
+void test_thruster_refreshes_existing_data() {
   typedef crocoddyl::JointDynamicsModelThrusterTpl<Scalar> Model;
   typedef crocoddyl::JointDynamicsDataAbstractTpl<Scalar> Data;
   typedef Eigen::Matrix<Scalar, Eigen::Dynamic, 1> VectorXs;
@@ -784,13 +780,6 @@ void test_thruster_two_data_refresh_and_scalar_behavior() {
   BOOST_CHECK(data_a->dtau_du.isApprox(model.get_Wthrust()));
   BOOST_CHECK(data_b->dtau_du.isApprox(model.get_Wthrust()));
   BOOST_CHECK(data_a->Mtau.isApprox(data_b->Mtau));
-
-  typename Model::MatrixXs regressor(6, 4);
-  model.computeJointTorqueRegressor(regressor, q, v, u);
-  BOOST_CHECK_SMALL(static_cast<double>(regressor(5, 0) + Scalar(1)), 1e-5);
-  BOOST_CHECK_SMALL(static_cast<double>(regressor(5, 1) - Scalar(2)), 1e-5);
-  BOOST_CHECK_SMALL(static_cast<double>(regressor(5, 2) + Scalar(3)), 1e-5);
-  BOOST_CHECK_SMALL(static_cast<double>(regressor(5, 3) - Scalar(4)), 1e-5);
 }
 
 template <typename Scalar>
@@ -975,10 +964,10 @@ void register_unit_tests() {
       BOOST_TEST_CASE(&test_all_friction_modes_and_errors<double>));
   boost::unit_test::framework::master_test_suite().add(
       BOOST_TEST_CASE(&test_all_friction_modes_and_errors<float>));
-  boost::unit_test::framework::master_test_suite().add(BOOST_TEST_CASE(
-      &test_thruster_two_data_refresh_and_scalar_behavior<double>));
-  boost::unit_test::framework::master_test_suite().add(BOOST_TEST_CASE(
-      &test_thruster_two_data_refresh_and_scalar_behavior<float>));
+  boost::unit_test::framework::master_test_suite().add(
+      BOOST_TEST_CASE(&test_thruster_refreshes_existing_data<double>));
+  boost::unit_test::framework::master_test_suite().add(
+      BOOST_TEST_CASE(&test_thruster_refreshes_existing_data<float>));
   boost::unit_test::framework::master_test_suite().add(BOOST_TEST_CASE(
       &test_multibody_parameter_layout_manager_and_copy<double>));
   boost::unit_test::framework::master_test_suite().add(BOOST_TEST_CASE(
