@@ -45,6 +45,16 @@ JointDynamicsModelAbstractTpl<Scalar>::get_parameters() const {
 }
 
 template <typename Scalar>
+void JointDynamicsModelAbstractTpl<Scalar>::get_parameters(
+    Eigen::Ref<VectorXs> parameters) const {
+  const VectorXs value = get_parameters();
+  if (parameters.size() != value.size()) {
+    throw_pretty("Invalid argument: parameters has wrong dimension");
+  }
+  parameters = value;
+}
+
+template <typename Scalar>
 typename MathBaseTpl<Scalar>::VectorXs
 JointDynamicsModelAbstractTpl<Scalar>::get_parametrization() const {
   return VectorXs::Zero(0);

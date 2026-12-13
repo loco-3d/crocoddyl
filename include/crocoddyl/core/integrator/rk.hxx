@@ -278,13 +278,11 @@ void IntegratedActionModelRKTpl<Scalar>::calcDiff(
     static_cast<ActionDataAbstractTpl<Scalar>*>(d)->resize(this, true);
   }
   assert_pretty(
-      MatrixXs(d->dyi_dx[0])
-          .isApprox(MatrixXs::Identity(state_->get_ndx(), state_->get_ndx())),
+      d->dyi_dx[0].isApprox(
+          MatrixXs::Identity(state_->get_ndx(), state_->get_ndx())),
       "you have changed dyi_dx[0] values that supposed to be constant.");
   assert_pretty(
-      MatrixXs(d->dki_dx[0])
-          .topRightCorner(nv, nv)
-          .isApprox(MatrixXs::Identity(nv, nv)),
+      d->dki_dx[0].topRightCorner(nv, nv).isApprox(MatrixXs::Identity(nv, nv)),
       "you have changed dki_dx[0] values that supposed to be constant.");
 
   if (dynamics_ != nullptr) {

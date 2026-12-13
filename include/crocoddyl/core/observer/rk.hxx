@@ -271,8 +271,6 @@ void IntegratedObserverModelRKTpl<Scalar>::calcDiff(
     d->tmp_ndx_ndx.noalias() = d->costs_stage[i]->Lxx * d->dy_dx[i];
     d->ddli_ddx[i].noalias() = d->dy_dx[i].transpose() * d->tmp_ndx_ndx;
     d->tmp_ndx_nu.noalias() = d->costs_stage[i]->Lxx * d->dy_du[i];
-    d->ddli_dxdu[i].noalias() =
-        d->dy_dx[i].transpose() * (d->costs_stage[i]->Lxu + d->tmp_ndx_nu);
     d->Luu_partialx[i].noalias() =
         d->costs_stage[i]->Lxu.transpose() * d->dy_du[i];
     d->ddli_ddu[i] = d->costs_stage[i]->Luu;
@@ -314,6 +312,8 @@ void IntegratedObserverModelRKTpl<Scalar>::calcDiff(
       d->ddli_dpdx[i].setZero();
       d->ddli_dpdu[i].setZero();
     }
+    d->tmp_ndx_nu += d->costs_stage[i]->Lxu;
+    d->ddli_dxdu[i].noalias() = d->dy_dx[i].transpose() * d->tmp_ndx_nu;
   }
 
   // Differentiate the RK quadrature of dissipative power. The dynamics expose

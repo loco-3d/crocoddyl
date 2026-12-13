@@ -18,6 +18,7 @@ ActuationModelNumDiffTpl<Scalar>::ActuationModelNumDiffTpl(
            internal::checkNumDiffModel(model)->get_nu()),
       model_(internal::checkNumDiffModel(model)),
       params_(std::make_shared<ParameterManager>(model_->get_state())),
+      xzero_(model_->get_state()->zero()),
       e_jac_(sqrt(Scalar(2.0) * std::numeric_limits<Scalar>::epsilon())) {}
 
 template <typename Scalar>
@@ -29,6 +30,7 @@ ActuationModelNumDiffTpl<Scalar>::ActuationModelNumDiffTpl(
       params_(params == nullptr
                   ? std::make_shared<ParameterManager>(model_->get_state())
                   : params),
+      xzero_(model_->get_state()->zero()),
       e_jac_(sqrt(Scalar(2.0) * std::numeric_limits<Scalar>::epsilon())) {
   if (params_->get_np_action() != 0) {
     throw_pretty(
@@ -106,7 +108,7 @@ void ActuationModelNumDiffTpl<Scalar>::calcDiff(
   d->dtau_dp.setZero();
 
   // Computing the d actuation(x,u) / dx
-  model_->get_state()->diff(model_->get_state()->zero(), x, d->dx);
+  model_->get_state()->diff(xzero_, x, d->dx);
   d->x_norm = d->dx.norm();
   d->dx.setZero();
   d->xh_jac = e_jac_ * std::max(Scalar(1.), d->x_norm);
@@ -162,7 +164,7 @@ void ActuationModelNumDiffTpl<Scalar>::calcDiff(
   d->dtau_dp.setZero();
 
   // Computing the d actuation(x,u) / dx
-  model_->get_state()->diff(model_->get_state()->zero(), x, d->dx);
+  model_->get_state()->diff(xzero_, x, d->dx);
   d->x_norm = d->dx.norm();
   d->dx.setZero();
   d->xh_jac = e_jac_ * std::max(Scalar(1.), d->x_norm);

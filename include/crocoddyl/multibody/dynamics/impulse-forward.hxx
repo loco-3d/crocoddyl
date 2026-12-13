@@ -191,8 +191,6 @@ void DynamicsModelImpulseForwardTpl<Scalar>::calcDiff_xu(
   const std::size_t nc = constraints_->get_nc();
   const Eigen::VectorBlock<const Eigen::Ref<const VectorXs>, Eigen::Dynamic> q =
       x.head(nq);
-  const Eigen::VectorBlock<const Eigen::Ref<const VectorXs>, Eigen::Dynamic> v =
-      x.tail(nv);
   const bool compute_all_constraints = constraints_->getComputeAllConstraints();
   internal::ActiveConstraintModeGuardTpl<ImplicitConstraintModelMultiple>
       constraint_mode(constraints_);
@@ -203,7 +201,7 @@ void DynamicsModelImpulseForwardTpl<Scalar>::calcDiff_xu(
   d->Kinv.conservativeResize(nv + nc, nv + nc);
 
   pinocchio::computeRNEADerivatives(*pinocchio_, d->pinocchio, q, d->vnone,
-                                    d->pinocchio.dq_after - v,
+                                    d->joint->a,
                                     d->multibody.constraints->fext);
   pinocchio::computeGeneralizedGravityDerivatives(*pinocchio_, d->pinocchio, q,
                                                   d->dgrav_dq);

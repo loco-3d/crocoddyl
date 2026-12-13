@@ -119,10 +119,9 @@ void updateDissipativePowerFromActuation(
 
   dissipative_P[0] = multibody_data->friction.dot(v);
   if (dP_dv != nullptr) {
-    dP_dv->row(0).noalias() =
-        (-actuation_data->dtau_dx.rightCols(v.size()) * v +
-         multibody_data->friction)
-            .transpose();
+    auto dP = dP_dv->row(0).transpose();
+    dP = multibody_data->friction;
+    dP.noalias() -= actuation_data->dtau_dx.rightCols(v.size()) * v;
   }
 }
 

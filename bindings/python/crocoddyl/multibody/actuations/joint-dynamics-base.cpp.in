@@ -20,6 +20,7 @@ struct JointDynamicsModelAbstractVisitor
   template <class PyClass>
   void visit(PyClass& cl) const {
     typedef JointDynamicsModelAbstractTpl<typename Model::Scalar> ModelBase;
+    typedef typename ModelBase::VectorXs (ModelBase::*GetParameters)() const;
 
     cl.def("calc", bp::pure_virtual(&ModelBase::calc),
            bp::args("self", "data", "q", "v", "u"),
@@ -45,8 +46,9 @@ struct JointDynamicsModelAbstractVisitor
              ":param tau: joint torque")
         .add_property(
             "parameters",
-            bp::make_function(&ModelBase::get_parameters,
-                              bp::return_value_policy<bp::return_by_value>()),
+            bp::make_function(
+                static_cast<GetParameters>(&ModelBase::get_parameters),
+                bp::return_value_policy<bp::return_by_value>()),
             bp::make_function(&ModelBase::set_parameters),
             "Physical joint-dynamics parameters.")
         .add_property(

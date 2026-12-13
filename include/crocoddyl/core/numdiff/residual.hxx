@@ -30,6 +30,7 @@ ResidualModelNumDiffTpl<Scalar>::ResidualModelNumDiffTpl(
            internal::checkNumDiffModel(model)->get_u_dependent()),
       model_(internal::checkNumDiffModel(model)),
       params_(params),
+      xzero_(model_->get_state()->zero()),
       e_jac_(sqrt(Scalar(2.0) * std::numeric_limits<Scalar>::epsilon())) {
   if (model_ == nullptr) {
     throw_pretty("Invalid argument: residual model is null");
@@ -94,6 +95,10 @@ void ResidualModelNumDiffTpl<Scalar>::calcDiff(
   }
   Data* d = static_cast<Data*>(data.get());
 
+  if (!reevals_.empty()) {
+    d->x_nominal = x;
+    d->u_nominal = u;
+  }
   if (this->np_ != 0) {
     assertParameterData(d, params_);
     d->p = d->parameter_data->params->p;
@@ -104,7 +109,7 @@ void ResidualModelNumDiffTpl<Scalar>::calcDiff(
       params_->update(d->parameter_data, d->p);
     }
     for (std::size_t i = 0; i < reevals_.size(); ++i) {
-      reevals_[i](x, u);
+      reevals_[i](d->x_nominal, d->u_nominal);
     }
     d->dx.setZero();
     d->du.setZero();
@@ -119,7 +124,7 @@ void ResidualModelNumDiffTpl<Scalar>::calcDiff(
   assertStableStateFD(x);
 
   // Computing the d residual(x,u) / dx
-  model_->get_state()->diff(model_->get_state()->zero(), x, d->dx);
+  model_->get_state()->diff(xzero_, x, d->dx);
   d->x_norm = d->dx.norm();
   d->dx.setZero();
   d->xh_jac = e_jac_ * std::max(Scalar(1.), d->x_norm);
@@ -128,7 +133,7 @@ void ResidualModelNumDiffTpl<Scalar>::calcDiff(
     model_->get_state()->integrate(x, d->dx, d->xp);
     // call the update function
     for (size_t i = 0; i < reevals_.size(); ++i) {
-      reevals_[i](d->xp, u);
+      reevals_[i](d->xp, d->u_nominal);
     }
     model_->calc(d->data_x[ix], d->xp, u);
     d->Rx.col(ix) = (d->data_x[ix]->r - r0) / d->xh_jac;
@@ -142,7 +147,7 @@ void ResidualModelNumDiffTpl<Scalar>::calcDiff(
     d->up = u + d->du;
     // call the update function
     for (std::size_t i = 0; i < reevals_.size(); ++i) {
-      reevals_[i](x, d->up);
+      reevals_[i](d->x_nominal, d->up);
     }
     model_->calc(d->data_u[iu], x, d->up);
     d->Ru.col(iu) = (d->data_u[iu]->r - r0) / d->uh_jac;
@@ -158,7 +163,7 @@ void ResidualModelNumDiffTpl<Scalar>::calcDiff(
       d->pp(ip) += d->ph_jac;
       params_->update(d->parameter_data, d->pp);
       for (std::size_t i = 0; i < reevals_.size(); ++i) {
-        reevals_[i](x, u);
+        reevals_[i](d->x_nominal, d->u_nominal);
       }
       model_->calc(d->data_p[ip], x, u);
       d->Rp.col(ip) = (d->data_p[ip]->r - r0) / d->ph_jac;
@@ -179,6 +184,9 @@ void ResidualModelNumDiffTpl<Scalar>::calcDiff(
   }
   Data* d = static_cast<Data*>(data.get());
 
+  if (!reevals_.empty()) {
+    d->x_nominal = x;
+  }
   if (this->np_ != 0) {
     assertParameterData(d, params_);
     d->p = d->parameter_data->params->p;
@@ -189,7 +197,7 @@ void ResidualModelNumDiffTpl<Scalar>::calcDiff(
       params_->update(d->parameter_data, d->p);
     }
     for (std::size_t i = 0; i < reevals_.size(); ++i) {
-      reevals_[i](x, unone_);
+      reevals_[i](d->x_nominal, unone_);
     }
     d->dx.setZero();
     d->dp.setZero();
@@ -199,7 +207,7 @@ void ResidualModelNumDiffTpl<Scalar>::calcDiff(
   assertStableStateFD(x);
 
   // Computing the d residual(x,u) / dx
-  model_->get_state()->diff(model_->get_state()->zero(), x, d->dx);
+  model_->get_state()->diff(xzero_, x, d->dx);
   d->x_norm = d->dx.norm();
   d->dx.setZero();
   d->Rp.setZero();
@@ -225,7 +233,7 @@ void ResidualModelNumDiffTpl<Scalar>::calcDiff(
       d->pp(ip) += d->ph_jac;
       params_->update(d->parameter_data, d->pp);
       for (std::size_t i = 0; i < reevals_.size(); ++i) {
-        reevals_[i](x, unone_);
+        reevals_[i](d->x_nominal, unone_);
       }
       model_->calc(d->data_p[ip], x);
       d->Rp.col(ip) = (d->data_p[ip]->r - r0) / d->ph_jac;

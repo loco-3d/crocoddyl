@@ -283,7 +283,7 @@ void ImplicitConstraintModelMultipleTpl<Scalar>::updateAcceleration(
 template <typename Scalar>
 void ImplicitConstraintModelMultipleTpl<Scalar>::updateForce(
     const std::shared_ptr<ImplicitConstraintDataMultiple>& data,
-    const VectorXs& force) {
+    const Eigen::Ref<const VectorXs>& force) {
   if (static_cast<std::size_t>(force.size()) !=
       (compute_all_constraints_ ? nc_total_ : nc_)) {
     throw_pretty(
@@ -318,9 +318,7 @@ void ImplicitConstraintModelMultipleTpl<Scalar>::updateForce(
                     "it doesn't match the constraint name between data and "
                     "model");
       if (m_i->active) {
-        const Eigen::VectorBlock<const VectorXs, Eigen::Dynamic> force_i =
-            force.segment(nc, nc_i);
-        m_i->constraint->updateForce(d_i, force_i);
+        m_i->constraint->updateForce(d_i, force.segment(nc, nc_i));
         const KinematicLoopModelTpl<Scalar>* kinematic_loop =
             dynamic_cast<const KinematicLoopModelTpl<Scalar>*>(
                 m_i->constraint.get());
@@ -350,9 +348,7 @@ void ImplicitConstraintModelMultipleTpl<Scalar>::updateForce(
                     "model");
       if (m_i->active) {
         const std::size_t nc_i = m_i->constraint->get_nc();
-        const Eigen::VectorBlock<const VectorXs, Eigen::Dynamic> force_i =
-            force.segment(nc, nc_i);
-        m_i->constraint->updateForce(d_i, force_i);
+        m_i->constraint->updateForce(d_i, force.segment(nc, nc_i));
         const KinematicLoopModelTpl<Scalar>* kinematic_loop =
             dynamic_cast<const KinematicLoopModelTpl<Scalar>*>(
                 m_i->constraint.get());
@@ -377,7 +373,7 @@ void ImplicitConstraintModelMultipleTpl<Scalar>::updateForce(
 template <typename Scalar>
 void ImplicitConstraintModelMultipleTpl<Scalar>::updateVelocityDiff(
     const std::shared_ptr<ImplicitConstraintDataMultiple>& data,
-    const MatrixXs& dvnext_dx) const {
+    const Eigen::Ref<const MatrixXs>& dvnext_dx) const {
   if (static_cast<std::size_t>(dvnext_dx.rows()) != state_->get_nv() ||
       static_cast<std::size_t>(dvnext_dx.cols()) != state_->get_ndx()) {
     throw_pretty(
@@ -405,7 +401,8 @@ void ImplicitConstraintModelMultipleTpl<Scalar>::updateAccelerationDiff(
 template <typename Scalar>
 void ImplicitConstraintModelMultipleTpl<Scalar>::updateForceDiff(
     const std::shared_ptr<ImplicitConstraintDataMultiple>& data,
-    const MatrixXs& df_dx, const MatrixXs& df_du) const {
+    const Eigen::Ref<const MatrixXs>& df_dx,
+    const Eigen::Ref<const MatrixXs>& df_du) const {
   const std::size_t ndx = state_->get_ndx();
   if (static_cast<std::size_t>(df_dx.rows()) !=
           (compute_all_constraints_ ? nc_total_ : nc_) ||
@@ -445,11 +442,8 @@ void ImplicitConstraintModelMultipleTpl<Scalar>::updateForceDiff(
                     "it doesn't match the constraint name between data and "
                     "model");
       if (m_i->active) {
-        const Eigen::Block<const MatrixXs> df_dx_i =
-            df_dx.block(nc, 0, nc_i, ndx);
-        const Eigen::Block<const MatrixXs> df_du_i =
-            df_du.block(nc, 0, nc_i, nu_);
-        m_i->constraint->updateForceDiff(d_i, df_dx_i, df_du_i);
+        m_i->constraint->updateForceDiff(d_i, df_dx.middleRows(nc, nc_i),
+                                         df_du.middleRows(nc, nc_i));
       } else {
         m_i->constraint->setZeroForceDiff(d_i);
       }
@@ -466,11 +460,8 @@ void ImplicitConstraintModelMultipleTpl<Scalar>::updateForceDiff(
                     "model");
       if (m_i->active) {
         const std::size_t nc_i = m_i->constraint->get_nc();
-        const Eigen::Block<const MatrixXs> df_dx_i =
-            df_dx.block(nc, 0, nc_i, ndx);
-        const Eigen::Block<const MatrixXs> df_du_i =
-            df_du.block(nc, 0, nc_i, nu_);
-        m_i->constraint->updateForceDiff(d_i, df_dx_i, df_du_i);
+        m_i->constraint->updateForceDiff(d_i, df_dx.middleRows(nc, nc_i),
+                                         df_du.middleRows(nc, nc_i));
         nc += nc_i;
       } else {
         m_i->constraint->setZeroForceDiff(d_i);

@@ -275,6 +275,8 @@ class SolverIntroTpl : public SolverFDDPTpl<_Scalar> {
 
   void calcLuNullDir();
   void calcQrNullDir();
+  void computeRangePolicy(const std::size_t t, const ActionModelAbstract& model,
+                          const ActionDataAbstract& data);
   void computeNullPolicy(const std::size_t t);
   void computeNullBatchPolicy(const std::size_t t);
   void computeSchurPolicy(const std::size_t t);

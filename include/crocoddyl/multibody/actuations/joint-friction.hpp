@@ -184,6 +184,7 @@ class JointDynamicsModelFrictionTpl
 
   /** @brief Return the physical optimizable friction coefficients */
   VectorXs get_parameters() const override;
+  void get_parameters(Eigen::Ref<VectorXs> parameters) const override;
 
   /** @brief Return the unconstrained optimizable parameterization */
   VectorXs get_parametrization() const override;

@@ -60,10 +60,11 @@ class ImplicitConstraintModelAbstractTpl_wrap
   }
 
   void updateForce(const std::shared_ptr<ImplicitConstraintData>& data,
-                   const VectorXs& force) override {
+                   const Eigen::Ref<const VectorXs>& force) override {
     assert_pretty(static_cast<std::size_t>(force.size()) == nc_,
                   "force has wrong dimension");
-    return bp::call<void>(this->get_override("updateForce").ptr(), data, force);
+    return bp::call<void>(this->get_override("updateForce").ptr(), data,
+                          (VectorXs)force);
   }
 
   std::shared_ptr<ImplicitConstraintData> createData(

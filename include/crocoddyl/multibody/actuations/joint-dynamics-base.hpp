@@ -110,6 +110,9 @@ class JointDynamicsModelAbstractTpl : public JointDynamicsModelBase {
   /** @brief Return the physical parameters */
   virtual VectorXs get_parameters() const;
 
+  /** @brief Write the physical parameters into a preallocated vector */
+  virtual void get_parameters(Eigen::Ref<VectorXs> parameters) const;
+
   /** @brief Return the unconstrained parameterization */
   virtual VectorXs get_parametrization() const;
 

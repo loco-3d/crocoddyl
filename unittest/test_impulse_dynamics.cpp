@@ -239,7 +239,7 @@ void test_zero_full_reduced_and_parameters() {
   identity.calc(identity_data, x, u);
   BOOST_CHECK(identity_data->vdot.isApprox(x, fd_tolerance<Scalar>()));
   VectorXs ustatic;
-  identity.quasiStatic(identity_data, ustatic, x);
+  identity.quasiStatic(identity_data, ustatic, state->zero());
   BOOST_CHECK_EQUAL(ustatic.size(), 0);
 
   const std::shared_ptr<Constraints> full =

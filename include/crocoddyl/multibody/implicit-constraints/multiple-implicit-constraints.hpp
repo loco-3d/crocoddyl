@@ -207,7 +207,7 @@ class ImplicitConstraintModelMultipleTpl {
    * \f${}^o\underline{\boldsymbol{\lambda}}_c\in\mathbb{R}^{nc}\f$
    */
   void updateForce(const std::shared_ptr<ImplicitConstraintDataMultiple>& data,
-                   const VectorXs& force);
+                   const Eigen::Ref<const VectorXs>& force);
 
   /**
    * @brief Update the Jacobian of the constrained system next velocity
@@ -220,7 +220,7 @@ class ImplicitConstraintModelMultipleTpl {
    */
   void updateVelocityDiff(
       const std::shared_ptr<ImplicitConstraintDataMultiple>& data,
-      const MatrixXs& dvnext_dx) const;
+      const Eigen::Ref<const MatrixXs>& dvnext_dx) const;
 
   /**
    * @brief Update the Jacobian of the constrained system acceleration
@@ -249,7 +249,8 @@ class ImplicitConstraintModelMultipleTpl {
    */
   void updateForceDiff(
       const std::shared_ptr<ImplicitConstraintDataMultiple>& data,
-      const MatrixXs& df_dx, const MatrixXs& df_du) const;
+      const Eigen::Ref<const MatrixXs>& df_dx,
+      const Eigen::Ref<const MatrixXs>& df_du) const;
 
   /**
    * @brief Update the RNEA derivatives dtau_dq by adding the skew term

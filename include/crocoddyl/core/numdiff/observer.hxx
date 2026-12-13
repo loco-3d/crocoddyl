@@ -26,6 +26,7 @@ ObserverModelNumDiffTpl<Scalar>::ObserverModelNumDiffTpl(
            internal::checkObserverModel(model)->get_np()),
       model_(internal::checkObserverModel(model)),
       params_(nullptr),
+      xzero_(model_->get_state()->zero()),
       e_jac_(sqrt(Scalar(2.0) * std::numeric_limits<Scalar>::epsilon())),
       with_gauss_approx_(with_gauss_approx) {
   e_hess_ = sqrt(Scalar(2.0) * e_jac_);
@@ -48,6 +49,7 @@ ObserverModelNumDiffTpl<Scalar>::ObserverModelNumDiffTpl(
                              : internal::checkObserverModel(model)->get_np()),
       model_(internal::checkObserverModel(model)),
       params_(params),
+      xzero_(model_->get_state()->zero()),
       e_jac_(sqrt(Scalar(2.0) * std::numeric_limits<Scalar>::epsilon())),
       with_gauss_approx_(with_gauss_approx) {
   e_hess_ = sqrt(Scalar(2.0) * e_jac_);
@@ -148,7 +150,7 @@ void ObserverModelNumDiffTpl<Scalar>::calcDiff(
   // ---------------------------------------------------------------------------
   // d/dx
   // ---------------------------------------------------------------------------
-  model_->get_state()->diff(model_->get_state()->zero(), x, d->dx);
+  model_->get_state()->diff(xzero_, x, d->dx);
   d->x_norm = d->dx.norm();
   d->dx.setZero();
   d->xh_jac = e_jac_ * std::max(Scalar(1.), d->x_norm);
@@ -433,7 +435,7 @@ void ObserverModelNumDiffTpl<Scalar>::calcDiff(
   data_obs->Eu.setZero();
   data_obs->Ep.setZero();
 
-  model_->get_state()->diff(model_->get_state()->zero(), x, d->dx);
+  model_->get_state()->diff(xzero_, x, d->dx);
   d->x_norm = d->dx.norm();
   d->dx.setZero();
   d->xh_jac = e_jac_ * std::max(Scalar(1.), d->x_norm);

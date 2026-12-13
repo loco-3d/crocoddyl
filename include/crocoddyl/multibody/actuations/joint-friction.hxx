@@ -326,6 +326,16 @@ template <typename Scalar>
 typename JointDynamicsModelFrictionTpl<Scalar>::VectorXs
 JointDynamicsModelFrictionTpl<Scalar>::get_parameters() const {
   VectorXs parameters(np_);
+  get_parameters(parameters);
+  return parameters;
+}
+
+template <typename Scalar>
+void JointDynamicsModelFrictionTpl<Scalar>::get_parameters(
+    Eigen::Ref<VectorXs> parameters) const {
+  if (static_cast<std::size_t>(parameters.size()) != np_) {
+    throw_pretty("Invalid argument: parameters has wrong dimension");
+  }
   switch (friction_type_) {
     case JointFrictionType::Coulomb:
       parameters[0] = gamma_[3];
@@ -381,7 +391,6 @@ JointDynamicsModelFrictionTpl<Scalar>::get_parameters() const {
       throw_pretty("Invalid argument: unsupported friction type");
       break;
   }
-  return parameters;
 }
 
 template <typename Scalar>
@@ -541,15 +550,17 @@ void JointDynamicsModelFrictionTpl<Scalar>::updateParametrizationDerivative(
       friction_type_ == JointFrictionType::Full ||
       friction_type_ == JointFrictionType::ViscousStribeck ||
       friction_type_ == JointFrictionType::ViscousStribeckFixedSmoothing) {
-    dgamma_dp(np_ - 1, np_ - 1) = get_parameters()[np_ - 1];
+    dgamma_dp(np_ - 1, np_ - 1) = gamma_[5];
   } else if (friction_type_ == JointFrictionType::CoulombViscous ||
              friction_type_ == JointFrictionType::Coulomb ||
              friction_type_ ==
                  JointFrictionType::CoulombViscousFixedSmoothing ||
              friction_type_ == JointFrictionType::CoulombFixedSmoothing) {
-    dgamma_dp.diagonal() = get_parameters();
+    Eigen::Matrix<Scalar, 3, 1> parameters;
+    get_parameters(parameters.head(np_));
+    dgamma_dp.diagonal() = parameters.head(np_);
   } else if (friction_type_ == JointFrictionType::FullFixedSmoothing) {
-    dgamma_dp(np_ - 1, np_ - 1) = get_parameters()[np_ - 1];
+    dgamma_dp(np_ - 1, np_ - 1) = gamma_[5];
   }
 }
 

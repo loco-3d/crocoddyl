@@ -74,8 +74,7 @@ void ActuationModelFloatingBaseThrustersTpl<Scalar>::calcDiff(
     const Eigen::Ref<const VectorXs>&) {
   static_cast<void>(data);
   // The derivatives has constant values which were set in createData.
-  assert_pretty(MatrixXs(data->dtau_du).isApprox(W_thrust_),
-                "dtau_du has wrong value");
+  assert_pretty(data->dtau_du.isApprox(W_thrust_), "dtau_du has wrong value");
 }
 
 template <typename Scalar>
@@ -91,7 +90,7 @@ void ActuationModelFloatingBaseThrustersTpl<Scalar>::torqueTransform(
     const Eigen::Ref<const VectorXs>&) {
   static_cast<void>(data);
   // The torque transform has constant values which were set in createData.
-  assert_pretty(MatrixXs(data->Mtau).isApprox(Mtau_), "Mtau has wrong value");
+  assert_pretty(data->Mtau.isApprox(Mtau_), "Mtau has wrong value");
 }
 
 template <typename Scalar>

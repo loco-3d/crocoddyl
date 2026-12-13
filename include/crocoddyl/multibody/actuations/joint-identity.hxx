@@ -45,7 +45,7 @@ void JointDynamicsModelIdentityTpl<Scalar>::calcDiff(
   static_cast<void>(data);
   assert_pretty(data->dtau_dq.isZero(), "dtau_dq has wrong value");
   assert_pretty(data->dtau_dv.isZero(), "dtau_dv has wrong value");
-  assert_pretty(MatrixXs(data->dtau_du).isApprox(MatrixXs::Identity(nv_, nu_)),
+  assert_pretty(data->dtau_du.isApprox(MatrixXs::Identity(nv_, nu_)),
                 "dtau_du has wrong value");
 }
 

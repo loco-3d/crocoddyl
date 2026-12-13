@@ -88,7 +88,9 @@ void KinematicLoopModelTpl<Scalar>::calc(
   d->f1Mf2 = d->oMf1.actInv(d->oMf2);
   d->f1Xf2 = d->f1Mf2.toActionMatrix();
 
-  d->Jc.noalias() = S_.transpose() * (d->f1Jf1 - d->f1Xf2 * d->f2Jf2);
+  d->f1Jf2.noalias() = d->f1Xf2 * d->f2Jf2;
+  d->Jrel = d->f1Jf1 - d->f1Jf2;
+  d->Jc.noalias() = S_.transpose() * d->Jrel;
 
   d->f1vf1.setZero();
   d->f1af1.setZero();
@@ -142,16 +144,15 @@ void KinematicLoopModelTpl<Scalar>::calcDiff(
       pinocchio::LOCAL, d->v2_partial_dq, d->a2_partial_dq, d->a2_partial_dv,
       d->a2_partial_da);
 
+  d->Jrel = d->f1Jf1 - d->f1Jf2;
   d->da0_dq_t1.noalias() = d->f1Xj1 * d->a1_partial_dq;
-  d->da0_dq_t2.noalias() =
-      d->f1af2.toActionMatrix() * (d->f1Jf1 - d->f1Xf2 * d->f2Jf2);
+  d->da0_dq_t2.noalias() = d->f1af2.toActionMatrix() * d->Jrel;
   d->f2_a2_partial_dq.noalias() = d->f2Xj2 * d->a2_partial_dq;
   d->da0_dq_t2.noalias() += d->f1Xf2 * d->f2_a2_partial_dq;
 
   d->f1_v1_partial_dq.noalias() = d->f1Xj1 * d->v1_partial_dq;
   d->da0_dq_t3.noalias() = -d->f1vf2.toActionMatrix() * d->f1_v1_partial_dq;
-  d->da0_dq_t3_tmp.noalias() =
-      d->f1vf2.toActionMatrix() * (d->f1Jf1 - d->f1Xf2 * d->f2Jf2);
+  d->da0_dq_t3_tmp.noalias() = d->f1vf2.toActionMatrix() * d->Jrel;
   d->da0_dq_t3.noalias() += d->f1vf1.toActionMatrix() * d->da0_dq_t3_tmp;
   d->da0_dq_t3_tmp.noalias() = d->f2Xj2 * d->v2_partial_dq;
   d->da0_dq_t3.noalias() +=
@@ -161,7 +162,6 @@ void KinematicLoopModelTpl<Scalar>::calcDiff(
       d->da0_dq_t1 - d->da0_dq_t2 + d->da0_dq_t3;
 
   d->f2_a2_partial_dv.noalias() = d->f2Xj2 * d->a2_partial_dv;
-  d->f1Jf2.noalias() = d->f1Xf2 * d->f2Jf2;
   d->da0_dx_6d.rightCols(nv).noalias() = d->f1Xj1 * d->a1_partial_dv;
   d->da0_dx_6d.rightCols(nv).noalias() -= d->f1Xf2 * d->f2_a2_partial_dv;
   d->da0_dx_6d.rightCols(nv).noalias() -= d->f1vf2.toActionMatrix() * d->f1Jf1;
@@ -179,15 +179,12 @@ void KinematicLoopModelTpl<Scalar>::calcDiff(
   if (gains_[1] != Scalar(0)) {
     d->f1_v2_partial_dq.noalias() = d->f1Xf2 * d->f2_v2_partial_dq;
     d->dvel_dq.noalias() = d->f1_v1_partial_dq - d->f1_v2_partial_dq;
-    d->dvel_dq.noalias() -=
-        d->f1vf2.toActionMatrix() * (d->f1Jf1 - d->f1Xf2 * d->f2Jf2);
+    d->dvel_dq.noalias() -= d->f1vf2.toActionMatrix() * d->Jrel;
     d->da0_dx_6d.leftCols(nv).noalias() += gains_[1] * d->dvel_dq;
-    d->da0_dx_6d.rightCols(nv).noalias() +=
-        gains_[1] * (d->f1Jf1 - d->f1Xf2 * d->f2Jf2);
+    d->da0_dx_6d.rightCols(nv).noalias() += gains_[1] * d->Jrel;
   }
   d->dv0_dq_6d.noalias() = d->f1_v1_partial_dq;
-  d->dv0_dq_6d.noalias() -=
-      d->f1vf2.toActionMatrix() * (d->f1Jf1 - d->f1Xf2 * d->f2Jf2);
+  d->dv0_dq_6d.noalias() -= d->f1vf2.toActionMatrix() * d->Jrel;
   d->dv0_dq_6d.noalias() -= d->f1Xf2 * d->f2_v2_partial_dq;
 
   data->da0_dx.noalias() = S_.transpose() * d->da0_dx_6d;
@@ -197,7 +194,7 @@ void KinematicLoopModelTpl<Scalar>::calcDiff(
 template <typename Scalar>
 void KinematicLoopModelTpl<Scalar>::updateForce(
     const std::shared_ptr<ImplicitConstraintDataAbstract>& data,
-    const VectorXs& force) {
+    const Eigen::Ref<const VectorXs>& force) {
   if (static_cast<std::size_t>(force.size()) != nc_) {
     throw_pretty(
         "Invalid argument: " << "lambda has wrong dimension (it should be " +
@@ -230,7 +227,8 @@ void KinematicLoopModelTpl<Scalar>::updateForce(
   d->j2Mj1 =
       joint2_placement_.act(d->f1Mf2.actInv(joint1_placement_.inverse()));
   d->j2Jj1.noalias() = d->j2Mj1.toActionMatrix() * d->j1Jj1;
-  d->dtau_dq_tmp.noalias() = -d->f_cross * (d->j2Jj2 - d->j2Jj1);
+  d->Jrel = d->j2Jj2 - d->j2Jj1;
+  d->dtau_dq_tmp.noalias() = -d->f_cross * d->Jrel;
   data->dtau_dq.noalias() = d->j2Jj2.transpose() * d->dtau_dq_tmp;
 }
 

@@ -207,10 +207,11 @@ class ActionModelNumDiffTpl : public ActionModelAbstractTpl<_Scalar> {
 
   std::shared_ptr<Base> model_;  //!< Action model being differentiated
   std::shared_ptr<ParameterManager> params_;  //!< Optional parameter manager
-  Scalar e_jac_;   //!< Constant used for computing disturbances in Jacobian
-                   //!< calculation
-  Scalar e_hess_;  //!< Constant used for computing disturbances in Hessian
-                   //!< calculation
+  VectorXs xzero_;  //!< Zero state used to scale finite differences
+  Scalar e_jac_;    //!< Constant used for computing disturbances in Jacobian
+                    //!< calculation
+  Scalar e_hess_;   //!< Constant used for computing disturbances in Hessian
+                    //!< calculation
   bool with_gauss_approx_;  //!< True if we want to use the Gauss approximation
                             //!< for computing the Hessians
 };

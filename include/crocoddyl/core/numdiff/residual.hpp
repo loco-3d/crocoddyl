@@ -168,8 +168,9 @@ class ResidualModelNumDiffTpl : public ResidualModelAbstractTpl<_Scalar> {
 
   std::shared_ptr<Base> model_;  //!< Residual model being differentiated
   std::shared_ptr<ParameterManager> params_;
-  Scalar e_jac_;  //!< Constant used for computing disturbances in Jacobian
-                  //!< calculation
+  VectorXs xzero_;  //!< Zero state used to scale finite differences
+  Scalar e_jac_;    //!< Constant used for computing disturbances in Jacobian
+                    //!< calculation
   std::vector<ReevaluationFunction>
       reevals_;  //!< Functions that needs execution before calc or calcDiff
 };
@@ -207,6 +208,8 @@ struct ResidualDataNumDiffTpl : public ResidualDataAbstractTpl<_Scalar> {
           std::shared_ptr<ParameterDataManager>())
       : Base(internal::checkNumDiffModel(model), shared_data),
         parameter_data(parameter_data),
+        x_nominal(model->get_state()->get_nx()),
+        u_nominal(model->get_nu()),
         dx(model->get_state()->get_ndx()),
         xp(model->get_state()->get_nx()),
         du(model->get_nu()),
@@ -292,10 +295,12 @@ struct ResidualDataNumDiffTpl : public ResidualDataAbstractTpl<_Scalar> {
   Scalar
       uh_jac;  //!< Disturbance value used for computing \f$ \ell_\mathbf{u} \f$
   Scalar ph_jac;  //!< Disturbance value used for computing \f$ r_\mathbf{p} \f$
-  VectorXs dx;    //!< State disturbance.
-  VectorXs xp;    //!< The integrated state from the disturbance on one DoF "\f$
-                  //!< \int x dx_i \f$".
-  VectorXs du;    //!< Control disturbance.
+  VectorXs x_nominal;  //!< State at the approximation point for reevaluation
+  VectorXs u_nominal;  //!< Control at the approximation point for reevaluation
+  VectorXs dx;         //!< State disturbance.
+  VectorXs xp;  //!< The integrated state from the disturbance on one DoF "\f$
+                //!< \int x dx_i \f$".
+  VectorXs du;  //!< Control disturbance.
   VectorXs up;  //!< The integrated control from the disturbance on one DoF "\f$
                 //!< \int u du_i = u + du \f$".
   VectorXs dp;  //!< Parameter disturbance.

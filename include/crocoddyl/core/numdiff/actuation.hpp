@@ -163,8 +163,9 @@ class ActuationModelNumDiffTpl : public ActuationModelAbstractTpl<_Scalar> {
  private:
   std::shared_ptr<Base> model_;  //!< Actuation model being differentiated
   std::shared_ptr<ParameterManager> params_;  //!< Dynamics-parameter manager
-  Scalar e_jac_;  //!< Constant used for computing disturbances in Jacobian
-                  //!< calculation
+  VectorXs xzero_;  //!< Zero state used to scale finite differences
+  Scalar e_jac_;    //!< Constant used for computing disturbances in Jacobian
+                    //!< calculation
 
  protected:
   using Base::nu_;

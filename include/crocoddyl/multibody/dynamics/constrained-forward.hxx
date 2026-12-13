@@ -146,15 +146,35 @@ void DynamicsModelConstrainedForwardTpl<Scalar>::calc(
     actuation_->calc(d->multibody.actuation, x, tau_meas_);
   }
   implicit_constraints_->calc(d->multibody.constraints, x);
-  pinocchio::forwardDynamics(*pinocchio_, d->pinocchio,
-                             d->multibody.actuation->tau,
-                             d->multibody.constraints->Jc.topRows(nc),
-                             d->multibody.constraints->a0.head(nc), Scalar(0.));
-  d->vdot = d->pinocchio.ddq;
+  auto& pin_data = d->pinocchio;
+  const auto J = d->multibody.constraints->Jc.topRows(nc);
+  // Factor the same system as pinocchio::forwardDynamics. Evaluate the
+  // multiplier RHS in place to avoid its temporary matrix-product result.
+  using std::sqrt;
+  pinocchio::cholesky::decompose(*pinocchio_, pin_data);
+  pin_data.torque_residual = d->multibody.actuation->tau - pin_data.nle;
+  pinocchio::cholesky::solve(*pinocchio_, pin_data, pin_data.torque_residual);
+  pin_data.sDUiJt = J.transpose();
+  pinocchio::cholesky::Uiv(*pinocchio_, pin_data, pin_data.sDUiJt);
+  for (Eigen::Index k = 0; k < pinocchio_->nv; ++k) {
+    pin_data.sDUiJt.row(k) /= sqrt(pin_data.D[k]);
+  }
+  pin_data.JMinvJt.noalias() = pin_data.sDUiJt.transpose() * pin_data.sDUiJt;
+  pin_data.lambda_c = -d->multibody.constraints->a0.head(nc);
+  pin_data.lambda_c.noalias() -= J * pin_data.torque_residual;
+  pinocchio::internal::PerformCholeskyCompute<Scalar>::run(
+      pin_data.JMinvJt, pin_data.llt_JMinvJt);
+  pinocchio::internal::PerformCholeskySolveInPlace<Scalar>::run(
+      pin_data.JMinvJt, pin_data.llt_JMinvJt, pin_data.lambda_c);
+  pin_data.ddq.noalias() = J.transpose() * pin_data.lambda_c;
+  pinocchio::cholesky::solve(*pinocchio_, pin_data, pin_data.ddq);
+  pin_data.ddq += pin_data.torque_residual;
+
+  d->vdot = pin_data.ddq;
   implicit_constraints_->updateAcceleration(d->multibody.constraints,
-                                            d->pinocchio.ddq);
+                                            pin_data.ddq);
   implicit_constraints_->updateForce(d->multibody.constraints,
-                                     d->pinocchio.lambda_c.head(nc));
+                                     pin_data.lambda_c);
   d->multibody.joint->a = d->vdot;
   if (dyn_type_ == DynamicsType::ContinuousControl) {
     d->multibody.joint->tau = u;

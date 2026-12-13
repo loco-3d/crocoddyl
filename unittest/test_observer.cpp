@@ -68,17 +68,22 @@ using crocoddyl::unittest::StateModelTypes;
 template <typename Evaluate>
 void check_no_allocation(const Evaluate& evaluate,
                          const std::size_t iterations = 100) {
+  // Eigen's parallel matrix multiplication allocates a packing buffer.
+  const int eigen_threads = Eigen::nbThreads();
+  Eigen::setNbThreads(1);
   const bool malloc_was_allowed = Eigen::internal::is_malloc_allowed();
   Eigen::internal::set_is_malloc_allowed(false);
   try {
     for (std::size_t i = 0; i < iterations; ++i) {
       evaluate();
     }
-    Eigen::internal::set_is_malloc_allowed(malloc_was_allowed);
   } catch (...) {
     Eigen::internal::set_is_malloc_allowed(malloc_was_allowed);
+    Eigen::setNbThreads(eigen_threads);
     throw;
   }
+  Eigen::internal::set_is_malloc_allowed(malloc_was_allowed);
+  Eigen::setNbThreads(eigen_threads);
 }
 
 void test_observer_euler_matches_manual_discretization() {
@@ -375,16 +380,20 @@ void check_parameter_constraint_no_malloc(
   const VectorXs w = noise_scale * VectorXs::Random(model.get_nu());
   model.update_tau(VectorXs::Random(model.get_ntau()));
   model.update_p(data, params->rand());
-  const auto evaluate = [&] {
+  const auto evaluate_running = [&] {
     model.calc(data, x, w);
     model.calcDiff(data, x, w);
-    if (test_terminal) {
+  };
+  evaluate_running();
+  check_no_allocation(evaluate_running);
+  if (test_terminal) {
+    const auto evaluate_terminal = [&] {
       model.calc(data, x);
       model.calcDiff(data, x);
-    }
-  };
-  evaluate();
-  check_no_allocation(evaluate);
+    };
+    evaluate_terminal();
+    check_no_allocation(evaluate_terminal);
+  }
 }
 
 template <typename Model>

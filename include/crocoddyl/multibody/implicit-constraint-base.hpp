@@ -90,7 +90,7 @@ class ImplicitConstraintModelAbstractTpl : public ImplicitConstraintModelBase {
    */
   virtual void updateForce(
       const std::shared_ptr<ImplicitConstraintDataAbstract>& data,
-      const VectorXs& force) = 0;
+      const Eigen::Ref<const VectorXs>& force) = 0;
 
   /**
    * @brief Update the stack of spatial-force Jacobians

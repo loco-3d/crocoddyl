@@ -131,6 +131,8 @@ class JointDynamicsModelAbstractTpl_wrap
     return this->JointDynamicsModelAbstract::set_parameters(p);
   }
 
+  using JointDynamicsModelAbstract::get_parameters;
+
   VectorXs get_parameters() const override {
     if (boost::python::override get_parameters =
             this->get_override("get_parameters")) {

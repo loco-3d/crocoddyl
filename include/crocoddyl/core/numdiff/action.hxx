@@ -24,6 +24,7 @@ ActionModelNumDiffTpl<Scalar>::ActionModelNumDiffTpl(
            internal::checkNumDiffModel(model)->get_nh_T()),
       model_(internal::checkNumDiffModel(model)),
       params_(nullptr),
+      xzero_(model_->get_state()->zero()),
       e_jac_(sqrt(Scalar(2.0) * std::numeric_limits<Scalar>::epsilon())),
       with_gauss_approx_(with_gauss_approx) {
   e_hess_ = sqrt(Scalar(2.0) * e_jac_);
@@ -46,6 +47,7 @@ ActionModelNumDiffTpl<Scalar>::ActionModelNumDiffTpl(
                              : internal::checkNumDiffModel(model)->get_np()),
       model_(internal::checkNumDiffModel(model)),
       params_(params),
+      xzero_(model_->get_state()->zero()),
       e_jac_(sqrt(Scalar(2.0) * std::numeric_limits<Scalar>::epsilon())),
       with_gauss_approx_(with_gauss_approx) {
   e_hess_ = sqrt(Scalar(2.0) * e_jac_);
@@ -142,7 +144,7 @@ void ActionModelNumDiffTpl<Scalar>::calcDiff(
   assertStableStateFD(x);
 
   // Computing the d action(x,u) / dx
-  model_->get_state()->diff(model_->get_state()->zero(), x, d->dx);
+  model_->get_state()->diff(xzero_, x, d->dx);
   d->x_norm = d->dx.norm();
   d->dx.setZero();
   d->xh_jac = e_jac_ * std::max(Scalar(1.), d->x_norm);
@@ -439,7 +441,7 @@ void ActionModelNumDiffTpl<Scalar>::calcDiff(
   assertStableStateFD(x);
 
   // Computing the d action(x,u) / dx
-  model_->get_state()->diff(model_->get_state()->zero(), x, d->dx);
+  model_->get_state()->diff(xzero_, x, d->dx);
   d->x_norm = d->dx.norm();
   d->dx.setZero();
   d->xh_jac = e_jac_ * std::max(Scalar(1.), d->x_norm);

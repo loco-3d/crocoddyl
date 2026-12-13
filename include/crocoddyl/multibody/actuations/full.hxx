@@ -40,9 +40,9 @@ void ActuationModelFullTpl<Scalar>::calcDiff(
   static_cast<void>(data);
   // The derivatives has constant values which were set in createData.
   assert_pretty(data->dtau_dx.isZero(), "dtau_dx has wrong value");
-  assert_pretty(MatrixXs(data->dtau_du)
-                    .isApprox(MatrixXs::Identity(state_->get_nv(), nu_)),
-                "dtau_du has wrong value");
+  assert_pretty(
+      data->dtau_du.isApprox(MatrixXs::Identity(state_->get_nv(), nu_)),
+      "dtau_du has wrong value");
 }
 
 template <typename Scalar>
@@ -63,7 +63,7 @@ void ActuationModelFullTpl<Scalar>::torqueTransform(
     const Eigen::Ref<const VectorXs>&) {
   static_cast<void>(data);
   // The torque transform has constant values which were set in createData.
-  assert_pretty(MatrixXs(data->Mtau).isApprox(MatrixXs::Identity(nu_, nu_)),
+  assert_pretty(data->Mtau.isApprox(MatrixXs::Identity(nu_, nu_)),
                 "Mtau has wrong value");
 }
 

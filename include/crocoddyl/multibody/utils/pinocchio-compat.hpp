@@ -15,6 +15,7 @@
 #ifdef CROCODDYL_WITH_CODEGEN
 #include <pinocchio/codegen/cppadcg.hpp>
 #endif
+#include <pinocchio/algorithm/joint-configuration.hpp>
 #include <pinocchio/config.hpp>
 #include <pinocchio/spatial/explog.hpp>
 
@@ -64,6 +65,61 @@ void hlog3(const Eigen::Matrix<ADFloat32, 3, 3>& R,
   vt_Hlog.diagonal().array() += da_dt * dt_dv_v;
 }
 #endif
+
+// Pinocchio's in-place transport for coupled Lie groups creates a temporary
+// spanning all columns. Apply each joint's fixed-size Jacobian one column at
+// a time so the temporary fits on the stack.
+template <typename Operation>
+struct FixedSizeTransport : Operation {
+  using Operation::dIntegrateTransport;
+
+  template <typename Config, typename Tangent, typename Jacobian>
+  void dIntegrateTransport(const Eigen::MatrixBase<Config>& q,
+                           const Eigen::MatrixBase<Tangent>& dx,
+                           const Eigen::MatrixBase<Jacobian>& matrix,
+                           const pinocchio::ArgumentPosition arg) const {
+    typedef typename Operation::Scalar Scalar;
+    constexpr int nv = Operation::NV;
+    Eigen::Matrix<Scalar, nv, nv> transform;
+    transform.setZero();
+    this->dIntegrate(q, dx, transform, arg);
+
+    auto& J = matrix.const_cast_derived();
+    Eigen::Matrix<Scalar, nv, 1> column;
+    for (Eigen::Index i = 0; i < J.cols(); ++i) {
+      column.noalias() = transform * J.col(i);
+      J.col(i) = column;
+    }
+  }
+};
+
+template <typename Operation>
+struct TransportOperation {
+  typedef Operation type;
+};
+
+template <int Dim, typename Scalar, int Options>
+struct TransportOperation<
+    pinocchio::SpecialEuclideanOperationTpl<Dim, Scalar, Options>> {
+  typedef FixedSizeTransport<
+      pinocchio::SpecialEuclideanOperationTpl<Dim, Scalar, Options>>
+      type;
+};
+
+template <typename Scalar, int Options>
+struct TransportOperation<
+    pinocchio::SpecialOrthogonalOperationTpl<3, Scalar, Options>> {
+  typedef FixedSizeTransport<
+      pinocchio::SpecialOrthogonalOperationTpl<3, Scalar, Options>>
+      type;
+};
+
+struct TransportLieGroupMap : pinocchio::LieGroupMap {
+  template <typename Joint>
+  struct operation
+      : TransportOperation<
+            typename pinocchio::LieGroupMap::operation<Joint>::type> {};
+};
 
 }  // namespace internal
 }  // namespace crocoddyl

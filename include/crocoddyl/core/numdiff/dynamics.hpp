@@ -131,6 +131,7 @@ class DynamicsModelNumDiffTpl : public DynamicsModelAbstractTpl<_Scalar> {
 
   std::shared_ptr<Base> model_;
   std::shared_ptr<ParameterManager> params_;
+  VectorXs xzero_;  //!< Zero state used to scale finite differences
   Scalar e_jac_;
 };
 

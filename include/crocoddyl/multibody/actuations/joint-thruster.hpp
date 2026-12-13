@@ -114,6 +114,7 @@ class JointDynamicsModelThrusterTpl
 
   /** @brief Return the thruster torque coefficients */
   VectorXs get_parameters() const override;
+  void get_parameters(Eigen::Ref<VectorXs> parameters) const override;
 
   /** @brief Return the unconstrained torque-coefficient parameterization */
   VectorXs get_parametrization() const override;

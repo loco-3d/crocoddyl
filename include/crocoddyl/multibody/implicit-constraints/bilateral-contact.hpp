@@ -108,7 +108,7 @@ class ContactModelTpl : public ImplicitConstraintModelAbstractTpl<_Scalar> {
    */
   virtual void updateForce(
       const std::shared_ptr<ImplicitConstraintDataAbstract>& data,
-      const VectorXs& force) override;
+      const Eigen::Ref<const VectorXs>& force) override;
 
   /**
    * @brief Create the masked contact data

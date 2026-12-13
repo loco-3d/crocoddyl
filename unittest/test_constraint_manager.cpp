@@ -298,7 +298,8 @@ void test_parameter_derivative_calcDiff_no_malloc() {
   model.calc(data, x, u);
   model.calcDiff(data, x, u);
 
-  const bool malloc_was_allowed = Eigen::internal::set_is_malloc_allowed(false);
+  const bool malloc_was_allowed = Eigen::internal::is_malloc_allowed();
+  Eigen::internal::set_is_malloc_allowed(false);
   try {
     for (std::size_t i = 0; i < 100; ++i) {
       model.calcDiff(data, x, u);

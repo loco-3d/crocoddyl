@@ -826,7 +826,8 @@ void test_fddp_parametrized_arrival_state_no_malloc() {
   solver.solve(xs, us, init_p, 0, false);
 
   solver.computeDirection(true);
-  const bool malloc_was_allowed = Eigen::internal::set_is_malloc_allowed(false);
+  const bool malloc_was_allowed = Eigen::internal::is_malloc_allowed();
+  Eigen::internal::set_is_malloc_allowed(false);
   try {
     solver.computeDirection(true);
     Eigen::internal::set_is_malloc_allowed(malloc_was_allowed);
@@ -959,7 +960,8 @@ void test_intro_parametrized_equality_no_malloc() {
   solver.solve(xs, us, init_p, 0, false);
 
   solver.computeDirection(true);
-  const bool malloc_was_allowed = Eigen::internal::set_is_malloc_allowed(false);
+  const bool malloc_was_allowed = Eigen::internal::is_malloc_allowed();
+  Eigen::internal::set_is_malloc_allowed(false);
   try {
     solver.computeDirection(true);
     Eigen::internal::set_is_malloc_allowed(malloc_was_allowed);

@@ -237,7 +237,7 @@ void ContactModelTpl<Scalar>::calcDiff(
 template <typename Scalar>
 void ContactModelTpl<Scalar>::updateForce(
     const std::shared_ptr<ImplicitConstraintDataAbstract>& data,
-    const VectorXs& force) {
+    const Eigen::Ref<const VectorXs>& force) {
   if (static_cast<std::size_t>(force.size()) != nc_) {
     throw_pretty(
         "Invalid argument: " << "lambda has wrong dimension (it should be " +

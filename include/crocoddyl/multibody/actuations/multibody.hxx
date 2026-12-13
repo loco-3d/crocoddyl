@@ -569,7 +569,7 @@ void ActuationModelMultibodyTpl<Scalar>::update_p(
         continue;
       }
       joints_[jid][i]->set_parameters(p.segment(p_offset, joint_np));
-      gamma.segment(p_offset, joint_np) = joints_[jid][i]->get_parameters();
+      joints_[jid][i]->get_parameters(gamma.segment(p_offset, joint_np));
       p_offset += joint_np;
     }
   }

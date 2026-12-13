@@ -53,9 +53,8 @@ void JointDynamicsModelThrusterTpl<Scalar>::calcDiff(
   data->dtau_dq.setZero();
   data->dtau_dv.setZero();
 #ifndef NDEBUG
-  assert_pretty(MatrixXs(data->dtau_du).isApprox(W_thrust_),
-                "dtau_du has wrong value");
-  assert_pretty(MatrixXs(data->Mtau).isApprox(Mtau_), "Mtau has wrong value");
+  assert_pretty(data->dtau_du.isApprox(W_thrust_), "dtau_du has wrong value");
+  assert_pretty(data->Mtau.isApprox(Mtau_), "Mtau has wrong value");
 #endif
 }
 
@@ -181,11 +180,20 @@ void JointDynamicsModelThrusterTpl<Scalar>::set_parameters(
 template <typename Scalar>
 typename JointDynamicsModelThrusterTpl<Scalar>::VectorXs
 JointDynamicsModelThrusterTpl<Scalar>::get_parameters() const {
-  VectorXs p(n_thrusters_);
-  for (std::size_t i = 0; i < n_thrusters_; ++i) {
-    p[i] = thrusters_[i].ctorque;
+  VectorXs parameters(n_thrusters_);
+  get_parameters(parameters);
+  return parameters;
+}
+
+template <typename Scalar>
+void JointDynamicsModelThrusterTpl<Scalar>::get_parameters(
+    Eigen::Ref<VectorXs> parameters) const {
+  if (static_cast<std::size_t>(parameters.size()) != n_thrusters_) {
+    throw_pretty("Invalid argument: parameters has wrong dimension");
   }
-  return p;
+  for (std::size_t i = 0; i < n_thrusters_; ++i) {
+    parameters[i] = thrusters_[i].ctorque;
+  }
 }
 
 template <typename Scalar>

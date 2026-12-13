@@ -147,8 +147,9 @@ class ObserverModelNumDiffTpl : public ObserverModelAbstractTpl<_Scalar> {
 
   std::shared_ptr<Base> model_;
   std::shared_ptr<ParameterManager> params_;
-  Scalar e_jac_;   //!< FD step for first-order derivatives
-  Scalar e_hess_;  //!< FD step for second-order derivatives
+  VectorXs xzero_;  //!< Zero state used to scale finite differences
+  Scalar e_jac_;    //!< FD step for first-order derivatives
+  Scalar e_hess_;   //!< FD step for second-order derivatives
   bool with_gauss_approx_;
 };
 

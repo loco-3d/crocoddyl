@@ -285,27 +285,27 @@ void SolverIntroTpl<Scalar>::calcLuNullDir() {
     const std::shared_ptr<ActionDataAbstract>& data = datas[t];
     if (model->get_nu() > 0 && model->get_nh() > 0) {
       const std::size_t nh = model->get_nh();
-      Hu_lu_[t].compute(data->Hu);
-      Hu_rank_[t] = Hu_lu_[t].rank();
+      auto& lu = Hu_lu_[t];
+      lu.compute(data->Hu);
+      Hu_rank_[t] = lu.rank();
       if (Hu_rank_[t] != nh) {
         throw_pretty("constrained backward error: Hu is rank deficient");
       }
       YZ_[t].leftCols(Hu_rank_[t]).noalias() =
-          (Hu_lu_[t].permutationP() * data->Hu).transpose();
-      YZ_[t].rightCols(model->get_nu() - Hu_rank_[t]) = Hu_lu_[t].kernel();
-      const Eigen::Block<MatrixXs, Eigen::Dynamic, Eigen::Dynamic,
-                         Eigen::RowMajor>
-          Y = YZ_[t].leftCols(Hu_rank_[t]);
-      Hy_[t].noalias() = data->Hu * Y;
-      Hy_lu_[t].compute(Hy_[t]);
-      ks_[t].noalias() = Hy_lu_[t].solve(data->h);
-      Ks_[t].noalias() = Hy_lu_[t].solve(data->Hx);
-      kz_[t].noalias() = Y * ks_[t];
-      Kz_[t].noalias() = Y * Ks_[t];
-      if (this->n_phases_ > 0 && model->get_np() > 0) {
-        Ps_[t].noalias() = Hy_lu_[t].solve(data->Hp);
-        Pz_[t].noalias() = Y * Ps_[t];
+          (lu.permutationP() * data->Hu).transpose();
+      const std::size_t nz = model->get_nu() - nh;
+      if (nz > 0) {
+        // PAQ = LU with full row rank. The kernel is Q [-U11^-1 U12; I].
+        auto& Z = Quz_[t];
+        Z.topRows(nh) = -lu.matrixLU().topRightCorner(nh, nz);
+        lu.matrixLU()
+            .topLeftCorner(nh, nh)
+            .template triangularView<Eigen::Upper>()
+            .solveInPlace(Z.topRows(nh));
+        Z.bottomRows(nz).setIdentity();
+        YZ_[t].rightCols(nz).noalias() = lu.permutationQ() * Z;
       }
+      computeRangePolicy(t, *model, *data);
     }
   });
   STOP_PROFILER("SolverIntro::calcLuNullDir");
@@ -325,27 +325,42 @@ void SolverIntroTpl<Scalar>::calcQrNullDir() {
     if (model->get_nu() > 0 && model->get_nh() > 0) {
       const std::size_t nh = model->get_nh();
       Hu_qr_[t].compute(data->Hu.transpose());
-      YZ_[t] = Hu_qr_[t].householderQ();
+      auto work = QuuinvHuT_[t].col(0);
+      Hu_qr_[t].householderQ().evalTo(YZ_[t], work);
       Hu_rank_[t] = Hu_qr_[t].rank();
       if (Hu_rank_[t] != nh) {
         throw_pretty("constrained backward error: Hu is rank deficient");
       }
-      const Eigen::Block<MatrixXs, Eigen::Dynamic, Eigen::Dynamic,
-                         Eigen::RowMajor>
-          Y = YZ_[t].leftCols(Hu_rank_[t]);
-      Hy_[t].noalias() = data->Hu * Y;
-      Hy_lu_[t].compute(Hy_[t]);
-      ks_[t].noalias() = Hy_lu_[t].solve(data->h);
-      Ks_[t].noalias() = Hy_lu_[t].solve(data->Hx);
-      kz_[t].noalias() = Y * ks_[t];
-      Kz_[t].noalias() = Y * Ks_[t];
-      if (this->n_phases_ > 0 && model->get_np() > 0) {
-        Ps_[t].noalias() = Hy_lu_[t].solve(data->Hp);
-        Pz_[t].noalias() = Y * Ps_[t];
-      }
+      computeRangePolicy(t, *model, *data);
     }
   });
   STOP_PROFILER("SolverIntro::calcQrNullDir");
+}
+
+template <typename Scalar>
+void SolverIntroTpl<Scalar>::computeRangePolicy(
+    const std::size_t t, const ActionModelAbstract& model,
+    const ActionDataAbstract& data) {
+  const auto Y = YZ_[t].leftCols(Hu_rank_[t]);
+  Hy_[t].noalias() = data.Hu * Y;
+  auto& lu = Hy_lu_[t];
+  lu.compute(Hy_[t]);
+
+  // Apply the permutation directly into the destination before solving.
+  const auto solve = [&lu](const auto& rhs, auto& dest) {
+    dest.noalias() = lu.permutationP() * rhs;
+    lu.matrixLU().template triangularView<Eigen::UnitLower>().solveInPlace(
+        dest);
+    lu.matrixLU().template triangularView<Eigen::Upper>().solveInPlace(dest);
+  };
+  solve(data.h, ks_[t]);
+  solve(data.Hx, Ks_[t]);
+  kz_[t].noalias() = Y * ks_[t];
+  Kz_[t].noalias() = Y * Ks_[t];
+  if (this->n_phases_ > 0 && model.get_np() > 0) {
+    solve(data.Hp, Ps_[t]);
+    Pz_[t].noalias() = Y * Ps_[t];
+  }
 }
 
 template <typename Scalar>
@@ -516,7 +531,7 @@ void SolverIntroTpl<Scalar>::computeSchurPolicy(const std::size_t t) {
     Ks_[t] = data->Hx;
     Ks_[t].noalias() -= data->Hu * K_[t];
     k_[t].noalias() += QuuinvHuT_[t] * ks_[t];
-    K_[t] += QuuinvHuT_[t] * Ks_[t];
+    K_[t].noalias() += QuuinvHuT_[t] * Ks_[t];
   }
   STOP_PROFILER("SolverIntro::computeSchurPolicy");
 }
