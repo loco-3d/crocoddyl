@@ -52,7 +52,6 @@ if(NOT BUILD_STANDALONE_PYTHON_INTERFACE)
       test_observer_euler
       test_observer_rk
       test_observer_discretized
-      test_lqr
       test_contact_costs
       test_impulse_costs
       test_contact_constraints
@@ -149,10 +148,6 @@ if(NOT BUILD_STANDALONE_PYTHON_INTERFACE)
   if(TARGET test_integrator_timeopt_params)
     target_compile_definitions(test_integrator_timeopt_params
                                PRIVATE EIGEN_RUNTIME_NO_MALLOC)
-  endif()
-
-  if(TARGET test_lqr)
-    target_compile_definitions(test_lqr PRIVATE EIGEN_RUNTIME_NO_MALLOC)
   endif()
 
   if(TARGET test_numdiff)

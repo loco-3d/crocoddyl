@@ -673,6 +673,237 @@ void register_action_base_parameter_unit_tests() {
 
 namespace {
 
+template <typename Scalar>
+struct LQRFixtureTpl {
+  using Model = crocoddyl::ActionModelLQRTpl<Scalar>;
+  using MatrixXs = typename Model::MatrixXs;
+  using VectorXs = typename Model::VectorXs;
+
+  static constexpr Eigen::Index nx = 4;
+  static constexpr Eigen::Index np = 2;
+  static constexpr Eigen::Index ng = 2;
+  static constexpr Eigen::Index nh = 1;
+
+  explicit LQRFixtureTpl(const Eigen::Index nu = 3)
+      : nu(nu),
+        dynamics(make_matrix(nx, nx + nu + np, Scalar(0.11))),
+        constraints(make_matrix(ng + nh, nx + nu + np, Scalar(-0.09))),
+        drift(VectorXs::LinSpaced(nx, Scalar(0.1), Scalar(0.3))),
+        gradient(VectorXs::LinSpaced(nx + nu + np, Scalar(-0.3), Scalar(0.4))),
+        bias(VectorXs::LinSpaced(ng + nh, Scalar(-0.7), Scalar(0.6))) {
+    const Eigen::Index nz = nx + nu + np;
+    const MatrixXs factor = make_matrix(nz, nz, Scalar(0.01));
+    cost = factor.transpose() * factor + Scalar(2) * MatrixXs::Identity(nz, nz);
+  }
+
+  Model make_model() const {
+    return Model(dynamics.leftCols(nx), dynamics.middleCols(nx, nu),
+                 dynamics.rightCols(np), cost.topLeftCorner(nx, nx),
+                 cost.block(nx, nx, nu, nu), cost.block(0, nx, nx, nu),
+                 cost.bottomRightCorner(np, np), cost.topRightCorner(nx, np),
+                 cost.block(nx, nx + nu, nu, np), constraints.topRows(ng),
+                 constraints.bottomRows(nh), drift, gradient.head(nx),
+                 gradient.segment(nx, nu), gradient.tail(np), bias.head(ng),
+                 bias.tail(nh));
+  }
+
+  static MatrixXs make_matrix(Eigen::Index rows, Eigen::Index cols,
+                              Scalar offset) {
+    return MatrixXs::NullaryExpr(
+        rows, cols, [=](Eigen::Index row, Eigen::Index col) {
+          return offset + Scalar(0.03) * Scalar(1 + row * cols + col);
+        });
+  }
+
+  const Eigen::Index nu;
+  MatrixXs dynamics, cost, constraints;
+  VectorXs drift, gradient, bias;
+};
+
+template <typename Scalar>
+void test_lqr_parameterized_running_and_terminal() {
+  const LQRFixtureTpl<Scalar> fixture;
+  using VectorXs = typename LQRFixtureTpl<Scalar>::VectorXs;
+  const auto nx = fixture.nx;
+  const auto nu = fixture.nu;
+  const auto np = fixture.np;
+  auto model = fixture.make_model();
+  const auto data = model.createData();
+  const VectorXs x = VectorXs::LinSpaced(nx, Scalar(-0.4), Scalar(0.8));
+  const VectorXs u = VectorXs::LinSpaced(nu, Scalar(0.3), Scalar(0.9));
+  const VectorXs p = VectorXs::LinSpaced(np, Scalar(-0.6), Scalar(0.5));
+  VectorXs z(nx + nu + np);
+  z << x, u, p;
+  const Scalar tol = Scalar(100) * std::numeric_limits<Scalar>::epsilon();
+  const auto check_cost_and_constraints = [&] {
+    const Scalar expected_cost =
+        Scalar(0.5) * z.dot(fixture.cost * z) + fixture.gradient.dot(z);
+    const VectorXs expected_constraints =
+        fixture.constraints * z + fixture.bias;
+    BOOST_CHECK_SMALL(data->cost - expected_cost, tol);
+    BOOST_CHECK(data->g.isApprox(expected_constraints.head(fixture.ng), tol));
+    BOOST_CHECK(data->h.isApprox(expected_constraints.tail(fixture.nh), tol));
+  };
+
+  model.update_p(data, p);
+  model.calc(data, x, u);
+  model.calcDiff(data, x, u);
+  check_cost_and_constraints();
+  BOOST_CHECK(data->xnext.isApprox(fixture.dynamics * z + fixture.drift, tol));
+  const VectorXs running_gradient = fixture.cost * z + fixture.gradient;
+  BOOST_CHECK(data->Lx.isApprox(running_gradient.head(nx), tol));
+  BOOST_CHECK(data->Lu.isApprox(running_gradient.segment(nx, nu), tol));
+  BOOST_CHECK(data->Lp.isApprox(running_gradient.tail(np), tol));
+  BOOST_CHECK(data->Fp.isApprox(fixture.dynamics.rightCols(np)));
+  BOOST_CHECK(data->Lpp.isApprox(fixture.cost.bottomRightCorner(np, np)));
+  BOOST_CHECK(data->Lpx.isApprox(fixture.cost.bottomLeftCorner(np, nx)));
+  const auto Lpu = fixture.cost.block(nx + nu, nx, np, nu);
+  BOOST_CHECK(data->Lpu.isApprox(Lpu));
+  BOOST_CHECK(
+      data->Gp.isApprox(fixture.constraints.topRightCorner(fixture.ng, np)));
+  BOOST_CHECK(
+      data->Hp.isApprox(fixture.constraints.bottomRightCorner(fixture.nh, np)));
+
+  model.calc(data, x);
+  model.calcDiff(data, x);
+  z.segment(nx, nu).setZero();
+  check_cost_and_constraints();
+  BOOST_CHECK(data->xnext.isApprox(x, tol));
+  const VectorXs terminal_gradient = fixture.cost * z + fixture.gradient;
+  BOOST_CHECK(data->Lx.isApprox(terminal_gradient.head(nx), tol));
+  BOOST_CHECK(data->Lp.isApprox(terminal_gradient.tail(np), tol));
+  BOOST_CHECK(data->Lu.isApprox(running_gradient.segment(nx, nu), tol));
+  BOOST_CHECK(data->Lpu.isApprox(Lpu));
+}
+
+template <typename Scalar>
+void test_lqr_refreshes_derivatives_in_existing_data() {
+  const LQRFixtureTpl<Scalar> fixture;
+  using MatrixXs = typename LQRFixtureTpl<Scalar>::MatrixXs;
+  using VectorXs = typename LQRFixtureTpl<Scalar>::VectorXs;
+  auto model = fixture.make_model();
+  const auto first = model.createData();
+  const auto second = model.createData();
+  const VectorXs x = VectorXs::Constant(fixture.nx, Scalar(0.3));
+  const VectorXs u = VectorXs::Constant(fixture.nu, Scalar(-0.2));
+  for (const auto& data : {first, second}) {
+    model.calcDiff(data, x, u);
+  }
+
+  const MatrixXs P = Scalar(1.5) * model.get_P();
+  const Scalar cost_scale = Scalar(1.5);
+  const MatrixXs W = cost_scale * model.get_W();
+  const MatrixXs V = cost_scale * model.get_V();
+  const MatrixXs G = Scalar(1.7) * model.get_G();
+  const MatrixXs H = Scalar(-0.7) * model.get_H();
+  model.set_LQR(model.get_A(), model.get_B(), P, cost_scale * model.get_Q(),
+                cost_scale * model.get_R(), cost_scale * model.get_N(), W,
+                cost_scale * model.get_Y(), V, G, H, model.get_f(),
+                model.get_q(), model.get_r(), model.get_m(), model.get_g(),
+                model.get_h());
+
+  model.calcDiff(first, x);
+  BOOST_CHECK(first->Lpp.isApprox(W));
+  BOOST_CHECK(first->Gp.isApprox(G.rightCols(fixture.np)));
+  BOOST_CHECK(first->Hp.isApprox(H.rightCols(fixture.np)));
+  BOOST_CHECK(first->Lpu.isApprox(fixture.cost.block(
+      fixture.nx + fixture.nu, fixture.nx, fixture.np, fixture.nu)));
+  for (const auto& data : {first, second}) {
+    model.calcDiff(data, x, u);
+    BOOST_CHECK(data->Fp.isApprox(P));
+    BOOST_CHECK(data->Lpp.isApprox(W));
+    BOOST_CHECK(data->Lpu.isApprox(V.transpose()));
+    BOOST_CHECK(data->Gp.isApprox(G.rightCols(fixture.np)));
+    BOOST_CHECK(data->Hp.isApprox(H.rightCols(fixture.np)));
+  }
+}
+
+template <typename Scalar>
+void test_lqr_shared_parameters_without_allocation() {
+  using Data = crocoddyl::ActionDataLQRTpl<Scalar>;
+  using VectorXs = typename LQRFixtureTpl<Scalar>::VectorXs;
+  const LQRFixtureTpl<Scalar> running_values;
+  const LQRFixtureTpl<Scalar> terminal_values(0);
+  auto running = running_values.make_model();
+  auto terminal = terminal_values.make_model();
+  const auto manager = std::make_shared<crocoddyl::ParameterManagerTpl<Scalar>>(
+      running.get_state());
+  const auto np = running_values.np;
+  manager->addParam("lqr", std::make_shared<crocoddyl::LQRParamsTpl<Scalar>>(
+                               running.get_state(), np));
+  const auto params_data = manager->createData();
+  const auto running_data =
+      std::static_pointer_cast<Data>(running.createData(params_data));
+  const auto terminal_data =
+      std::static_pointer_cast<Data>(terminal.createData(params_data));
+  running.set_params(running_data, manager);
+  terminal.set_params(terminal_data, manager);
+
+  const auto nx = running_values.nx;
+  const auto nu = running_values.nu;
+  const VectorXs x = VectorXs::LinSpaced(nx, Scalar(-0.4), Scalar(0.8));
+  const VectorXs u = VectorXs::LinSpaced(nu, Scalar(0.2), Scalar(0.7));
+  const VectorXs first = VectorXs::LinSpaced(np, Scalar(-0.3), Scalar(0.5));
+  const VectorXs second = VectorXs::LinSpaced(np, Scalar(0.6), Scalar(-0.2));
+  const auto evaluate = [&] {
+    running.calc(running_data, x, u);
+    running.calcDiff(running_data, x, u);
+    terminal.calc(terminal_data, x);
+    terminal.calcDiff(terminal_data, x);
+  };
+  const auto check_parameters = [&](const VectorXs& p) {
+    VectorXs running_z(nx + nu + np);
+    running_z << x, u, p;
+    VectorXs terminal_z(nx + np);
+    terminal_z << x, p;
+    BOOST_CHECK(running_data->xnext.isApprox(
+        running_values.dynamics * running_z + running_values.drift));
+    BOOST_CHECK(running_data->Lp.isApprox(running_values.cost.bottomRows(np) *
+                                              running_z +
+                                          running_values.gradient.tail(np)));
+    BOOST_CHECK(terminal_data->Lp.isApprox(terminal_values.cost.bottomRows(np) *
+                                               terminal_z +
+                                           terminal_values.gradient.tail(np)));
+  };
+
+  manager->update(params_data, first);
+  evaluate();
+  check_parameters(first);
+  const bool malloc_allowed = Eigen::internal::is_malloc_allowed();
+  try {
+    Eigen::internal::set_is_malloc_allowed(false);
+    for (std::size_t i = 0; i < 100; ++i) {
+      running.update_p(running_data, first);
+      evaluate();
+      manager->update(params_data, second);
+      evaluate();
+    }
+    Eigen::internal::set_is_malloc_allowed(malloc_allowed);
+  } catch (...) {
+    Eigen::internal::set_is_malloc_allowed(malloc_allowed);
+    throw;
+  }
+  BOOST_CHECK(running_data->p.isApprox(first));
+  BOOST_CHECK(terminal_data->p.isZero());
+  check_parameters(second);
+}
+
+void register_lqr_unit_tests() {
+  test_suite* ts = BOOST_TEST_SUITE("lqr_regressions");
+  ts->add(
+      BOOST_TEST_CASE(&test_lqr_parameterized_running_and_terminal<double>));
+  ts->add(BOOST_TEST_CASE(&test_lqr_parameterized_running_and_terminal<float>));
+  ts->add(BOOST_TEST_CASE(
+      &test_lqr_refreshes_derivatives_in_existing_data<double>));
+  ts->add(
+      BOOST_TEST_CASE(&test_lqr_refreshes_derivatives_in_existing_data<float>));
+  ts->add(
+      BOOST_TEST_CASE(&test_lqr_shared_parameters_without_allocation<double>));
+  ts->add(
+      BOOST_TEST_CASE(&test_lqr_shared_parameters_without_allocation<float>));
+  framework::master_test_suite().add(ts);
+}
+
 class OrderingDynamicsProbe : public crocoddyl::DynamicsModelAbstract {
  public:
   CROCODDYL_BASE_DERIVED_CAST(crocoddyl::DynamicsModelBase,
@@ -1272,6 +1503,7 @@ bool init_function() {
                                      ControlTypes::PolyTwoRK4);
   }
 
+  register_lqr_unit_tests();
   register_action_integration_unit_tests();
   register_discretized_action_unit_tests();
   return true;
