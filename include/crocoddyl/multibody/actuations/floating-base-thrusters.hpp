@@ -259,15 +259,17 @@ class ActuationModelFloatingBaseThrustersTpl
   void updateData(const std::shared_ptr<Data>& data);
 
   // Use for floating-point types
-  template <typename Scalar>
-  typename std::enable_if<std::is_floating_point<Scalar>::value, bool>::type
-  if_static(const Scalar& condition);
+  template <typename ConditionScalar>
+  typename std::enable_if<std::is_floating_point<ConditionScalar>::value,
+                          bool>::type
+  if_static(const ConditionScalar& condition);
 
 #ifdef CROCODDYL_WITH_CODEGEN
   // Use for CppAD types
-  template <typename Scalar>
-  typename std::enable_if<!std::is_floating_point<Scalar>::value, bool>::type
-  if_static(const Scalar& condition);
+  template <typename ConditionScalar>
+  typename std::enable_if<!std::is_floating_point<ConditionScalar>::value,
+                          bool>::type
+  if_static(const ConditionScalar& condition);
 #endif
 };
 

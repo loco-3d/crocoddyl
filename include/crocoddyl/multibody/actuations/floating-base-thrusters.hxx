@@ -200,22 +200,23 @@ void ActuationModelFloatingBaseThrustersTpl<Scalar>::updateData(
 }
 
 template <typename _Scalar>
-template <typename Scalar>
-typename std::enable_if<std::is_floating_point<Scalar>::value, bool>::type
+template <typename ConditionScalar>
+typename std::enable_if<std::is_floating_point<ConditionScalar>::value,
+                        bool>::type
 ActuationModelFloatingBaseThrustersTpl<_Scalar>::if_static(
-    const Scalar& condition) {
-  return (fabs(condition) < std::numeric_limits<Scalar>::epsilon()) ? false
-                                                                    : true;
+    const ConditionScalar& condition) {
+  return !(fabs(condition) < std::numeric_limits<ConditionScalar>::epsilon());
 }
 
 #ifdef CROCODDYL_WITH_CODEGEN
 template <typename _Scalar>
-template <typename Scalar>
-typename std::enable_if<!std::is_floating_point<Scalar>::value, bool>::type
+template <typename ConditionScalar>
+typename std::enable_if<!std::is_floating_point<ConditionScalar>::value,
+                        bool>::type
 ActuationModelFloatingBaseThrustersTpl<_Scalar>::if_static(
-    const Scalar& condition) {
+    const ConditionScalar& condition) {
   return CppAD::Value(CppAD::fabs(condition)) >=
-         CppAD::numeric_limits<Scalar>::epsilon();
+         CppAD::numeric_limits<ConditionScalar>::epsilon();
 }
 #endif
 
