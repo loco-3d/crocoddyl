@@ -253,6 +253,8 @@ class ActionIntegrationBindingsTest(unittest.TestCase):
     def make_continuous(module, dtype, state):
         actuation = module.ActuationModelMultibody(state)
         nu = actuation.nu
+        actuation.u_lb = np.full(nu, -2, dtype=dtype)
+        actuation.u_ub = np.full(nu, 3, dtype=dtype)
         implicit = module.ImplicitConstraintModelMultiple(state, nu)
         dynamics = module.DynamicsModelConstrainedForward(state, actuation, implicit)
         costs = module.CostModelSum(state, nu)
@@ -283,6 +285,9 @@ class ActionIntegrationBindingsTest(unittest.TestCase):
                 problem = module.ShootingProblem(state.zero(), [euler], euler)
                 for model in (euler, problem.runningModels[0], problem.terminalModel):
                     assert_constraint_dimensions(model, constraints)
+
+                np.testing.assert_array_equal(euler.u_lb, dynamics.actuation.u_lb)
+                np.testing.assert_array_equal(euler.u_ub, dynamics.actuation.u_ub)
 
                 data = euler.createData()
                 self.assertIs(euler.dynamics, dynamics)
@@ -326,8 +331,16 @@ class ActionIntegrationBindingsTest(unittest.TestCase):
         for module, dtype, state, _ in self.cases:
             with self.subTest(module=module.__name__):
                 components = self.make_continuous(module, dtype, state)
+                dynamics = components[0]
+                control = module.ControlParametrizationModelPolyOne(dynamics.nu)
                 rk4 = module.IntegratedActionModelRK(
-                    *components, None, None, crocoddyl.RKType.four
+                    *components, control, None, crocoddyl.RKType.four
+                )
+                np.testing.assert_array_equal(
+                    rk4.u_lb, np.tile(dynamics.actuation.u_lb, 2)
+                )
+                np.testing.assert_array_equal(
+                    rk4.u_ub, np.tile(dynamics.actuation.u_ub, 2)
                 )
                 data = rk4.createData()
                 self.assertEqual(rk4.ni, 4)
@@ -342,7 +355,7 @@ class ActionIntegrationBindingsTest(unittest.TestCase):
                 rk4.calc(data, x)
                 rk4.calcDiff(data, x)
                 rk2 = module.IntegratedActionModelRK(
-                    *components, None, None, crocoddyl.RKType.two
+                    *components, control, None, crocoddyl.RKType.two
                 )
                 other_data = rk2.createData()
                 for evaluate in (rk4.calc, rk4.calcDiff):

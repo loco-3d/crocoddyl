@@ -102,6 +102,10 @@ DynamicsModelConstrainedForwardTpl<Scalar>::DynamicsModelConstrainedForwardTpl(
     throw_pretty(
         "Invalid argument: constrained forward dynamics is continuous");
   }
+  if (dyn_type_ == DynamicsType::ContinuousControl) {
+    this->u_lb_ = actuation_->get_u_lb();
+    this->u_ub_ = actuation_->get_u_ub();
+  }
   tau_meas_.resize(actuation_->get_nu());
   tau_meas_.setZero();
   p_lb_ = VectorXs::Constant(np_, -std::numeric_limits<Scalar>::infinity());
@@ -401,6 +405,8 @@ DynamicsModelConstrainedForwardTpl<Scalar>::cast() const {
                  std::make_shared<ConstraintType>(
                      implicit_constraints_->template cast<NewScalar>()),
                  np_, dyn_type_);
+  ret.u_lb_ = this->u_lb_.template cast<NewScalar>();
+  ret.u_ub_ = this->u_ub_.template cast<NewScalar>();
   if (!without_armature_) {
     ret.set_armature(armature_.template cast<NewScalar>());
   }

@@ -24,6 +24,8 @@ DynamicsModelNumDiffTpl<Scalar>::DynamicsModelNumDiffTpl(
       xzero_(model_->get_state()->zero()),
       e_jac_(sqrt(Scalar(2.0) * std::numeric_limits<Scalar>::epsilon())) {
   this->tau_meas_ = model_->get_tau_meas();
+  this->u_lb_ = model_->get_u_lb();
+  this->u_ub_ = model_->get_u_ub();
 }
 
 template <typename Scalar>
@@ -48,6 +50,8 @@ DynamicsModelNumDiffTpl<Scalar>::DynamicsModelNumDiffTpl(
     throw_pretty("Invalid argument: params has an incompatible state");
   }
   this->tau_meas_ = model_->get_tau_meas();
+  this->u_lb_ = model_->get_u_lb();
+  this->u_ub_ = model_->get_u_ub();
 }
 
 template <typename Scalar>

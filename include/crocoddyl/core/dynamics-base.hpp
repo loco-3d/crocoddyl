@@ -351,6 +351,12 @@ class DynamicsModelAbstractTpl : public DynamicsModelBase {
    */
   const VectorXs& get_tau_meas() const;
 
+  /** @brief Return the lower bounds on the dynamics input (default -inf). */
+  const VectorXs& get_u_lb() const;
+
+  /** @brief Return the upper bounds on the dynamics input (default +inf). */
+  const VectorXs& get_u_ub() const;
+
   /**
    * @brief Return the parameter lower bounds
    */
@@ -416,6 +422,8 @@ class DynamicsModelAbstractTpl : public DynamicsModelBase {
   VectorXs p_lb_;          //!< Parameter lower bounds
   VectorXs p_ub_;          //!< Parameter upper bounds
   DynamicsType dyn_type_;  //!< Type of dynamics behavior
+  VectorXs u_lb_;          //!< Control lower bounds
+  VectorXs u_ub_;          //!< Control upper bounds
 
   DynamicsModelAbstractTpl();
 };

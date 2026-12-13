@@ -24,7 +24,9 @@ DynamicsModelAbstractTpl<Scalar>::DynamicsModelAbstractTpl(
       tau_meas_(VectorXs::Zero(nu)),
       p_lb_(VectorXs::Constant(np, -std::numeric_limits<Scalar>::infinity())),
       p_ub_(VectorXs::Constant(np, std::numeric_limits<Scalar>::infinity())),
-      dyn_type_(dyn_type) {}
+      dyn_type_(dyn_type),
+      u_lb_(VectorXs::Constant(nu, -std::numeric_limits<Scalar>::infinity())),
+      u_ub_(VectorXs::Constant(nu, std::numeric_limits<Scalar>::infinity())) {}
 
 template <typename Scalar>
 DynamicsModelAbstractTpl<Scalar>::DynamicsModelAbstractTpl()
@@ -251,6 +253,18 @@ template <typename Scalar>
 const typename MathBaseTpl<Scalar>::VectorXs&
 DynamicsModelAbstractTpl<Scalar>::get_tau_meas() const {
   return tau_meas_;
+}
+
+template <typename Scalar>
+const typename MathBaseTpl<Scalar>::VectorXs&
+DynamicsModelAbstractTpl<Scalar>::get_u_lb() const {
+  return u_lb_;
+}
+
+template <typename Scalar>
+const typename MathBaseTpl<Scalar>::VectorXs&
+DynamicsModelAbstractTpl<Scalar>::get_u_ub() const {
+  return u_ub_;
 }
 
 template <typename Scalar>

@@ -37,5 +37,5 @@ Target pose:
    position: [1. 0. 1.]
    quaternion: [0. 0. 0. 1.]
 Terminal pose:
-   position: [ 1. -0.  1.]
-   quaternion: [ 0. -0.  0.  1.]
+   position: [1. 0. 1.]
+   quaternion: [-0. -0. -0.  1.]

@@ -63,6 +63,8 @@ DiscretizedActionModelTpl<Scalar>::DiscretizedActionModelTpl(
           "dimension");
     }
   }
+  Base::set_u_lb(dynamics_->get_u_lb());
+  Base::set_u_ub(dynamics_->get_u_ub());
   refresh_constraint_bounds();
 }
 

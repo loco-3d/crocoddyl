@@ -186,10 +186,11 @@ void IntegratedActionModelAbstractTpl<Scalar>::init() {
     }
   }
 
-  Base::set_u_lb(
-      VectorXs::Constant(nu_, -std::numeric_limits<Scalar>::infinity()));
-  Base::set_u_ub(
-      VectorXs::Constant(nu_, std::numeric_limits<Scalar>::infinity()));
+  VectorXs u_lb(nu_), u_ub(nu_);
+  control_->convertBounds(dynamics_->get_u_lb(), dynamics_->get_u_ub(), u_lb,
+                          u_ub);
+  Base::set_u_lb(u_lb);
+  Base::set_u_ub(u_ub);
 
   const std::size_t ng_c = constraints_ != nullptr ? constraints_->get_ng() : 0;
   g_lb_live_.resize(dynamics_->get_ng() + ng_c);
