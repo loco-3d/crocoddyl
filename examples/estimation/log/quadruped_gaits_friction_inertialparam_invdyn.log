@@ -43,4 +43,4 @@ Estimated vs. ground-truth friction parameters:
   RH_HFE: coulomb est=0.1148 gt=0.1500, sharpness est=7.0138 gt=10.0000, viscous est=0.2077 gt=0.2000
   RH_KFE: coulomb est=0.1443 gt=0.1500, sharpness est=7.5538 gt=10.0000, viscous est=0.2015 gt=0.2000
 
-Parameter constraint violation: equality=1.731e-11, inequality=0.000e+00
+Parameter constraint violation: equality=1.732e-11, inequality=0.000e+00
