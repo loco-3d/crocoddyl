@@ -780,7 +780,7 @@ void test_ipopt_evaluation_reuse() {
   }
 
   x[0] = 0.1;
-  BOOST_REQUIRE(iface.eval_grad_f(n, x.data(), true, grad.data()));
+  BOOST_REQUIRE(iface.eval_grad_f(n, x.data(), false, grad.data()));
   iface.set_xs({Eigen::VectorXd::Ones(1), Eigen::VectorXd::Zero(1)});
   BOOST_REQUIRE(iface.eval_g(n, x.data(), false, m, constraints.data()));
   for (const auto& model : {running, terminal}) {

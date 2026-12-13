@@ -303,12 +303,12 @@ class StateCostModelDerived(crocoddyl.CostModelAbstract):
         # )[0]
 
         diff = self.state.Jdiff(self.xref, x, crocoddyl.Jcomponent.second)
-        data.residual.Rx[:] = diff[0]
+        Rx = diff[0]
+        data.residual.Rx = Rx
         self.activation.calcDiff(data.activation, data.residual.r)
-        data.Lx[:] = np.dot(data.residual.Rx.T, data.activation.Ar)
-        data.Lxx[:, :] = np.dot(
-            data.residual.Rx.T, np.dot(data.activation.Arr, data.residual.Rx)
-        )
+        data.Lx = Rx.T @ data.activation.Ar
+        weights = np.diagonal(data.activation.Arr)
+        data.Lxx = Rx.T @ (weights[:, None] * Rx)
 
 
 class ControlCostModelDerived(crocoddyl.CostModelAbstract):

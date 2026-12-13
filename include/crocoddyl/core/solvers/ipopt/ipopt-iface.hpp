@@ -526,6 +526,7 @@ class IpoptInterfaceTpl : public Ipopt::TNLP {
   std::size_t nconst_;
   std::size_t nnz_jac_;
   std::vector<std::shared_ptr<IpoptInterfaceData>> datas_;
+  VectorXs evaluated_x_;
   Evaluation evaluation_ = Evaluation::None;
   Scalar cost_;
 

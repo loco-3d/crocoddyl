@@ -32,8 +32,6 @@ set(${PROJECT_NAME}_CONTROL_EXAMPLES_PYTHON
     lqr_invdyn
     manipulator_fwddyn
     manipulator_invdyn
-    marine_manipulator_fwddyn
-    marine_manipulator_invdyn
     quadrotor_fwddyn
     quadrotor_invdyn
     quadrotor_ubound

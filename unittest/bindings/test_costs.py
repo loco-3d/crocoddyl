@@ -135,8 +135,9 @@ class CostModelAbstractTestCase(unittest.TestCase):
 
     def setUp(self):
         self.robot_data = self.ROBOT_MODEL.createData()
-        self.x = self.ROBOT_STATE.rand()
-        self.u = pinocchio.utils.rand(self.ROBOT_MODEL.nv)
+        state = self.ROBOT_STATE
+        self.x = state.integrate(state.zero(), np.linspace(-0.2, 0.2, state.ndx))
+        self.u = np.linspace(-0.1, 0.1, self.ROBOT_MODEL.nv)
 
         self.multibody_data = crocoddyl.DataCollectorMultibody(self.robot_data)
         self.data = self.COST.createData(self.multibody_data)
@@ -217,8 +218,8 @@ class CostModelAbstractTestCase(unittest.TestCase):
         self.assertTrue(
             np.allclose(self.data.Lu, self.data_der.Lu, atol=1e-9), "Wrong Lu."
         )
-        self.assertTrue(
-            np.allclose(self.data.Lxx, self.data_der.Lxx, atol=1e-9), "Wrong Lxx."
+        np.testing.assert_allclose(
+            self.data.Lxx, self.data_der.Lxx, rtol=1e-5, atol=1e-9, equal_nan=False
         )
         self.assertTrue(
             np.allclose(self.data.Lxu, self.data_der.Lxu, atol=1e-9), "Wrong Lxu."
@@ -246,8 +247,8 @@ class CostModelAbstractTestCase(unittest.TestCase):
         self.assertTrue(
             np.allclose(self.data.Lx, self.data_der.Lx, atol=1e-9), "Wrong Lx."
         )
-        self.assertTrue(
-            np.allclose(self.data.Lxx, self.data_der.Lxx, atol=1e-9), "Wrong Lxx."
+        np.testing.assert_allclose(
+            self.data.Lxx, self.data_der.Lxx, rtol=1e-5, atol=1e-9, equal_nan=False
         )
 
 

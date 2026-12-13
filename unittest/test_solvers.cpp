@@ -23,6 +23,9 @@
 #include "crocoddyl/core/optctrl/shooting.hpp"
 #include "crocoddyl/core/solvers/fddp.hpp"
 #include "crocoddyl/core/solvers/intro.hpp"
+#ifdef CROCODDYL_WITH_IPOPT
+#include "crocoddyl/core/solvers/ipopt.hpp"
+#endif
 #include "crocoddyl/core/utils/callbacks.hpp"
 #include "factory/solver.hpp"
 #include "unittest_common.hpp"
@@ -1093,6 +1096,14 @@ void test_solver_against_reference_solver(SolverTypes::Type solver_type,
   reference->solve(xs, us, 100);
 
   // Solve the problem using the solver in testing
+#ifdef CROCODDYL_WITH_IPOPT
+  if (solver_type == SolverTypes::SolverIpopt) {
+    // These LQR problems have affine dynamics and a quadratic objective.
+    const auto ipopt = std::static_pointer_cast<crocoddyl::SolverIpopt>(solver);
+    ipopt->setStringIpoptOption("jac_c_constant", "yes");
+    ipopt->setStringIpoptOption("hessian_constant", "yes");
+  }
+#endif
   solver->solve(xs, us, 100);
 
   // check trajectory dimensions

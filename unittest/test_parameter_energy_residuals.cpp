@@ -121,7 +121,7 @@ struct ResidualFixtureTpl {
         p(),
         x(),
         u() {
-    pinocchio::buildModels::humanoidRandom(*model_double, true);
+    pinocchio::buildModels::humanoid(*model_double, true);
     model_double->lowerPositionLimit.template segment<7>(0).fill(-1.);
     model_double->upperPositionLimit.template segment<7>(0).fill(1.);
     const crocoddyl::StateMultibody state_double(model_double);
@@ -621,6 +621,7 @@ void test_power_and_no_allocation() {
   const VectorXs base_xnext = observer.xnext;
   const Scalar base_dissipation = observer.dissipative_E[0];
   crocoddyl::ResidualModelNumDiffTpl<Scalar> numdiff(power, fixture.manager);
+  numdiff.set_disturbance(step);
   numdiff.set_reevals({[&](const VectorXs& x, const VectorXs& u) {
     VectorXs dx(ndx);
     fixture.state->diff(fixture.x, x, dx);

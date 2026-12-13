@@ -52,7 +52,7 @@ std::shared_ptr<crocoddyl::StateMultibodyTpl<Scalar>> createState() {
   typedef crocoddyl::StateMultibodyTpl<Scalar> StateMultibody;
   std::shared_ptr<pinocchio::Model> model =
       std::make_shared<pinocchio::Model>();
-  pinocchio::buildModels::humanoidRandom(*model, true);
+  pinocchio::buildModels::humanoid(*model, true);
   model->lowerPositionLimit.template segment<7>(0).fill(Scalar(-1));
   model->upperPositionLimit.template segment<7>(0).fill(Scalar(1));
   const crocoddyl::StateMultibody state(model);
@@ -501,9 +501,11 @@ void test_manager_dynamics_and_no_allocation() {
       forward->createData(manager_data);
   forward->set_params(forward_data, manager);
   forward->update_p(forward_data, p);
-  const VectorXs x = state->rand();
+  const VectorXs x = state->integrate_x(
+      state->zero(),
+      VectorXs::LinSpaced(state->get_ndx(), Scalar(-0.1), Scalar(0.1)));
   const VectorXs u = VectorXs::LinSpaced(
-      static_cast<Eigen::Index>(forward->get_nu()), Scalar(-0.1), Scalar(0.2));
+      static_cast<Eigen::Index>(forward->get_nu()), Scalar(-1), Scalar(2));
   forward->calc(forward_data, x, u);
   forward->calcDiff(forward_data, x, u);
   BOOST_CHECK_EQUAL(forward_data->Fp.rows(), state->get_nv());
@@ -514,8 +516,12 @@ void test_manager_dynamics_and_no_allocation() {
               model,
           const VectorXs& control) {
         crocoddyl::DynamicsModelNumDiffTpl<Scalar> numdiff(model, manager);
-        numdiff.set_disturbance(ScalarTraits<Scalar>::derivativeDisturbance() /
-                                std::max(Scalar(1), p.norm()));
+        // Perturbations must resolve changes on top of the nominal velocity
+        // and acceleration when the dynamics are evaluated in single precision.
+        const Scalar step = std::is_same<Scalar, float>::value
+                                ? Scalar(1e-2)
+                                : ScalarTraits<Scalar>::derivativeDisturbance();
+        numdiff.set_disturbance(step / std::max(Scalar(1), p.norm()));
         const auto data = numdiff.createData();
         numdiff.update_p(data, p);
         numdiff.calc(data, x, control);

@@ -84,6 +84,7 @@ void IpoptInterfaceTpl<Scalar>::resizeData() {
   if (nvar_ > max_index || nconst_ > max_index || nnz_jac_ > max_index) {
     throw_pretty("Invalid argument: the NLP exceeds IPOPT's index range");
   }
+  evaluated_x_.resize(nvar_);
 }
 
 template <typename Scalar>
@@ -247,14 +248,16 @@ bool IpoptInterfaceTpl<Scalar>::get_starting_point(
 template <typename Scalar>
 void IpoptInterfaceTpl<Scalar>::evaluate(const Ipopt::Number* x, bool new_x,
                                          bool derivatives) {
-  const bool refresh_values = new_x || evaluation_ == Evaluation::None;
+  const Eigen::Map<const VectorXs> variables(x, nvar_);
+  // Compare with our last evaluation as well as IPOPT's new_x hint.
+  const bool refresh_values = new_x || evaluation_ == Evaluation::None ||
+                              (variables.array() != evaluated_x_.array()).any();
   if (!refresh_values &&
       (!derivatives || evaluation_ == Evaluation::Derivatives)) {
     return;
   }
   // Publish the cache state only after all requested evaluations succeed.
   evaluation_ = Evaluation::None;
-  const Eigen::Map<const VectorXs> variables(x, nvar_);
   if (refresh_values) {
     for (std::size_t i = 0; i < phases_.size(); ++i) {
       const auto& phase = phases_[i];
@@ -306,6 +309,7 @@ void IpoptInterfaceTpl<Scalar>::evaluate(const Ipopt::Number* x, bool new_x,
       phase_models[i]->calcDiff(phase_datas[i], scratch.x, scratch.u);
     }
   }
+  if (refresh_values) evaluated_x_ = variables;
   evaluation_ = derivatives ? Evaluation::Derivatives : Evaluation::Values;
 }
 
