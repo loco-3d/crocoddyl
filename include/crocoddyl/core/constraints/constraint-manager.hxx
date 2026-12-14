@@ -70,8 +70,7 @@ void ConstraintModelManagerTpl<Scalar>::addConstraint(
       nh_T_ += constraint->get_nh();
     }
     active_set_.insert(name);
-    lb_.resize(ng_);
-    ub_.resize(ng_);
+    updateBounds();
   } else if (!active) {
     inactive_set_.insert(name);
   }
@@ -82,20 +81,22 @@ void ConstraintModelManagerTpl<Scalar>::removeConstraint(
     const std::string& name) {
   typename ConstraintModelContainer::iterator it = constraints_.find(name);
   if (it != constraints_.end()) {
-    if (it->second->active) {
+    const bool active = it->second->active;
+    if (active) {
       ng_ -= it->second->constraint->get_ng();
       nh_ -= it->second->constraint->get_nh();
       if (it->second->constraint->get_T_constraint()) {
         ng_T_ -= it->second->constraint->get_ng();
         nh_T_ -= it->second->constraint->get_nh();
       }
-      lb_.resize(ng_);
-      ub_.resize(ng_);
       active_set_.erase(name);
     } else {
       inactive_set_.erase(name);
     }
     constraints_.erase(it);
+    if (active) {
+      updateBounds();
+    }
   } else {
     std::cout << "Warning: we couldn't remove the " << name
               << " constraint item, it doesn't exist." << std::endl;
@@ -117,8 +118,7 @@ void ConstraintModelManagerTpl<Scalar>::changeConstraintStatus(
       active_set_.insert(name);
       inactive_set_.erase(name);
       it->second->active = active;
-      lb_.resize(ng_);
-      ub_.resize(ng_);
+      updateBounds();
     } else if (!active && it->second->active) {
       ng_ -= it->second->constraint->get_ng();
       nh_ -= it->second->constraint->get_nh();
@@ -129,12 +129,27 @@ void ConstraintModelManagerTpl<Scalar>::changeConstraintStatus(
       active_set_.erase(name);
       inactive_set_.insert(name);
       it->second->active = active;
-      lb_.resize(ng_);
-      ub_.resize(ng_);
+      updateBounds();
     }
   } else {
     std::cout << "Warning: we couldn't change the status of the " << name
               << " constraint item, it doesn't exist." << std::endl;
+  }
+}
+
+template <typename Scalar>
+void ConstraintModelManagerTpl<Scalar>::updateBounds() {
+  lb_.resize(ng_);
+  ub_.resize(ng_);
+  std::size_t offset = 0;
+  for (const auto& item : constraints_) {
+    const auto& constraint = item.second->constraint;
+    const std::size_t ng = constraint->get_ng();
+    if (item.second->active && ng != 0) {
+      lb_.segment(offset, ng) = constraint->get_lb();
+      ub_.segment(offset, ng) = constraint->get_ub();
+      offset += ng;
+    }
   }
 }
 

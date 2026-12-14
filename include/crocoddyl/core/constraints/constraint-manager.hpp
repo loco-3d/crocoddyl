@@ -284,12 +284,12 @@ class ConstraintModelManagerTpl {
   const std::set<std::string>& get_inactive_set() const;
 
   /**
-   * @brief Return the state lower bound
+   * @brief Return the lower bounds of active inequality constraints
    */
   const VectorXs& get_lb() const;
 
   /**
-   * @brief Return the state upper bound
+   * @brief Return the upper bounds of active inequality constraints
    */
   const VectorXs& get_ub() const;
 
@@ -308,6 +308,8 @@ class ConstraintModelManagerTpl {
       std::ostream& os, const ConstraintModelManagerTpl<Scalar>& model);
 
  private:
+  void updateBounds();
+
   std::shared_ptr<StateAbstract> state_;  //!< State description
   ConstraintModelContainer constraints_;  //!< Stack of constraint items
   VectorXs lb_;                           //!< Lower bound of the constraint

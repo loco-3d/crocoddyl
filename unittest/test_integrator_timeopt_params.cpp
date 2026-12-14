@@ -348,12 +348,12 @@ void test_live_constraint_forwarding() {
   BOOST_CHECK_EQUAL(action->get_nh(), constraints->get_nh());
   BOOST_CHECK_EQUAL(action->get_ng_T(), constraints->get_ng_T());
   BOOST_CHECK_EQUAL(action->get_nh_T(), constraints->get_nh_T());
-  BOOST_CHECK(action->get_g_lb().isApprox(constraints->get_lb()));
-  BOOST_CHECK(action->get_g_ub().isApprox(constraints->get_ub()));
   BOOST_CHECK_EQUAL(action->get_ng(), residual->get_nr());
   BOOST_CHECK_EQUAL(action->get_nh(), state_residual->get_nr());
   BOOST_CHECK_EQUAL(action->get_ng_T(), 0u);
   BOOST_CHECK_EQUAL(action->get_nh_T(), state_residual->get_nr());
+  BOOST_CHECK(action->get_g_lb().isApprox(lower));
+  BOOST_CHECK(action->get_g_ub().isApprox(upper));
 
   constraints->removeConstraint("inequality");
   constraints->removeConstraint("equality");
