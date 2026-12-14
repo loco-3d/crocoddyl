@@ -256,16 +256,16 @@ class WrenchConeTpl {
                                   const WrenchConeTpl<Scalar>& X);
 
  private:
-  std::size_t nf_;   //!< Number of facets
-  MatrixX6s A_;      //!< Matrix of wrench cone
-  VectorXs ub_;      //!< Upper bound of the wrench cone
-  VectorXs lb_;      //!< Lower bound of the wrench cone
-  Matrix3s R_;       //!< Rotation of the wrench cone w.r.t. the inertial frame
-  Vector2s box_;     //!< Dimension of the foot surface (length, width)
+  std::size_t nf_;  //!< Number of facets
+  MatrixX6s A_;     //!< Matrix of wrench cone
+  VectorXs ub_;     //!< Upper bound of the wrench cone
+  VectorXs lb_;     //!< Lower bound of the wrench cone
+  Matrix3s R_;      //!< Rotation of the wrench cone w.r.t. the inertial frame
+  Vector2s box_;    //!< Dimension of the foot surface (length, width)
   Vector2s center_ = Vector2s::Zero();  //!< Support center in the contact frame
-  Scalar mu_;        //!< Friction coefficient
-  bool inner_appr_;  //!< Label that describes the type of friction cone
-                     //!< approximation (inner/outer)
+  Scalar mu_;                           //!< Friction coefficient
+  bool inner_appr_;    //!< Label that describes the type of friction cone
+                       //!< approximation (inner/outer)
   Scalar min_nforce_;  //!< Minimum normal force
   Scalar max_nforce_;  //!< Maximum normal force
 };
