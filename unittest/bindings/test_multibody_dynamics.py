@@ -58,6 +58,18 @@ class MultibodyDynamicsBindingsTest(unittest.TestCase):
         )
         return module.ActuationModelMultibody(state, [friction])
 
+    def test_wrench_cone_center(self):
+        cone = crocoddyl.WrenchCone(np.eye(3), 0.5, np.array([0.1, 0.05]))
+        center = np.array([0.06, 0.0])
+        wrench = np.array([0.0, 0.0, 1.0, 0.0, -center[0], 0.0])
+        self.assertTrue(np.any(cone.A @ wrench > cone.ub))
+
+        cone.center = center
+        cone.update()
+
+        np.testing.assert_array_equal(cone.center, center)
+        self.assertTrue(np.all(cone.A @ wrench <= cone.ub))
+
     def test_forward_data_and_terminal_overloads(self):
         for module, dtype, state, cast_dtype in self.cases:
             with self.subTest(module=module.__name__):

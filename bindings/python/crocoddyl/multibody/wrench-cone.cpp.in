@@ -70,6 +70,12 @@ struct WrenchConeVisitor : public bp::def_visitor<WrenchConeVisitor<Model>> {
                                         bp::return_internal_reference<>()),
                       bp::make_function(&Model::set_box),
                       "box size used to define the sole")
+        .add_property("center",
+                      bp::make_function(&Model::get_center,
+                                        bp::return_internal_reference<>()),
+                      bp::make_function(&Model::set_center),
+                      "support rectangle center (x, y) in the contact frame. "
+                      "Call update() after changing it.")
         .add_property("mu", bp::make_function(&Model::get_mu),
                       bp::make_function(&Model::set_mu), "friction coefficient")
         .add_property("inner_appr", bp::make_function(&Model::get_inner_appr),
