@@ -1,0 +1,166 @@
+///////////////////////////////////////////////////////////////////////////////
+// BSD 3-Clause License
+//
+// Copyright (C) 2026-2026, Heriot-Watt University
+// Copyright note valid unless otherwise stated in individual files.
+// All rights reserved.
+///////////////////////////////////////////////////////////////////////////////
+
+// Auto-generated file for @SCALAR_TYPE@
+#include "crocoddyl/multibody/actuations/multibody.hpp"
+
+#include <boost/python/make_constructor.hpp>
+#include <eigenpy/std-vector.hpp>
+
+#include "python/crocoddyl/multibody/multibody.hpp"
+
+namespace crocoddyl {
+namespace python {
+
+template <typename Data, typename Model>
+std::shared_ptr<Data> createActuationDataMultibody(Model* model) {
+  if (model == nullptr) {
+    throw_pretty("Invalid argument: model is null");
+  }
+  // createData() also initializes joint payloads and torque maps.
+  return std::dynamic_pointer_cast<Data>(model->createData());
+}
+
+template <typename Model>
+void computeJointTorqueRegressor(
+    Model& model, const bp::object& dtau_dp,
+    const Eigen::Ref<const typename Model::VectorXs>& x,
+    const Eigen::Ref<const typename Model::VectorXs>& u) {
+  // Write back explicitly for NumPy buffers with a single row.
+  typename Model::MatrixXs value =
+      bp::extract<typename Model::MatrixXs>(dtau_dp)();
+  model.computeJointTorqueRegressor(value, x, u);
+  bp::object result(value);
+  dtau_dp.attr("__setitem__")(
+      bp::make_tuple(bp::slice(), bp::slice()),
+      result.attr("reshape")(value.rows(), value.cols()));
+}
+
+template <typename Model>
+struct ActuationModelMultibodyVisitor
+    : public bp::def_visitor<ActuationModelMultibodyVisitor<Model> > {
+  template <class PyClass>
+  void visit(PyClass& cl) const {
+    cl.def("calc", &Model::calc, bp::args("self", "data", "x", "u"),
+           "Compute the multibody actuation signal.\n\n"
+           ":param data: actuation data\n"
+           ":param x: state point\n"
+           ":param u: control input")
+        .def("calcDiff", &Model::calcDiff, bp::args("self", "data", "x", "u"),
+             "Compute the derivatives of the multibody actuation model.\n\n"
+             "calc must be called first with the same data and inputs.\n\n"
+             ":param data: actuation data\n"
+             ":param x: state point\n"
+             ":param u: control input")
+        .def("commands", &Model::commands, bp::args("self", "data", "x", "tau"),
+             "Compute the control commands from the generalized torques.\n\n"
+             ":param data: actuation data\n"
+             ":param x: state point\n"
+             ":param tau: generalized torques")
+        .def("torqueTransform", &Model::torqueTransform,
+             bp::args("self", "data", "x", "u"),
+             "Compute the torque transform from generalized torques to control.\n\n"
+             ":param data: actuation data\n"
+             ":param x: state point\n"
+             ":param u: control input")
+        .def("update_p", &Model::update_p, bp::args("self", "p", "gamma"),
+             "Update the actuation parameters.\n\n"
+             ":param p: parameter vector\n"
+             ":param gamma: parameter vector in internal coordinates")
+        .def("updateParametrizationDerivative",
+             &Model::updateParametrizationDerivative,
+             bp::args("self", "dgamma_dp"),
+             "Update the Jacobian of the internal actuation parameters.\n\n"
+             ":param dgamma_dp: internal-parameter Jacobian")
+        .def("computeJointTorqueRegressor",
+             &computeJointTorqueRegressor<Model>,
+             bp::args("self", "dtau_dp", "x", "u"),
+             "Compute the actuation torque regressor with respect to the "
+             "actuation parameters.\n\n"
+             ":param dtau_dp: actuation torque regressor\n"
+             ":param x: state point\n"
+             ":param u: control input")
+        .def("createData", &Model::createData, bp::args("self"),
+             "Create the multibody actuation data.\n\n"
+             ":return actuation data")
+        .add_property("np", bp::make_function(&Model::get_np),
+                      "actuation parameter dimension");
+  }
+};
+
+template <typename Data>
+struct ActuationDataMultibodyVisitor
+    : public bp::def_visitor<ActuationDataMultibodyVisitor<Data> > {
+  template <class PyClass>
+  void visit(PyClass& cl) const {
+    cl.add_property(
+          "friction",
+          bp::make_getter(&Data::friction, bp::return_internal_reference<>()),
+          bp::make_setter(&Data::friction), "generalized friction torque")
+        .add_property(
+            "joint",
+            bp::make_getter(&Data::joint,
+                            bp::return_value_policy<bp::return_by_value>()),
+            "joint dynamics data grouped by Pinocchio joint id");
+  }
+};
+
+#define CROCODDYL_ACTUATION_MODEL_MULTIBODY_PYTHON_BINDINGS(Scalar)          \
+  typedef ActuationModelMultibodyTpl<Scalar> Model;                          \
+  typedef ActuationModelAbstractTpl<Scalar> ModelBase;                       \
+  typedef Model::StateMultibody StateMultibody;                              \
+   typedef std::shared_ptr<Model::JointDynamicsModelAbstract> JointModelPtr;  \
+   typedef std::vector<JointModelPtr> JointModels;                            \
+   eigenpy::StdContainerFromPythonList<JointModels, true>::register_converter(); \
+  bp::register_ptr_to_python<std::shared_ptr<Model> >();                     \
+  bp::class_<Model, bp::bases<ModelBase> >(                                  \
+      "ActuationModelMultibody",                                             \
+      "Multibody actuation model assembled from per-joint actuation models.",\
+      bp::init<std::shared_ptr<StateMultibody> >(                            \
+          bp::args("self", "state"),                                         \
+          "Initialize the multibody actuation model with identity joint "    \
+          "actuation on every actuated joint."))                             \
+      .def(bp::init<std::shared_ptr<StateMultibody>, const JointModels&>(     \
+          bp::args("self", "state", "joints"),                                 \
+          "Initialize the multibody actuation model from a list of joint "   \
+          "dynamics models."))                                             \
+      .def(ActuationModelMultibodyVisitor<Model>())                          \
+      .def(CastVisitor<Model>())                                             \
+      .def(PrintableVisitor<Model>())                                        \
+      .def(CopyableVisitor<Model>());
+
+#define CROCODDYL_ACTUATION_DATA_MULTIBODY_PYTHON_BINDINGS(Scalar)           \
+  typedef ActuationDataMultibodyTpl<Scalar> Data;                            \
+  typedef ActuationDataAbstractTpl<Scalar> DataBase;                         \
+  typedef ActuationModelMultibodyTpl<Scalar> Model;                          \
+  typedef std::shared_ptr<Data::JointDynamicsDataAbstract> JointDataPtr;     \
+  typedef std::vector<JointDataPtr> JointDataVector;                          \
+  eigenpy::StdVectorPythonVisitor<JointDataVector, true>::expose(             \
+      "StdVec_JointDynamicsData");                                           \
+  eigenpy::StdVectorPythonVisitor<std::vector<JointDataVector>, true>::expose( \
+      "StdVec_StdVec_JointDynamicsData");                                    \
+  bp::register_ptr_to_python<std::shared_ptr<Data> >();                      \
+  bp::class_<Data, bp::bases<DataBase> >(                                    \
+      "ActuationDataMultibody",                                              \
+      "Data for multibody actuation models.",                                \
+      bp::no_init)                                                           \
+      .def("__init__",                                                       \
+           bp::make_constructor(                                             \
+               &createActuationDataMultibody<Data, Model>,                   \
+               bp::default_call_policies(),                                  \
+               bp::args("model")))                                           \
+      .def(ActuationDataMultibodyVisitor<Data>())                            \
+      .def(CopyableVisitor<Data>());
+
+void exposeActuationMultibody() {
+  CROCODDYL_ACTUATION_MODEL_MULTIBODY_PYTHON_BINDINGS(@SCALAR_TYPE@)
+  CROCODDYL_ACTUATION_DATA_MULTIBODY_PYTHON_BINDINGS(@SCALAR_TYPE@)
+}
+
+}  // namespace python
+}  // namespace crocoddyl

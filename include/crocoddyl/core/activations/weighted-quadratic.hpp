@@ -29,8 +29,7 @@ class ActivationModelWeightedQuadTpl
   typedef typename MathBase::VectorXs VectorXs;
   typedef typename MathBase::MatrixXs MatrixXs;
 
-  explicit ActivationModelWeightedQuadTpl(const VectorXs& weights)
-      : Base(weights.size()), weights_(weights), new_weights_(false) {};
+  explicit ActivationModelWeightedQuadTpl(const VectorXs& weights);
   virtual ~ActivationModelWeightedQuadTpl() = default;
 
   virtual void calc(const std::shared_ptr<ActivationDataAbstract>& data,
@@ -60,20 +59,14 @@ class ActivationModelWeightedQuadTpl
       data->Arr.diagonal() = weights_;
       new_weights_ = false;
     }
-    // The Hessian has constant values which were set in createData.
-#ifndef NDEBUG
-    assert_pretty(MatrixXs(data->Arr).isApprox(Arr_), "Arr has wrong value");
-#endif
+    assert_pretty(data->Arr.diagonal().isApprox(weights_),
+                  "Arr has wrong value");
   };
 
   virtual std::shared_ptr<ActivationDataAbstract> createData() override {
     std::shared_ptr<Data> data =
         std::allocate_shared<Data>(Eigen::aligned_allocator<Data>(), this);
     data->Arr.diagonal() = weights_;
-
-#ifndef NDEBUG
-    Arr_ = data->Arr;
-#endif
 
     return data;
   };
@@ -112,10 +105,6 @@ class ActivationModelWeightedQuadTpl
  private:
   VectorXs weights_;
   bool new_weights_;
-
-#ifndef NDEBUG
-  MatrixXs Arr_;
-#endif
 };
 
 template <typename _Scalar>
@@ -142,6 +131,8 @@ struct ActivationDataWeightedQuadTpl
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/core/activations/weighted-quadratic.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(
     crocoddyl::ActivationModelWeightedQuadTpl)

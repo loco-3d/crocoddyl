@@ -1,7 +1,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 // BSD 3-Clause License
 //
-// Copyright (C) 2021-2025, University of Edinburgh, Heriot-Watt University
+// Copyright (C) 2021-2026, University of Edinburgh, Heriot-Watt University
 // Copyright note valid unless otherwise stated in individual files.
 // All rights reserved.
 ///////////////////////////////////////////////////////////////////////////////
@@ -9,9 +9,11 @@
 #define BOOST_TEST_NO_MAIN
 #define BOOST_TEST_ALTERNATIVE_INIT_API
 
+#include "crocoddyl/core/costs/residual.hpp"
 #include "crocoddyl/core/residuals/control.hpp"
 #include "crocoddyl/core/residuals/joint-acceleration.hpp"
 #include "crocoddyl/core/residuals/joint-effort.hpp"
+#include "crocoddyl/core/states/euclidean.hpp"
 #include "crocoddyl/multibody/data/multibody.hpp"
 #include "crocoddyl/multibody/residuals/centroidal-momentum.hpp"
 #include "crocoddyl/multibody/residuals/com-position.hpp"
@@ -516,6 +518,51 @@ void test_reference() {
 #endif
 }
 
+void test_parameter_cost_derivative_blocks() {
+  const auto state = std::make_shared<crocoddyl::StateVector>(4);
+  const Eigen::Index nv = state->get_nv();
+  crocoddyl::DataCollectorAbstract shared;
+  const double sentinel = 17.;
+
+  for (const bool q_dependent : {true, false}) {
+    const char* dependency = q_dependent ? "position" : "velocity";
+    BOOST_TEST_CONTEXT(dependency) {
+      const auto residual = std::make_shared<crocoddyl::ResidualModelAbstract>(
+          state, 2, 1, q_dependent, !q_dependent, true, 2);
+      crocoddyl::CostModelResidual cost(state, residual);
+      const auto data = cost.createData(&shared);
+      const auto& rdata = data->residual;
+      const auto& adata = data->activation;
+      rdata->Rx << 1., 2., 3., 4., -1., 1., 2., -2.;
+      rdata->Ru << 1., 2.;
+      rdata->Rp << 1., 2., -1., 3.;
+      adata->Arr.diagonal() << 2., 3.;
+
+      const Eigen::Matrix<double, 2, 4> Lpx =
+          rdata->Rp.transpose() * adata->Arr * rdata->Rx;
+      const Eigen::Vector2d Lpu =
+          rdata->Rp.transpose() * adata->Arr * rdata->Ru;
+      const Eigen::Index active_col = q_dependent ? 0 : nv;
+      const Eigen::Index inactive_col = nv - active_col;
+      data->Lpx.setConstant(sentinel);
+
+      residual->calcCostDiff(data, rdata, adata);
+      BOOST_CHECK(data->Lpx.middleCols(active_col, nv)
+                      .isApprox(Lpx.middleCols(active_col, nv)));
+      BOOST_CHECK(data->Lpx.middleCols(inactive_col, nv).isConstant(sentinel));
+      BOOST_CHECK(data->Lpu.isApprox(Lpu));
+
+      data->Lpx.setConstant(sentinel);
+      data->Lpu.setConstant(sentinel);
+      residual->calcCostDiff(data, rdata, adata, false);
+      BOOST_CHECK(data->Lpx.middleCols(active_col, nv)
+                      .isApprox(Lpx.middleCols(active_col, nv)));
+      BOOST_CHECK(data->Lpx.middleCols(inactive_col, nv).isConstant(sentinel));
+      BOOST_CHECK(data->Lpu.isConstant(sentinel));
+    }
+  }
+}
+
 //----------------------------------------------------------------------------//
 
 void register_residual_model_unit_tests(
@@ -576,6 +623,8 @@ bool init_function() {
     }
   }
   regiter_residual_reference_unit_tests();
+  framework::master_test_suite().add(
+      BOOST_TEST_CASE(&test_parameter_cost_derivative_blocks));
   return true;
 }
 

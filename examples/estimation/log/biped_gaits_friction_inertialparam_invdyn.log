@@ -1,0 +1,41 @@
+*** biped gait friction and inertial parameter estimation (invdyn) ***
+iter    cost       merit      stop      |grad|      preg       dreg      step   ||ffeas||  ||gfeas||  ||hfeas||   dV-exp       dV      dPhi-exp     dPhi
+   0  8.318e-03  8.318e-03  7.506e+01  0.000e+00  1.000e-09  1.000e-09  1.0000  0.000e+00  0.000e+00  7.506e+01 -7.162e-03 -8.318e-03 -7.162e-03 -8.318e-03
+   1  1.677e-03  8.907e-03  5.624e+01  1.512e-02  1.000e-08  1.000e-08  1.0000  0.000e+00  0.000e+00  5.624e+01  6.755e-03  6.641e-03  9.175e-03  9.061e-03
+   2  3.796e-04  2.262e-03  2.928e+01  2.422e-03  1.000e-07  1.000e-07  1.0000  0.000e+00  0.000e+00  2.928e+01  1.309e-03  1.297e-03  3.041e-03  3.030e-03
+   3  2.739e-04  3.486e-04  2.325e+00  1.992e-04  1.000e-06  1.000e-06  1.0000  0.000e+00  0.000e+00  2.325e+00  1.048e-04  1.057e-04  9.712e-04  9.722e-04
+   4  2.538e-04  2.567e-04  1.835e-01  3.331e-05  1.000e-05  1.000e-05  1.0000  0.000e+00  0.000e+00  1.835e-01  1.992e-05  2.012e-05  5.434e-05  5.453e-05
+   5  2.541e-04  2.542e-04  1.568e-02  2.083e-06  1.000e-04  1.000e-04  1.0000  0.000e+00  0.000e+00  1.568e-02 -2.901e-07 -2.903e-07  1.058e-06  1.058e-06
+   6  2.551e-04  2.551e-04  6.640e-04  7.329e-07  1.000e-03  1.000e-03  1.0000  0.000e+00  0.000e+00  6.640e-04 -1.019e-06 -1.023e-06 -9.591e-07 -9.623e-07
+   7  2.551e-04  2.551e-04  4.847e-06  4.981e-08  1.000e-02  1.000e-02  1.0000  0.000e+00  0.000e+00  4.847e-06  2.296e-08  2.254e-08  5.552e-08  5.510e-08
+   8  2.550e-04  2.550e-04  1.633e-07  2.022e-08  1.000e-01  1.000e-01  1.0000  0.000e+00  0.000e+00  1.633e-07  1.167e-08  1.158e-08  2.779e-08  2.769e-08
+   9  2.550e-04  2.550e-04  3.557e-09  8.106e-10  1.000e+00  1.000e+00  1.0000  0.000e+00  0.000e+00  3.557e-09  1.476e-10  1.351e-10  4.224e-10  4.098e-10
+
+Estimated vs. ground-truth inertial parameters:
+  body 1: mass est=13.8464  gt=13.5381
+  body 2: mass est=1.7653  gt=1.8857
+  body 3: mass est=2.2463  gt=2.3761
+  body 4: mass est=6.6550  gt=6.8273
+  body 5: mass est=3.7602  gt=3.6367
+  body 6: mass est=1.2356  gt=1.2443
+  body 7: mass est=1.6803  gt=1.6146
+  body 8: mass est=1.7763  gt=1.8857
+  body 9: mass est=2.2707  gt=2.3761
+  body 10: mass est=6.7483  gt=6.8273
+  body 11: mass est=3.7798  gt=3.6367
+  body 12: mass est=1.2427  gt=1.2443
+  body 13: mass est=1.6635  gt=1.6146
+
+Estimated vs. ground-truth friction parameters:
+  leg_left_1_joint: coulomb est=0.1272 gt=0.1500, sharpness est=7.9515 gt=10.0000, viscous est=0.1458 gt=0.2000
+  leg_left_2_joint: coulomb est=0.1262 gt=0.1500, sharpness est=7.6885 gt=10.0000, viscous est=0.1463 gt=0.2000
+  leg_left_3_joint: coulomb est=0.1207 gt=0.1500, sharpness est=7.3322 gt=10.0000, viscous est=0.2011 gt=0.2000
+  leg_left_4_joint: coulomb est=0.1438 gt=0.1500, sharpness est=7.1417 gt=10.0000, viscous est=0.1653 gt=0.2000
+  leg_left_5_joint: coulomb est=0.1151 gt=0.1500, sharpness est=6.9846 gt=10.0000, viscous est=0.1785 gt=0.2000
+  leg_left_6_joint: coulomb est=0.1650 gt=0.1500, sharpness est=8.4666 gt=10.0000, viscous est=0.1525 gt=0.2000
+  leg_right_1_joint: coulomb est=0.1236 gt=0.1500, sharpness est=7.8351 gt=10.0000, viscous est=0.1449 gt=0.2000
+  leg_right_2_joint: coulomb est=0.1315 gt=0.1500, sharpness est=8.0588 gt=10.0000, viscous est=0.1466 gt=0.2000
+  leg_right_3_joint: coulomb est=0.1377 gt=0.1500, sharpness est=7.4098 gt=10.0000, viscous est=0.1852 gt=0.2000
+  leg_right_4_joint: coulomb est=0.1533 gt=0.1500, sharpness est=7.2421 gt=10.0000, viscous est=0.1675 gt=0.2000
+  leg_right_5_joint: coulomb est=0.1203 gt=0.1500, sharpness est=7.0714 gt=10.0000, viscous est=0.1605 gt=0.2000
+  leg_right_6_joint: coulomb est=0.1637 gt=0.1500, sharpness est=8.8574 gt=10.0000, viscous est=0.1501 gt=0.2000

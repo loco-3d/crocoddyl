@@ -25,8 +25,7 @@ class ActivationModelSmoothAbsTpl
 
   DEPRECATED("Use ActivationModelSmooth1Norm",
              explicit ActivationModelSmoothAbsTpl(
-                 const std::size_t nr,
-                 const Scalar delta = Scalar(1.)) : Base(nr, delta){};)
+                 const std::size_t nr, const Scalar delta = Scalar(1.)));
 };
 
 template <typename Scalar>
@@ -44,6 +43,8 @@ struct ActivationDataSmoothAbsTpl
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/core/activations/smooth-abs.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(crocoddyl::ActivationModelSmoothAbsTpl)
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_STRUCT(crocoddyl::ActivationDataSmoothAbsTpl)

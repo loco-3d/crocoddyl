@@ -1,0 +1,798 @@
+///////////////////////////////////////////////////////////////////////////////
+// BSD 3-Clause License
+//
+// Copyright (C) 2026, Heriot-Watt University
+// Copyright note valid unless otherwise stated in individual files.
+// All rights reserved.
+///////////////////////////////////////////////////////////////////////////////
+
+#define BOOST_TEST_NO_MAIN
+#define BOOST_TEST_ALTERNATIVE_INIT_API
+
+#include <cmath>
+#include <type_traits>
+
+#include "crocoddyl/core/constraints/residual.hpp"
+#include "crocoddyl/core/costs/residual.hpp"
+#include "crocoddyl/core/integrator/time.hpp"
+#include "crocoddyl/core/numdiff/dynamics.hpp"
+#include "crocoddyl/core/params/integrator-timeopt.hpp"
+#include "crocoddyl/core/params/parameter-manager.hpp"
+#include "crocoddyl/multibody/actuations/joint-friction.hpp"
+#include "crocoddyl/multibody/actuations/multibody.hpp"
+#include "crocoddyl/multibody/dynamics/constrained-forward.hpp"
+#include "crocoddyl/multibody/dynamics/constrained-inverse.hpp"
+#include "crocoddyl/multibody/implicit-constraints/bilateral-contact.hpp"
+#include "crocoddyl/multibody/implicit-constraints/kinematic-loop.hpp"
+#include "crocoddyl/multibody/implicit-constraints/multiple-implicit-constraints.hpp"
+#include "crocoddyl/multibody/params/actuation.hpp"
+#include "crocoddyl/multibody/residuals/contact-force.hpp"
+#include "dynamics-constraint-layout.hpp"
+#include "factory/state.hpp"
+
+using namespace boost::unit_test;
+using namespace crocoddyl::unittest;
+
+namespace {
+
+template <typename Scalar>
+struct DynamicsFixture {
+  typedef crocoddyl::StateMultibodyTpl<Scalar> State;
+  typedef crocoddyl::ActuationModelMultibodyTpl<Scalar> Actuation;
+  typedef crocoddyl::JointDynamicsModelAbstractTpl<Scalar> JointModel;
+  typedef crocoddyl::JointDynamicsModelFrictionTpl<Scalar> Friction;
+  typedef crocoddyl::ImplicitConstraintModelMultipleTpl<Scalar> Constraints;
+  typedef crocoddyl::ContactModelTpl<Scalar> Contact;
+  typedef crocoddyl::KinematicLoopModelTpl<Scalar> Loop;
+  typedef typename crocoddyl::MathBaseTpl<Scalar>::VectorXs VectorXs;
+  typedef typename crocoddyl::MathBaseTpl<Scalar>::MatrixXs MatrixXs;
+
+  static std::shared_ptr<State> state() {
+    const std::shared_ptr<crocoddyl::StateMultibody> state64 =
+        std::static_pointer_cast<crocoddyl::StateMultibody>(
+            StateModelFactory().create(
+                StateModelTypes::StateMultibody_TalosArm));
+    return std::make_shared<State>(state64->template cast<Scalar>());
+  }
+
+  static typename Contact::MaskArray contact_mask(const std::size_t nc) {
+    typename Contact::MaskArray mask = {
+        {false, false, false, false, false, false}};
+    for (std::size_t i = 0; i < nc; ++i) {
+      mask[i] = true;
+    }
+    return mask;
+  }
+
+  static typename Loop::MaskArray loop_mask(const std::size_t nc) {
+    typename Loop::MaskArray mask = {
+        {false, false, false, false, false, false}};
+    for (std::size_t i = 0; i < nc; ++i) {
+      mask[i] = true;
+    }
+    return mask;
+  }
+
+  static std::shared_ptr<Contact> contact(const std::shared_ptr<State>& state,
+                                          const std::size_t nu,
+                                          const std::size_t nc,
+                                          const Scalar gain = Scalar(0.1)) {
+    typedef pinocchio::SE3Tpl<Scalar> SE3;
+    typename Contact::Vector2s gains;
+    gains << gain, Scalar(0.2);
+    const pinocchio::FrameIndex frame_id = static_cast<pinocchio::FrameIndex>(
+        state->get_pinocchio()->frames.size() - 1);
+    return std::make_shared<Contact>(state, frame_id, SE3::Identity(),
+                                     pinocchio::LOCAL_WORLD_ALIGNED, nu, gains,
+                                     contact_mask(nc));
+  }
+
+  static std::shared_ptr<Loop> loop(const std::shared_ptr<State>& state,
+                                    const std::size_t nu,
+                                    const std::size_t nc) {
+    typedef pinocchio::SE3Tpl<Scalar> SE3;
+    typename Loop::Vector2s gains;
+    gains << Scalar(0.15), Scalar(0.25);
+    return std::make_shared<Loop>(state, 1, SE3::Identity(), 2, SE3::Identity(),
+                                  pinocchio::LOCAL, nu, gains, loop_mask(nc));
+  }
+
+  static std::shared_ptr<Actuation> friction_actuation(
+      const std::shared_ptr<State>& state) {
+    const std::shared_ptr<pinocchio::ModelTpl<Scalar>>& pin_model =
+        state->get_pinocchio();
+    pinocchio::JointIndex joint_id = 1;
+    for (; joint_id < static_cast<pinocchio::JointIndex>(pin_model->njoints);
+         ++joint_id) {
+      if (pin_model->joints[joint_id].nv() == 1) {
+        break;
+      }
+    }
+    if (joint_id == static_cast<pinocchio::JointIndex>(pin_model->njoints)) {
+      throw_pretty("Test model has no one-DoF joint");
+    }
+    VectorXs mu(3);
+    mu << std::log(Scalar(0.15)), std::log(Scalar(3.)), std::log(Scalar(0.2));
+    std::vector<std::shared_ptr<JointModel>> joints;
+    joints.push_back(std::make_shared<Friction>(
+        joint_id, static_cast<std::size_t>(pin_model->joints[joint_id].nq()),
+        mu, crocoddyl::JointFrictionType::CoulombViscous));
+    return std::make_shared<Actuation>(state, joints);
+  }
+};
+
+template <typename Scalar>
+Scalar derivative_tolerance() {
+  return std::is_same<Scalar, float>::value ? Scalar(2e-2) : Scalar(8e-4);
+}
+
+template <typename Model>
+void check_forward_derivatives(const std::shared_ptr<Model>& model,
+                               const typename Model::Data& data,
+                               const typename Model::VectorXs& x,
+                               const typename Model::VectorXs& u) {
+  typedef typename Model::Scalar Scalar;
+  typedef typename Model::Data Data;
+  typedef typename Model::MatrixXs MatrixXs;
+
+  crocoddyl::DynamicsModelNumDiffTpl<Scalar> numdiff(model);
+  const auto numerical =
+      std::static_pointer_cast<crocoddyl::DynamicsDataNumDiffTpl<Scalar>>(
+          numdiff.createData());
+  numdiff.calc(numerical, x, u);
+  numdiff.calcDiff_xu(numerical, x, u);
+  const Scalar tol = derivative_tolerance<Scalar>();
+  BOOST_CHECK(data.Fx.isApprox(numerical->Fx, tol));
+  BOOST_CHECK(data.Fu.isApprox(numerical->Fu, tol));
+  BOOST_CHECK(data.dP_dv.isApprox(numerical->dP_dv, tol));
+
+  // Reuse the perturbed dynamics data to differentiate the contact forces.
+  const Eigen::Index nc = model->get_constraints()->get_nc();
+  const auto nominal = std::static_pointer_cast<Data>(numerical->data_0);
+  const auto force = nominal->pinocchio.lambda_c.head(nc);
+  MatrixXs df_dx(nc, data.Fx.cols());
+  MatrixXs df_du(nc, data.Fu.cols());
+  for (Eigen::Index i = 0; i < df_dx.cols(); ++i) {
+    const auto perturbed = std::static_pointer_cast<Data>(numerical->data_x[i]);
+    df_dx.col(i) =
+        (perturbed->pinocchio.lambda_c.head(nc) - force) / numerical->xh_jac;
+  }
+  for (Eigen::Index i = 0; i < df_du.cols(); ++i) {
+    const auto perturbed = std::static_pointer_cast<Data>(numerical->data_u[i]);
+    df_du.col(i) =
+        (perturbed->pinocchio.lambda_c.head(nc) - force) / numerical->uh_jac;
+  }
+  BOOST_CHECK(data.df_dx.topRows(nc).isApprox(df_dx, Scalar(2) * tol));
+  BOOST_CHECK(data.df_du.topRows(nc).isApprox(df_du, Scalar(2) * tol));
+}
+
+template <typename Scalar>
+void test_constrained_forward() {
+  typedef DynamicsFixture<Scalar> Fixture;
+  typedef typename Fixture::State State;
+  typedef typename Fixture::Actuation Actuation;
+  typedef typename Fixture::Constraints Constraints;
+  typedef crocoddyl::DynamicsModelConstrainedForwardTpl<Scalar> Model;
+  typedef crocoddyl::DynamicsDataConstrainedForwardTpl<Scalar> Data;
+  typedef typename Fixture::VectorXs VectorXs;
+
+  const std::shared_ptr<State> state = Fixture::state();
+  const std::shared_ptr<Actuation> actuation =
+      std::make_shared<Actuation>(state);
+  const std::shared_ptr<Constraints> constraints =
+      std::make_shared<Constraints>(state, actuation->get_nu());
+  const auto contact = Fixture::contact(state, actuation->get_nu(), 3);
+  constraints->addConstraint("contact", contact);
+  constraints->addConstraint(
+      "loop", Fixture::loop(state, actuation->get_nu(), 2), false);
+  const std::shared_ptr<Model> model =
+      std::make_shared<Model>(state, actuation, constraints, 0,
+                              crocoddyl::DynamicsType::ContinuousControl);
+  const std::shared_ptr<Data> data =
+      std::dynamic_pointer_cast<Data>(model->createData());
+  BOOST_REQUIRE(data != nullptr);
+  BOOST_CHECK(model->checkData(data));
+  BOOST_CHECK(data->shared == &data->multibody);
+  BOOST_CHECK(data->multibody.pinocchio == &data->pinocchio);
+  BOOST_CHECK_EQUAL(constraints->get_nc(), 3u);
+  BOOST_CHECK_EQUAL(constraints->get_nc_total(), 5u);
+
+  const VectorXs x0 = state->zero();
+  const VectorXs dx =
+      VectorXs::LinSpaced(state->get_ndx(), Scalar(-0.2), Scalar(0.3));
+  VectorXs x(state->get_nx());
+  state->integrate(x0, dx, x);
+  const VectorXs u =
+      VectorXs::LinSpaced(model->get_nu(), Scalar(-0.2), Scalar(0.3));
+  model->calc(data, x, u);
+  model->calcDiff(data, x, u);
+  BOOST_CHECK(data->vdot.allFinite());
+  BOOST_CHECK(data->Fx.allFinite());
+  BOOST_CHECK(data->Fu.allFinite());
+  BOOST_CHECK_EQUAL(data->multibody.constraints->Jc.rows(), 5);
+  check_forward_derivatives(model, *data, x, u);
+
+  const auto residual =
+      std::make_shared<crocoddyl::ResidualModelContactForceTpl<Scalar>>(
+          state, contact->get_id(), pinocchio::ForceTpl<Scalar>::Zero(),
+          contact->get_nc(), model->get_nu());
+  crocoddyl::CostModelResidualTpl<Scalar> cost(state, residual);
+  const auto cost_data = cost.createData(data->shared);
+  cost.calc(cost_data, x, u);
+  cost.calcDiff(cost_data, x, u);
+  BOOST_CHECK_EQUAL(cost_data->residual->r.size(), 3);
+  BOOST_CHECK(cost_data->Lx.allFinite());
+  BOOST_CHECK(cost_data->Lu.allFinite());
+
+  crocoddyl::ConstraintModelResidualTpl<Scalar> constraint(state, residual);
+  const auto constraint_data = constraint.createData(data->shared);
+  constraint.calc(constraint_data, x, u);
+  constraint.calcDiff(constraint_data, x, u);
+  BOOST_CHECK_EQUAL(constraint_data->h.size(), 3);
+  BOOST_CHECK(constraint_data->Hx.allFinite());
+  BOOST_CHECK(constraint_data->Hu.allFinite());
+
+  Data copied(*data);
+  BOOST_CHECK(copied.shared == &copied.multibody);
+  BOOST_CHECK(copied.multibody.pinocchio == &copied.pinocchio);
+  BOOST_CHECK(copied.multibody.constraints == data->multibody.constraints);
+  BOOST_CHECK(copied.Fx.isApprox(data->Fx));
+  data->Fx.setZero();
+  BOOST_CHECK(!copied.Fx.isZero());
+
+  model->calc(data, x, u);
+  model->calcDiff(data, x, u);
+  const bool was_malloc_allowed = Eigen::internal::is_malloc_allowed();
+  try {
+    Eigen::internal::set_is_malloc_allowed(false);
+    for (std::size_t i = 0; i < 100; ++i) {
+      model->calc(data, x, u);
+      model->calcDiff(data, x, u);
+    }
+    Eigen::internal::set_is_malloc_allowed(was_malloc_allowed);
+  } catch (...) {
+    Eigen::internal::set_is_malloc_allowed(was_malloc_allowed);
+    throw;
+  }
+}
+
+template <typename Scalar>
+void test_forward_terminal_estimation_loop_and_quasistatic() {
+  typedef DynamicsFixture<Scalar> Fixture;
+  typedef typename Fixture::State State;
+  typedef typename Fixture::Actuation Actuation;
+  typedef typename Fixture::Constraints Constraints;
+  typedef crocoddyl::DynamicsModelConstrainedForwardTpl<Scalar> Model;
+  typedef crocoddyl::DynamicsDataConstrainedForwardTpl<Scalar> Data;
+  typedef typename Fixture::VectorXs VectorXs;
+
+  const std::shared_ptr<State> state = Fixture::state();
+  const std::shared_ptr<Actuation> actuation =
+      std::make_shared<Actuation>(state);
+  const std::shared_ptr<Constraints> constraints =
+      std::make_shared<Constraints>(state, actuation->get_nu());
+  constraints->addConstraint("loop",
+                             Fixture::loop(state, actuation->get_nu(), 2));
+  Model control(state, actuation, constraints);
+  const std::shared_ptr<Data> control_data =
+      std::dynamic_pointer_cast<Data>(control.createData());
+  const VectorXs x0 = state->zero();
+  const VectorXs dx =
+      VectorXs::LinSpaced(state->get_ndx(), Scalar(-0.02), Scalar(0.03));
+  VectorXs x(state->get_nx());
+  state->integrate(x0, dx, x);
+  const VectorXs u = VectorXs::Zero(control.get_nu());
+  control.calc(control_data, x, u);
+  control.calcDiff(control_data, x, u);
+  const bool was_malloc_allowed = Eigen::internal::is_malloc_allowed();
+  try {
+    Eigen::internal::set_is_malloc_allowed(false);
+    for (std::size_t i = 0; i < 100; ++i) {
+      control.calc(control_data, x, u);
+      control.calcDiff(control_data, x, u);
+    }
+    Eigen::internal::set_is_malloc_allowed(was_malloc_allowed);
+  } catch (...) {
+    Eigen::internal::set_is_malloc_allowed(was_malloc_allowed);
+    throw;
+  }
+  control_data->Fu.setConstant(Scalar(4));
+  control.calc(control_data, x);
+  control.calcDiff(control_data, x);
+  BOOST_CHECK(control_data->Fu.isConstant(Scalar(4)));
+
+  VectorXs ustatic = VectorXs::Zero(control.get_nu());
+  control.quasiStatic(control_data, ustatic, x);
+  BOOST_CHECK(ustatic.allFinite());
+
+  Model estimation(state, actuation, constraints, 0,
+                   crocoddyl::DynamicsType::ContinuousEstimation);
+  const std::shared_ptr<Data> estimation_data =
+      std::dynamic_pointer_cast<Data>(estimation.createData());
+  BOOST_CHECK_EQUAL(estimation.get_nu(), 0u);
+  const VectorXs tau =
+      VectorXs::LinSpaced(actuation->get_nu(), Scalar(-0.1), Scalar(0.2));
+  estimation.update_tau(tau);
+  estimation.calc(estimation_data, x, VectorXs());
+  estimation.calcDiff(estimation_data, x, VectorXs());
+  BOOST_CHECK(estimation_data->vdot.allFinite());
+  BOOST_CHECK(estimation_data->Fu.cols() == 0);
+  BOOST_CHECK_THROW(estimation.update_tau(VectorXs::Zero(tau.size() + 1)),
+                    crocoddyl::Exception);
+}
+
+void test_noise_projection_without_contacts() {
+  using namespace crocoddyl;
+  const auto state = DynamicsFixture<double>::state();
+  const auto actuation = std::make_shared<ActuationModelMultibody>(state);
+  const auto constraints = std::make_shared<ImplicitConstraintModelMultiple>(
+      state, actuation->get_nu());
+  DynamicsModelConstrainedForward model(state, actuation, constraints);
+  const auto data = model.createData();
+  model.allocateNoiseProjectionData(*data);
+  BOOST_REQUIRE(data->projection != nullptr);
+
+  const Eigen::VectorXd x = state->zero();
+  const Eigen::VectorXd u = Eigen::VectorXd::Zero(model.get_nu());
+  const Eigen::VectorXd w =
+      Eigen::VectorXd::LinSpaced(state->get_ndx(), -0.2, 0.3);
+  model.calc(data, x, u);
+  model.calcNoiseProjection(*data, x, w);
+  model.calcDiffNoiseProjection(*data, x, w);
+  BOOST_CHECK(data->projection->N.isIdentity(1e-12));
+  BOOST_CHECK(data->projection->wc.isApprox(w, 1e-12));
+  BOOST_CHECK(data->projection->dwc_dx.isZero(1e-12));
+}
+
+template <typename Scalar>
+void test_constrained_inverse() {
+  typedef DynamicsFixture<Scalar> Fixture;
+  typedef typename Fixture::State State;
+  typedef typename Fixture::Actuation Actuation;
+  typedef typename Fixture::Constraints Constraints;
+  typedef crocoddyl::DynamicsModelConstrainedInverseTpl<Scalar> Model;
+  typedef crocoddyl::DynamicsDataConstrainedInverseTpl<Scalar> Data;
+  typedef crocoddyl::ParameterManagerTpl<Scalar> ParameterManager;
+  typedef typename Fixture::VectorXs VectorXs;
+
+  const std::shared_ptr<State> state = Fixture::state();
+  const std::shared_ptr<Actuation> actuation =
+      std::make_shared<Actuation>(state);
+  const std::size_t nc = 3;
+  const std::size_t nu = state->get_nv() + nc;
+  const std::shared_ptr<Constraints> constraints =
+      std::make_shared<Constraints>(state, nu);
+  constraints->addConstraint("contact", Fixture::contact(state, nu, nc));
+  constraints->addConstraint("loop", Fixture::loop(state, nu, 2), false);
+  const auto model = std::make_shared<Model>(state, actuation, constraints);
+  const std::shared_ptr<Data> data =
+      std::dynamic_pointer_cast<Data>(model->createData());
+  BOOST_REQUIRE(data != nullptr);
+  const std::shared_ptr<ParameterManager> params =
+      std::make_shared<ParameterManager>(state);
+  const std::shared_ptr<Data> forwarded =
+      std::dynamic_pointer_cast<Data>(model->createData(params->createData()));
+  BOOST_REQUIRE(forwarded != nullptr);
+  BOOST_CHECK(forwarded->params != nullptr);
+  BOOST_CHECK_EQUAL(model->get_nu(), nu);
+  BOOST_CHECK_EQUAL(model->get_nh(), nc);
+
+  const VectorXs x = state->rand();
+  const VectorXs u = VectorXs::LinSpaced(nu, Scalar(-0.2), Scalar(0.3));
+  model->calc(data, x, u);
+  model->calcDiff(data, x, u);
+  BOOST_CHECK(data->h.allFinite());
+  BOOST_CHECK(data->Hx.allFinite());
+  BOOST_CHECK(data->Hu.allFinite());
+  BOOST_CHECK(data->Fu.isIdentity());
+
+  crocoddyl::DynamicsModelNumDiffTpl<Scalar> numdiff(model);
+  const auto numerical = numdiff.createData();
+  numdiff.calc(numerical, x, u);
+  numdiff.calcDiff(numerical, x, u);
+  BOOST_CHECK(
+      (data->Hx - numerical->Hx).isZero(derivative_tolerance<Scalar>()));
+  BOOST_CHECK(
+      (data->Hu - numerical->Hu).isZero(derivative_tolerance<Scalar>()));
+
+  Data copied(*data);
+  BOOST_CHECK(copied.shared == &copied.multibody);
+  BOOST_CHECK(copied.multibody.pinocchio == &copied.pinocchio);
+  BOOST_CHECK(copied.Hx.isApprox(data->Hx));
+
+  data->Hu.setConstant(Scalar(5));
+  model->calc(data, x);
+  model->calcDiff(data, x);
+  BOOST_CHECK(data->Hu.isConstant(Scalar(5)));
+
+  Model estimation(state, actuation, constraints, 0,
+                   crocoddyl::DynamicsType::ContinuousEstimation);
+  const std::shared_ptr<Data> estimation_data =
+      std::dynamic_pointer_cast<Data>(estimation.createData());
+  estimation.update_tau(VectorXs::Constant(actuation->get_nu(), Scalar(0.1)));
+  estimation.calc(estimation_data, x, u);
+  estimation.calcDiff(estimation_data, x, u);
+  BOOST_CHECK_EQUAL(estimation.get_nh(), state->get_nv() + nc);
+  BOOST_CHECK(estimation_data->h.allFinite());
+
+  VectorXs ustatic = VectorXs::Zero(model->get_nu());
+  model->quasiStatic(data, ustatic, x);
+  BOOST_CHECK(ustatic.allFinite());
+}
+
+template <typename Scalar>
+void test_parameters_and_no_allocation() {
+  typedef DynamicsFixture<Scalar> Fixture;
+  typedef typename Fixture::State State;
+  typedef typename Fixture::Actuation Actuation;
+  typedef typename Fixture::Constraints Constraints;
+  typedef crocoddyl::DynamicsModelConstrainedForwardTpl<Scalar> Model;
+  typedef crocoddyl::DynamicsDataConstrainedForwardTpl<Scalar> Data;
+  typedef crocoddyl::ParameterManagerTpl<Scalar> ParameterManager;
+  typedef crocoddyl::ActuationMultibodyParamsTpl<Scalar> ActuationParams;
+  typedef typename Fixture::VectorXs VectorXs;
+
+  const std::shared_ptr<State> state = Fixture::state();
+  const std::shared_ptr<Actuation> actuation =
+      Fixture::friction_actuation(state);
+  const std::shared_ptr<Constraints> constraints =
+      std::make_shared<Constraints>(state, actuation->get_nu());
+  Model model(state, actuation, constraints);
+  const std::shared_ptr<Data> data =
+      std::dynamic_pointer_cast<Data>(model.createData());
+  const std::shared_ptr<ParameterManager> params =
+      std::make_shared<ParameterManager>(state);
+  params->addParam("actuation", std::make_shared<ActuationParams>(actuation));
+  const std::shared_ptr<Data> forwarded =
+      std::dynamic_pointer_cast<Data>(model.createData(params->createData()));
+  BOOST_REQUIRE(forwarded != nullptr);
+  BOOST_CHECK(forwarded->params != nullptr);
+  model.set_params(data, params);
+  BOOST_CHECK_EQUAL(model.get_np(), params->get_np());
+  BOOST_CHECK(data->params != nullptr);
+  BOOST_CHECK(data->shared_params == data->params->params);
+  VectorXs p = params->zero();
+  p.array() += Scalar(0.05);
+  model.update_p(data, p);
+  BOOST_CHECK(data->shared_params->p.isApprox(p));
+
+  const VectorXs x = state->rand();
+  const VectorXs u = VectorXs::Constant(model.get_nu(), Scalar(0.3));
+  model.calc(data, x, u);
+  model.calcDiff(data, x, u);
+  BOOST_CHECK(data->Fp.allFinite());
+  BOOST_CHECK(data->dP_dp.allFinite());
+
+  const bool was_malloc_allowed = Eigen::internal::is_malloc_allowed();
+  try {
+    Eigen::internal::set_is_malloc_allowed(false);
+    for (std::size_t i = 0; i < 100; ++i) {
+      model.update_p(data, p);
+      model.calc(data, x, u);
+      model.calcDiff(data, x, u);
+    }
+    Eigen::internal::set_is_malloc_allowed(was_malloc_allowed);
+  } catch (...) {
+    Eigen::internal::set_is_malloc_allowed(was_malloc_allowed);
+    throw;
+  }
+}
+
+template <typename Scalar>
+void test_parameterized_control_and_estimation_modes() {
+  typedef DynamicsFixture<Scalar> Fixture;
+  typedef typename Fixture::State State;
+  typedef typename Fixture::Actuation Actuation;
+  typedef typename Fixture::Constraints Constraints;
+  typedef crocoddyl::DynamicsModelConstrainedForwardTpl<Scalar> Forward;
+  typedef crocoddyl::DynamicsDataConstrainedForwardTpl<Scalar> ForwardData;
+  typedef crocoddyl::DynamicsModelConstrainedInverseTpl<Scalar> Inverse;
+  typedef crocoddyl::DynamicsDataConstrainedInverseTpl<Scalar> InverseData;
+  typedef crocoddyl::ParameterManagerTpl<Scalar> ParameterManager;
+  typedef crocoddyl::ParameterDataManagerTpl<Scalar> ParameterDataManager;
+  typedef crocoddyl::ActuationMultibodyParamsTpl<Scalar> ActuationParams;
+  typedef typename Fixture::VectorXs VectorXs;
+
+  const std::shared_ptr<State> state = Fixture::state();
+  const std::shared_ptr<Actuation> actuation =
+      Fixture::friction_actuation(state);
+  const std::shared_ptr<ParameterManager> params =
+      std::make_shared<ParameterManager>(state);
+  const auto actuation_params = std::make_shared<ActuationParams>(actuation);
+  actuation_params->set_lb(
+      VectorXs::Constant(actuation->get_np(), Scalar(-4.5)));
+  actuation_params->set_ub(
+      VectorXs::Constant(actuation->get_np(), Scalar(5.5)));
+  params->addParam("actuation", actuation_params);
+  VectorXs p = params->zero();
+  p.array() += Scalar(0.07);
+  VectorXs x = state->zero();
+  VectorXs dx =
+      VectorXs::LinSpaced(state->get_ndx(), Scalar(-0.03), Scalar(0.04));
+  state->integrate(x, dx, x);
+
+  const crocoddyl::DynamicsType modes[] = {
+      crocoddyl::DynamicsType::ContinuousControl,
+      crocoddyl::DynamicsType::ContinuousEstimation};
+  for (const crocoddyl::DynamicsType mode : modes) {
+    const std::shared_ptr<Constraints> forward_constraints =
+        std::make_shared<Constraints>(state, actuation->get_nu());
+    const std::shared_ptr<Forward> forward = std::make_shared<Forward>(
+        state, actuation, forward_constraints, 0, mode);
+    const std::shared_ptr<ParameterDataManager> external = params->createData();
+    const std::shared_ptr<ForwardData> data =
+        std::dynamic_pointer_cast<ForwardData>(forward->createData(external));
+    forward->set_params(data, params);
+    BOOST_CHECK(data->params == external);
+    forward->update_p(data, p);
+    const VectorXs u =
+        mode == crocoddyl::DynamicsType::ContinuousControl
+            ? VectorXs::LinSpaced(forward->get_nu(), Scalar(-0.2), Scalar(0.3))
+            : VectorXs();
+    if (mode == crocoddyl::DynamicsType::ContinuousEstimation) {
+      forward->update_tau(VectorXs::LinSpaced(actuation->get_nu(),
+                                              Scalar(-0.15), Scalar(0.25)));
+    }
+    forward->calc(data, x, u);
+    forward->calcDiff(data, x, u);
+    BOOST_CHECK(!data->Fp.isZero());
+    crocoddyl::DynamicsModelNumDiffTpl<Scalar> forward_numdiff(forward, params);
+    const auto numerical = forward_numdiff.createData();
+    forward_numdiff.update_p(numerical, p);
+    forward_numdiff.calc(numerical, x, u);
+    forward_numdiff.calcDiff_p(numerical, x, u);
+    BOOST_CHECK(
+        (data->Fp - numerical->Fp).isZero(derivative_tolerance<Scalar>()));
+    BOOST_CHECK((data->dP_dp - numerical->dP_dp)
+                    .isZero(derivative_tolerance<Scalar>()));
+
+#ifdef NDEBUG
+    typedef typename std::conditional<std::is_same<Scalar, double>::value,
+                                      float, double>::type NewScalar;
+    typedef crocoddyl::ActuationModelMultibodyTpl<NewScalar> ActuationNew;
+    typedef crocoddyl::ActuationMultibodyParamsTpl<NewScalar>
+        ActuationParamsNew;
+    const crocoddyl::DynamicsModelConstrainedForwardTpl<NewScalar> casted =
+        forward->template cast<NewScalar>();
+    BOOST_CHECK_EQUAL(casted.get_np(), forward->get_np());
+    BOOST_CHECK(casted.get_params() != nullptr);
+    const std::shared_ptr<ActuationNew> casted_actuation =
+        std::dynamic_pointer_cast<ActuationNew>(casted.get_actuation());
+    const std::shared_ptr<ActuationParamsNew> casted_actuation_params =
+        std::dynamic_pointer_cast<ActuationParamsNew>(
+            casted.get_params()
+                ->get_dynamics_params()
+                .at("actuation")
+                ->get_param());
+    BOOST_REQUIRE(casted_actuation != nullptr);
+    BOOST_REQUIRE(casted_actuation_params != nullptr);
+    BOOST_CHECK(casted_actuation_params->get_actuation() == casted_actuation);
+    BOOST_CHECK(casted_actuation_params->get_lb().isConstant(NewScalar(-4.5)));
+    BOOST_CHECK(casted_actuation_params->get_ub().isConstant(NewScalar(5.5)));
+#endif
+
+    const std::shared_ptr<Constraints> inverse_constraints =
+        std::make_shared<Constraints>(state, state->get_nv());
+    const std::shared_ptr<Inverse> inverse = std::make_shared<Inverse>(
+        state, actuation, inverse_constraints, 0, mode);
+    const std::shared_ptr<InverseData> inverse_data =
+        std::dynamic_pointer_cast<InverseData>(inverse->createData());
+    inverse->set_params(inverse_data, params);
+    inverse->update_p(inverse_data, p);
+    if (mode == crocoddyl::DynamicsType::ContinuousEstimation) {
+      inverse->update_tau(
+          VectorXs::LinSpaced(actuation->get_nu(), Scalar(-0.1), Scalar(0.2)));
+    }
+    const VectorXs inverse_u =
+        VectorXs::LinSpaced(inverse->get_nu(), Scalar(-0.05), Scalar(0.08));
+    inverse->calc(inverse_data, x, inverse_u);
+    inverse->calcDiff(inverse_data, x, inverse_u);
+    if (mode == crocoddyl::DynamicsType::ContinuousEstimation) {
+      BOOST_CHECK(!inverse_data->Hp.isZero());
+    }
+    if (inverse_data->Hp.size() != 0) {
+      crocoddyl::DynamicsModelNumDiffTpl<Scalar> inverse_numdiff(inverse,
+                                                                 params);
+      const auto inverse_numerical = inverse_numdiff.createData();
+      inverse_numdiff.update_p(inverse_numerical, p);
+      inverse_numdiff.calc(inverse_numerical, x, inverse_u);
+      inverse_numdiff.calcDiff_p(inverse_numerical, x, inverse_u);
+      BOOST_CHECK((inverse_data->Hp - inverse_numerical->Hp)
+                      .isZero(derivative_tolerance<Scalar>()));
+    }
+
+    const bool malloc_was_allowed = Eigen::internal::is_malloc_allowed();
+    try {
+      Eigen::internal::set_is_malloc_allowed(false);
+      for (std::size_t i = 0; i < 100; ++i) {
+        inverse->update_p(inverse_data, p);
+        inverse->calc(inverse_data, x, inverse_u);
+        inverse->calcDiff(inverse_data, x, inverse_u);
+      }
+      Eigen::internal::set_is_malloc_allowed(malloc_was_allowed);
+    } catch (...) {
+      Eigen::internal::set_is_malloc_allowed(malloc_was_allowed);
+      throw;
+    }
+
+#ifdef NDEBUG
+    const crocoddyl::DynamicsModelConstrainedInverseTpl<NewScalar>
+        casted_inverse = inverse->template cast<NewScalar>();
+    BOOST_CHECK_EQUAL(casted_inverse.get_np(), inverse->get_np());
+    BOOST_CHECK(casted_inverse.get_params() != nullptr);
+    const std::shared_ptr<ActuationNew> casted_inverse_actuation =
+        std::dynamic_pointer_cast<ActuationNew>(casted_inverse.get_actuation());
+    const std::shared_ptr<ActuationParamsNew> casted_inverse_params =
+        std::dynamic_pointer_cast<ActuationParamsNew>(
+            casted_inverse.get_params()
+                ->get_dynamics_params()
+                .at("actuation")
+                ->get_param());
+    BOOST_REQUIRE(casted_inverse_actuation != nullptr);
+    BOOST_REQUIRE(casted_inverse_params != nullptr);
+    BOOST_CHECK(casted_inverse_params->get_actuation() ==
+                casted_inverse_actuation);
+    BOOST_CHECK(casted_inverse_params->get_lb().isConstant(NewScalar(-4.5)));
+    BOOST_CHECK(casted_inverse_params->get_ub().isConstant(NewScalar(5.5)));
+#endif
+  }
+}
+
+template <typename Scalar>
+void test_action_only_parameters_clear_forward_fp() {
+  typedef DynamicsFixture<Scalar> Fixture;
+  typedef typename Fixture::State State;
+  typedef typename Fixture::Actuation Actuation;
+  typedef typename Fixture::Constraints Constraints;
+  typedef crocoddyl::DynamicsModelConstrainedForwardTpl<Scalar> Model;
+  typedef crocoddyl::DynamicsDataConstrainedForwardTpl<Scalar> Data;
+  typedef crocoddyl::ParameterManagerTpl<Scalar> ParameterManager;
+  typedef crocoddyl::IntegratorTimeTpl<Scalar> IntegratorTime;
+  typedef crocoddyl::IntegratorTimeoptParamsTpl<Scalar> TimeParams;
+  typedef typename Fixture::VectorXs VectorXs;
+
+  const std::shared_ptr<State> state = Fixture::state();
+  const std::shared_ptr<Actuation> actuation =
+      std::make_shared<Actuation>(state);
+  const std::shared_ptr<Constraints> constraints =
+      std::make_shared<Constraints>(state, actuation->get_nu());
+  Model model(state, actuation, constraints);
+  const std::shared_ptr<Data> data =
+      std::dynamic_pointer_cast<Data>(model.createData());
+  const std::shared_ptr<ParameterManager> params =
+      std::make_shared<ParameterManager>(state);
+  params->addParam(
+      "time", std::make_shared<TimeParams>(
+                  state, std::make_shared<IntegratorTime>(Scalar(1e-3), true)));
+  model.set_params(data, params);
+  const VectorXs p = params->zero();
+  model.update_p(data, p);
+  const VectorXs x = state->zero();
+  const VectorXs u = VectorXs::Zero(model.get_nu());
+  model.calc(data, x, u);
+  data->Fp.setConstant(Scalar(7));
+  model.calcDiff(data, x, u);
+  BOOST_CHECK(data->Fp.isZero());
+}
+
+template <typename Scalar>
+void test_constraint_layout_modes_and_exception_safety() {
+  typedef DynamicsFixture<Scalar> Fixture;
+  typedef typename Fixture::State State;
+  typedef typename Fixture::Actuation Actuation;
+  typedef typename Fixture::Constraints Constraints;
+  typedef crocoddyl::DynamicsModelConstrainedForwardTpl<Scalar> Forward;
+  typedef crocoddyl::DynamicsModelConstrainedInverseTpl<Scalar> Inverse;
+  typedef typename Fixture::VectorXs VectorXs;
+
+  const std::shared_ptr<State> state = Fixture::state();
+  const std::shared_ptr<Actuation> actuation =
+      std::make_shared<Actuation>(state);
+  const VectorXs x = state->rand();
+  const auto make_constraints = [&](const std::size_t nu) {
+    const auto constraints = std::make_shared<Constraints>(state, nu);
+    constraints->addConstraint("a_inactive", Fixture::contact(state, nu, 2),
+                               false);
+    constraints->addConstraint("z_active", Fixture::contact(state, nu, 3));
+    return constraints;
+  };
+
+  Forward forward(state, actuation, make_constraints(actuation->get_nu()));
+  checkDynamicsConstraintLayout(forward, x);
+
+  Inverse inverse(state, actuation, make_constraints(state->get_nv() + 3));
+  checkDynamicsConstraintLayout(inverse, x);
+}
+
+template <typename Scalar>
+void test_errors_and_casts() {
+  typedef DynamicsFixture<Scalar> Fixture;
+  typedef typename Fixture::State State;
+  typedef typename Fixture::Actuation Actuation;
+  typedef typename Fixture::Constraints Constraints;
+  typedef crocoddyl::DynamicsModelConstrainedForwardTpl<Scalar> Forward;
+  typedef crocoddyl::DynamicsModelConstrainedInverseTpl<Scalar> Inverse;
+  typedef typename Fixture::VectorXs VectorXs;
+
+  const std::shared_ptr<State> state = Fixture::state();
+  const std::shared_ptr<Actuation> actuation =
+      std::make_shared<Actuation>(state);
+  const std::shared_ptr<Constraints> forward_constraints =
+      std::make_shared<Constraints>(state, actuation->get_nu());
+  BOOST_CHECK_THROW(Forward(nullptr, actuation, forward_constraints),
+                    crocoddyl::Exception);
+  BOOST_CHECK_THROW(Forward(state, nullptr, forward_constraints),
+                    crocoddyl::Exception);
+  BOOST_CHECK_THROW(Forward(state, actuation, nullptr), crocoddyl::Exception);
+  const std::shared_ptr<Constraints> wrong_forward =
+      std::make_shared<Constraints>(state, actuation->get_nu() + 1);
+  BOOST_CHECK_THROW(Forward(state, actuation, wrong_forward),
+                    crocoddyl::Exception);
+  BOOST_CHECK_THROW(Forward(state, actuation, forward_constraints, 0,
+                            crocoddyl::DynamicsType::DiscreteTime),
+                    crocoddyl::Exception);
+
+  const std::shared_ptr<Constraints> inverse_constraints =
+      std::make_shared<Constraints>(state, state->get_nv());
+  Inverse inverse(state, actuation, inverse_constraints);
+  const std::shared_ptr<typename Inverse::DynamicsDataAbstract> data =
+      inverse.createData();
+  const VectorXs x = state->rand();
+  BOOST_CHECK_THROW(inverse.calc(data, VectorXs::Zero(x.size() + 1),
+                                 VectorXs::Zero(inverse.get_nu())),
+                    crocoddyl::Exception);
+  BOOST_CHECK_THROW(inverse.calc(data, x, VectorXs::Zero(inverse.get_nu() + 1)),
+                    crocoddyl::Exception);
+
+#ifdef NDEBUG
+  typedef typename std::conditional<std::is_same<Scalar, double>::value, float,
+                                    double>::type NewScalar;
+  const Forward forward(state, actuation, forward_constraints);
+  const crocoddyl::DynamicsModelConstrainedForwardTpl<NewScalar> casted =
+      forward.template cast<NewScalar>();
+  BOOST_CHECK_EQUAL(casted.get_nu(), forward.get_nu());
+  BOOST_CHECK_EQUAL(casted.get_constraints()->get_nc_total(),
+                    forward.get_constraints()->get_nc_total());
+  const crocoddyl::DynamicsModelConstrainedInverseTpl<NewScalar>
+      casted_inverse = inverse.template cast<NewScalar>();
+  BOOST_CHECK_EQUAL(casted_inverse.get_nu(), inverse.get_nu());
+  BOOST_CHECK_EQUAL(casted_inverse.get_nh(), inverse.get_nh());
+#endif
+}
+
+}  // namespace
+
+bool init_function() {
+  test_suite* ts = BOOST_TEST_SUITE("test_multibody_dynamics");
+  ts->add(BOOST_TEST_CASE(&test_constrained_forward<double>));
+  ts->add(BOOST_TEST_CASE(&test_constrained_forward<float>));
+  ts->add(BOOST_TEST_CASE(
+      &test_forward_terminal_estimation_loop_and_quasistatic<double>));
+  ts->add(BOOST_TEST_CASE(
+      &test_forward_terminal_estimation_loop_and_quasistatic<float>));
+  ts->add(BOOST_TEST_CASE(&test_noise_projection_without_contacts));
+  ts->add(BOOST_TEST_CASE(&test_constrained_inverse<double>));
+  ts->add(BOOST_TEST_CASE(&test_constrained_inverse<float>));
+  ts->add(BOOST_TEST_CASE(&test_parameters_and_no_allocation<double>));
+  ts->add(BOOST_TEST_CASE(&test_parameters_and_no_allocation<float>));
+  ts->add(BOOST_TEST_CASE(
+      &test_parameterized_control_and_estimation_modes<double>));
+  ts->add(
+      BOOST_TEST_CASE(&test_parameterized_control_and_estimation_modes<float>));
+  ts->add(
+      BOOST_TEST_CASE(&test_action_only_parameters_clear_forward_fp<double>));
+  ts->add(
+      BOOST_TEST_CASE(&test_action_only_parameters_clear_forward_fp<float>));
+  ts->add(BOOST_TEST_CASE(
+      &test_constraint_layout_modes_and_exception_safety<double>));
+  ts->add(BOOST_TEST_CASE(
+      &test_constraint_layout_modes_and_exception_safety<float>));
+  ts->add(BOOST_TEST_CASE(&test_errors_and_casts<double>));
+  ts->add(BOOST_TEST_CASE(&test_errors_and_casts<float>));
+  framework::master_test_suite().add(ts);
+  return true;
+}
+
+int main(int argc, char** argv) {
+  return ::boost::unit_test::unit_test_main(&init_function, argc, argv);
+}

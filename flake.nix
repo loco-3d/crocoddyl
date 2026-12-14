@@ -9,24 +9,30 @@
       { lib, ... }:
       {
         extraDevPyPackages = [ "crocoddyl" ];
-        overrideAttrs.crocoddyl = {
-          src = lib.fileset.toSource {
-            root = ./.;
-            fileset = lib.fileset.unions [
-              ./benchmark
-              ./bindings
-              ./CMakeLists.txt
-              ./crocoddyl.cmake
-              ./doc
-              ./examples
-              ./include
-              ./notebooks
-              ./package.xml
-              ./src
-              ./unittest
-            ];
+        overrideAttrs.crocoddyl =
+          { drv-prev, ... }:
+          {
+            prePatch = builtins.replaceStrings
+              [ "examples/log/check_logfiles.sh" ]
+              [ "examples/control/log/check_logfiles.sh" ]
+              drv-prev.prePatch;
+            src = lib.fileset.toSource {
+              root = ./.;
+              fileset = lib.fileset.unions [
+                ./benchmark
+                ./bindings
+                ./CMakeLists.txt
+                ./crocoddyl.cmake
+                ./doc
+                ./examples
+                ./include
+                ./notebooks
+                ./package.xml
+                ./src
+                ./unittest
+              ];
+            };
           };
-        };
       }
     );
 }

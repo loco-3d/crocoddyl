@@ -31,21 +31,14 @@ class SquashingModelAbstractTpl : public SquashingModelBase {
   typedef SquashingDataAbstractTpl<Scalar> SquashingDataAbstract;
   typedef typename MathBase::VectorXs VectorXs;
 
-  SquashingModelAbstractTpl(const std::size_t ns) : ns_(ns) {
-    if (ns_ == 0) {
-      throw_pretty("Invalid argument: " << "ns cannot be zero");
-    }
-  };
+  SquashingModelAbstractTpl(const std::size_t ns);
   virtual ~SquashingModelAbstractTpl() = default;
 
   virtual void calc(const std::shared_ptr<SquashingDataAbstract>& data,
                     const Eigen::Ref<const VectorXs>& s) = 0;
   virtual void calcDiff(const std::shared_ptr<SquashingDataAbstract>& data,
                         const Eigen::Ref<const VectorXs>& s) = 0;
-  virtual std::shared_ptr<SquashingDataAbstract> createData() {
-    return std::allocate_shared<SquashingDataAbstract>(
-        Eigen::aligned_allocator<SquashingDataAbstract>(), this);
-  }
+  virtual std::shared_ptr<SquashingDataAbstract> createData();
 
   /**
    * @brief Print information on the actuation model
@@ -59,16 +52,14 @@ class SquashingModelAbstractTpl : public SquashingModelBase {
    *
    * @param[out] os  Output stream object
    */
-  virtual void print(std::ostream& os) const {
-    os << boost::core::demangle(typeid(*this).name());
-  }
+  virtual void print(std::ostream& os) const;
 
-  std::size_t get_ns() const { return ns_; };
-  const VectorXs& get_s_lb() const { return s_lb_; };
-  const VectorXs& get_s_ub() const { return s_ub_; };
+  std::size_t get_ns() const;
+  const VectorXs& get_s_lb() const;
+  const VectorXs& get_s_ub() const;
 
-  void set_s_lb(const VectorXs& s_lb) { s_lb_ = s_lb; };
-  void set_s_ub(const VectorXs& s_ub) { s_ub_ = s_ub; };
+  void set_s_lb(const VectorXs& s_lb);
+  void set_s_ub(const VectorXs& s_ub);
 
  protected:
   std::size_t ns_;
@@ -78,7 +69,7 @@ class SquashingModelAbstractTpl : public SquashingModelBase {
       s_ub_;  // Bound for the s variable (to apply using the Quadratic barrier)
   VectorXs
       s_lb_;  // Bound for the s variable (to apply using the Quadratic barrier)
-  SquashingModelAbstractTpl() : ns_(0) {};
+  SquashingModelAbstractTpl();
 };
 
 template <typename _Scalar>
@@ -91,26 +82,17 @@ struct SquashingDataAbstractTpl {
   typedef typename MathBase::MatrixXs MatrixXs;
 
   template <template <typename Scalar> class Model>
-  explicit SquashingDataAbstractTpl(Model<Scalar>* const model)
-      : u(model->get_ns()), du_ds(model->get_ns(), model->get_ns()) {
-    u.setZero();
-    du_ds.setZero();
-  }
-  SquashingDataAbstractTpl() {}
+  explicit SquashingDataAbstractTpl(Model<Scalar>* const model);
+  SquashingDataAbstractTpl();
   virtual ~SquashingDataAbstractTpl() = default;
 
   VectorXs u;
   MatrixXs du_ds;
 };
 
-template <class Scalar>
-std::ostream& operator<<(std::ostream& os,
-                         const SquashingModelAbstractTpl<Scalar>& model) {
-  model.print(os);
-  return os;
-}
-
 }  // namespace crocoddyl
+
+#include "crocoddyl/core/actuation/squashing-base.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(crocoddyl::SquashingModelAbstractTpl)
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_STRUCT(crocoddyl::SquashingDataAbstractTpl)

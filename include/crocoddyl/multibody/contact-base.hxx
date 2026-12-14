@@ -49,6 +49,10 @@ ContactModelAbstractTpl<Scalar>::ContactModelAbstractTpl(
 }
 
 template <typename Scalar>
+ContactModelAbstractTpl<Scalar>::ContactModelAbstractTpl()
+    : state_(nullptr), nc_(0), nu_(0), id_(0) {}
+
+template <typename Scalar>
 void ContactModelAbstractTpl<Scalar>::updateForceDiff(
     const std::shared_ptr<ContactDataAbstract>& data, const MatrixXs& df_dx,
     const MatrixXs& df_du) const {

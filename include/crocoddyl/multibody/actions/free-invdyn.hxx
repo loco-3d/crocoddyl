@@ -47,6 +47,13 @@ DifferentialActionModelFreeInvDynamicsTpl<Scalar>::
 }
 
 template <typename Scalar>
+DifferentialActionModelFreeInvDynamicsTpl<Scalar>::ResidualModelActuation::
+    ResidualModelActuation(std::shared_ptr<StateMultibody> state,
+                           const std::size_t nu)
+    : Base(state, state->get_nv() - nu, state->get_nv(), true, true, true),
+      na_(nu) {}
+
+template <typename Scalar>
 void DifferentialActionModelFreeInvDynamicsTpl<Scalar>::init(
     const std::shared_ptr<StateMultibody>& state) {
   if (costs_->get_nu() != nu_) {

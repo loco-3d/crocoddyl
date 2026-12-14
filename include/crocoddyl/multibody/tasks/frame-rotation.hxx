@@ -7,6 +7,8 @@
 // All rights reserved.
 ///////////////////////////////////////////////////////////////////////////////
 
+#include "crocoddyl/multibody/utils/pinocchio-compat.hpp"
+
 namespace crocoddyl {
 
 template <typename Scalar>
@@ -103,13 +105,17 @@ void TaskModelFrameRotationTpl<Scalar>::calcDiff(
                                                   : pinocchio::WORLD;
   switch (type_) {
     case pinocchio::ReferenceFrame::LOCAL:
-      pinocchio::Hlog3(d->rRf, d->vf.angular(), d->Hlogf);
+      internal::hlog3(d->rRf, d->vf.angular(),
+                      d->Hlogf);  // TODO: Use pinocchio::hlog3() when fixed the
+                                  // codegen support.
       d->dJ_v.noalias() = d->Hlogf.transpose() * d->rRf;
       break;
     case pinocchio::ReferenceFrame::WORLD:
     case pinocchio::ReferenceFrame::LOCAL_WORLD_ALIGNED:
       const Matrix3s rRf_inv = d->rRf.transpose().eval();
-      pinocchio::Hlog3(rRf_inv, -d->vf.angular(), d->Hlogf);
+      internal::hlog3(rRf_inv, -d->vf.angular(),
+                      d->Hlogf);  // TODO: Use pinocchio::hlog3() when fixed the
+                                  // codegen support.
       d->dJ_v.noalias() = d->Hlogf.transpose() * rRf_inv;
       break;
   }
@@ -133,13 +139,17 @@ void TaskModelFrameRotationTpl<Scalar>::calcDiff(
                                              d->fAdv, d->fVdv);
   switch (type_) {
     case pinocchio::ReferenceFrame::LOCAL:
-      pinocchio::Hlog3(d->rRf, d->af.angular(), d->Hlogf);
+      internal::hlog3(d->rRf, d->af.angular(),
+                      d->Hlogf);  // TODO: Use pinocchio::hlog3() when fixed the
+                                  // codegen support.
       d->dJ_a.noalias() = d->Hlogf.transpose() * d->rRf;
       break;
     case pinocchio::ReferenceFrame::WORLD:
     case pinocchio::ReferenceFrame::LOCAL_WORLD_ALIGNED:
       const Matrix3s rRf_inv = d->rRf.transpose().eval();
-      pinocchio::Hlog3(rRf_inv, -d->af.angular(), d->Hlogf);
+      internal::hlog3(rRf_inv, -d->af.angular(),
+                      d->Hlogf);  // TODO: Use pinocchio::hlog3() when fixed the
+                                  // codegen support.
       d->dJ_a.noalias() = d->Hlogf.transpose() * rRf_inv;
       break;
   }

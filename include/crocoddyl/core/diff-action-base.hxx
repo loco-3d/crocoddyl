@@ -31,6 +31,10 @@ DifferentialActionModelAbstractTpl<Scalar>::DifferentialActionModelAbstractTpl(
       has_control_limits_(false) {}
 
 template <typename Scalar>
+DifferentialActionModelAbstractTpl<Scalar>::DifferentialActionModelAbstractTpl()
+    : nu_(0), nr_(0), ng_(0), nh_(0), ng_T_(0), nh_T_(0), state_(nullptr) {}
+
+template <typename Scalar>
 void DifferentialActionModelAbstractTpl<Scalar>::calc(
     const std::shared_ptr<DifferentialActionDataAbstract>& data,
     const Eigen::Ref<const VectorXs>& x) {
@@ -234,9 +238,15 @@ void DifferentialActionModelAbstractTpl<Scalar>::set_u_ub(
 
 template <typename Scalar>
 void DifferentialActionModelAbstractTpl<Scalar>::update_has_control_limits() {
-  has_control_limits_ =
-      isfinite(u_lb_.template cast<ScalarType>().array()).any() &&
-      isfinite(u_ub_.template cast<ScalarType>().array()).any();
+  bool has_lower_limit = false;
+  bool has_upper_limit = false;
+  for (std::size_t i = 0; i < nu_; ++i) {
+    has_lower_limit =
+        has_lower_limit || std::isfinite(scalar_cast<ScalarType>(u_lb_[i]));
+    has_upper_limit =
+        has_upper_limit || std::isfinite(scalar_cast<ScalarType>(u_ub_[i]));
+  }
+  has_control_limits_ = has_lower_limit && has_upper_limit;
 }
 
 template <typename Scalar>

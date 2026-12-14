@@ -482,7 +482,6 @@ class SolverOdynSQPTpl : public SolverAbstractTpl<_Scalar> {
   using SolverAbstract::steplength_;
   using SolverAbstract::stop_;
   using SolverAbstract::th_acceptstep_;
-  using SolverAbstract::th_gaptol_;
   using SolverAbstract::th_stop_;
   using SolverAbstract::us_;
   using SolverAbstract::us_try_;

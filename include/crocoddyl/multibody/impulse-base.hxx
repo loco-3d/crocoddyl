@@ -27,6 +27,10 @@ ImpulseModelAbstractTpl<Scalar>::ImpulseModelAbstractTpl(
 }
 
 template <typename Scalar>
+ImpulseModelAbstractTpl<Scalar>::ImpulseModelAbstractTpl()
+    : state_(nullptr), nc_(0), id_(0) {}
+
+template <typename Scalar>
 void ImpulseModelAbstractTpl<Scalar>::updateForceDiff(
     const std::shared_ptr<ImpulseDataAbstract>& data,
     const MatrixXs& df_dx) const {

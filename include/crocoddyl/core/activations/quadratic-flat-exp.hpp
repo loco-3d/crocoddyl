@@ -55,12 +55,7 @@ class ActivationModelQuadFlatExpTpl
    */
 
   explicit ActivationModelQuadFlatExpTpl(const std::size_t nr,
-                                         const Scalar alpha = Scalar(1.))
-      : Base(nr), alpha_(alpha) {
-    if (alpha < Scalar(0.)) {
-      throw_pretty("Invalid argument: " << "alpha should be a positive value");
-    }
-  };
+                                         const Scalar alpha = Scalar(1.));
   virtual ~ActivationModelQuadFlatExpTpl() = default;
 
   /*
@@ -171,6 +166,8 @@ struct ActivationDataQuadFlatExpTpl
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/core/activations/quadratic-flat-exp.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(
     crocoddyl::ActivationModelQuadFlatExpTpl)

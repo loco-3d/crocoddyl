@@ -62,13 +62,7 @@ class ActivationModelSmooth1NormTpl
    * @param[in] delta  Strictly positive smoothing scale (default: 1)
    */
   explicit ActivationModelSmooth1NormTpl(const std::size_t nr,
-                                         const Scalar delta = Scalar(1.))
-      : Base(nr), delta_(delta) {
-    if (delta_ <= Scalar(0.)) {
-      throw_pretty(
-          "Invalid argument: delta should be a strictly positive value");
-    }
-  };
+                                         const Scalar delta = Scalar(1.));
   virtual ~ActivationModelSmooth1NormTpl() = default;
 
   /**
@@ -171,6 +165,8 @@ struct ActivationDataSmooth1NormTpl
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/core/activations/smooth-1norm.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(
     crocoddyl::ActivationModelSmooth1NormTpl)

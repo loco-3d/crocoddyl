@@ -1,0 +1,44 @@
+*** biped gait friction and inertial parameter estimation (fwddyn) ***
+iter    cost       merit      stop      |grad|      preg       dreg      step   ||ffeas||  ||gfeas||  ||hfeas||   dV-exp       dV      dPhi-exp     dPhi
+   0  1.999e-03  1.999e-03  3.149e-04  0.000e+00  1.000e-09  1.000e-09  1.0000  0.000e+00  0.000e+00  0.000e+00 -3.156e-04 -1.999e-03 -3.156e-04 -1.999e-03
+   1  2.556e-04  2.556e-04  1.747e-03  3.504e-03  1.000e-08  1.000e-08  1.0000  0.000e+00  0.000e+00  0.000e+00  1.747e-03  1.744e-03  1.747e-03  1.744e-03
+   2  2.544e-04  2.544e-04  3.202e-06  6.367e-06  1.000e-07  1.000e-07  0.5000  2.168e-19  0.000e+00  0.000e+00  2.393e-06  1.217e-06  2.393e-06  1.217e-06
+   3  2.536e-04  2.536e-04  1.865e-06  3.543e-06  1.000e-06  1.000e-06  0.5000  0.000e+00  0.000e+00  0.000e+00  1.352e-06  7.874e-07  1.352e-06  7.874e-07
+   4  2.533e-04  2.533e-04  8.759e-07  1.829e-06  1.000e-05  1.000e-05  0.5000  0.000e+00  0.000e+00  0.000e+00  6.764e-07  3.533e-07  6.764e-07  3.533e-07
+   5  2.531e-04  2.531e-04  5.630e-07  1.030e-06  1.000e-04  1.000e-04  1.0000  0.000e+00  0.000e+00  0.000e+00  5.631e-07  2.167e-07  5.631e-07  2.167e-07
+   6  2.529e-04  2.529e-04  3.666e-07  5.634e-07  1.000e-03  1.000e-03  1.0000  0.000e+00  0.000e+00  0.000e+00  3.667e-07  1.811e-07  3.667e-07  1.811e-07
+   7  2.528e-04  2.528e-04  4.358e-08  9.016e-08  1.000e-02  1.000e-02  1.0000  0.000e+00  0.000e+00  0.000e+00  4.359e-08  4.348e-08  4.359e-08  4.348e-08
+   8  2.528e-04  2.528e-04  3.623e-08  4.450e-08  1.000e-01  1.000e-01  1.0000  0.000e+00  0.000e+00  0.000e+00  3.624e-08  3.646e-08  3.624e-08  3.646e-08
+   9  2.527e-04  2.527e-04  1.089e-07  1.167e-07  1.000e+00  1.000e+00  1.0000  0.000e+00  0.000e+00  0.000e+00  1.090e-07  1.090e-07  1.090e-07  1.090e-07
+iter    cost       merit      stop      |grad|      preg       dreg      step   ||ffeas||  ||gfeas||  ||hfeas||   dV-exp       dV      dPhi-exp     dPhi
+  10  2.527e-04  2.527e-04  2.688e-08  2.737e-08  1.000e+01  1.000e+01  1.0000  0.000e+00  0.000e+00  0.000e+00  2.688e-08  2.689e-08  2.688e-08  2.689e-08
+  11  2.527e-04  2.527e-04  3.040e-09  3.047e-09  1.000e+02  1.000e+02  1.0000  0.000e+00  0.000e+00  0.000e+00  3.041e-09  3.042e-09  3.041e-09  3.042e-09
+
+Estimated vs. ground-truth inertial parameters:
+  body 1: mass est=13.8185  gt=13.5381
+  body 2: mass est=1.7622  gt=1.8857
+  body 3: mass est=2.2483  gt=2.3761
+  body 4: mass est=6.7250  gt=6.8273
+  body 5: mass est=3.8028  gt=3.6367
+  body 6: mass est=1.2409  gt=1.2443
+  body 7: mass est=1.6804  gt=1.6146
+  body 8: mass est=1.7698  gt=1.8857
+  body 9: mass est=2.2592  gt=2.3761
+  body 10: mass est=6.7188  gt=6.8273
+  body 11: mass est=3.7599  gt=3.6367
+  body 12: mass est=1.2398  gt=1.2443
+  body 13: mass est=1.6610  gt=1.6146
+
+Estimated vs. ground-truth friction parameters:
+  leg_left_1_joint: coulomb est=0.1286 gt=0.1500, sharpness est=7.9913 gt=10.0000, viscous est=0.1460 gt=0.2000
+  leg_left_2_joint: coulomb est=0.1273 gt=0.1500, sharpness est=7.7021 gt=10.0000, viscous est=0.1467 gt=0.2000
+  leg_left_3_joint: coulomb est=0.1188 gt=0.1500, sharpness est=7.2710 gt=10.0000, viscous est=0.1979 gt=0.2000
+  leg_left_4_joint: coulomb est=0.1432 gt=0.1500, sharpness est=7.1322 gt=10.0000, viscous est=0.1649 gt=0.2000
+  leg_left_5_joint: coulomb est=0.1152 gt=0.1500, sharpness est=6.9905 gt=10.0000, viscous est=0.1799 gt=0.2000
+  leg_left_6_joint: coulomb est=0.1650 gt=0.1500, sharpness est=8.4650 gt=10.0000, viscous est=0.1525 gt=0.2000
+  leg_right_1_joint: coulomb est=0.1233 gt=0.1500, sharpness est=7.8246 gt=10.0000, viscous est=0.1449 gt=0.2000
+  leg_right_2_joint: coulomb est=0.1318 gt=0.1500, sharpness est=8.0281 gt=10.0000, viscous est=0.1470 gt=0.2000
+  leg_right_3_joint: coulomb est=0.1365 gt=0.1500, sharpness est=7.3788 gt=10.0000, viscous est=0.1847 gt=0.2000
+  leg_right_4_joint: coulomb est=0.1535 gt=0.1500, sharpness est=7.2356 gt=10.0000, viscous est=0.1700 gt=0.2000
+  leg_right_5_joint: coulomb est=0.1194 gt=0.1500, sharpness est=7.0508 gt=10.0000, viscous est=0.1637 gt=0.2000
+  leg_right_6_joint: coulomb est=0.1638 gt=0.1500, sharpness est=8.8291 gt=10.0000, viscous est=0.1499 gt=0.2000

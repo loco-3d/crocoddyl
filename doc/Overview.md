@@ -84,7 +84,7 @@ This program loads a robot model through example-robot-data, creates a set of ac
 The first paragraph describes the optimal control problem that we want to solve "reaching-goal task with the Talos arm".
 We have developed custom differential action model (action model in continuous time) and its analytical derivatives for forward dynamics without contact.
 This differential action model is called `DifferentialActionModelFreeFwdDynamics`.
-We use an Euler sympletic integrator to convert the differential action model into an action model.
+We use an Euler symplectic integrator to convert the differential action model into an action model.
 Note that our solvers use action model.
 
 To handle the differential manifold of the configuration space, we have developed a state multibody class which can be used with any robotics problem.

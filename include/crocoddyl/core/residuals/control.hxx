@@ -72,7 +72,7 @@ void ResidualModelControlTpl<Scalar>::calcDiff(
     const Eigen::Ref<const VectorXs>&, const Eigen::Ref<const VectorXs>&) {
 #endif
   // The Jacobian has constant values which were set in createData.
-  assert_pretty(MatrixXs(data->Ru).isApprox(MatrixXs::Identity(nu_, nu_)),
+  assert_pretty(data->Ru.isApprox(MatrixXs::Identity(nu_, nu_)),
                 "Ru has wrong value");
 }
 

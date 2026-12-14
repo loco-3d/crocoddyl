@@ -1,7 +1,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 // BSD 3-Clause License
 //
-// Copyright (C) 2020-2025, University of Edinburgh, Heriot-Watt University
+// Copyright (C) 2020-2026, University of Edinburgh, Heriot-Watt University
 // Copyright note valid unless otherwise stated in individual files.
 // All rights reserved.
 ///////////////////////////////////////////////////////////////////////////////
@@ -82,6 +82,10 @@ ConstraintModelAbstractTpl<Scalar>::ConstraintModelAbstractTpl(
       nh_(nh),
       T_constraint_(T_const),
       unone_(VectorXs::Zero(state->get_nv())) {}
+
+template <typename Scalar>
+ConstraintModelAbstractTpl<Scalar>::ConstraintModelAbstractTpl()
+    : state_(nullptr), residual_(nullptr), nu_(0), ng_(0), nh_(0) {}
 
 template <typename Scalar>
 void ConstraintModelAbstractTpl<Scalar>::calc(
@@ -187,6 +191,11 @@ ConstraintModelAbstractTpl<Scalar>::get_ub() const {
 template <typename Scalar>
 std::size_t ConstraintModelAbstractTpl<Scalar>::get_nu() const {
   return nu_;
+}
+
+template <typename Scalar>
+std::size_t ConstraintModelAbstractTpl<Scalar>::get_np() const {
+  return residual_ != nullptr ? residual_->get_np() : 0;
 }
 
 template <typename Scalar>

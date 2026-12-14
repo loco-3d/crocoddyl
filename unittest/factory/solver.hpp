@@ -191,6 +191,35 @@ class SolverFactory {
       const std::shared_ptr<crocoddyl::SolverAbstract>& solver) const;
 };
 
+template <typename Solver>
+class CandidateExceptionSolver : public Solver {
+ public:
+  using Solver::Solver;
+  typedef typename Solver::Scalar Scalar;
+
+  void computeDirection(const bool recalc = true) override {
+    Solver::computeDirection(recalc);
+    if (mark_accepted_) {
+      this->acceptstep_ = true;
+      mark_accepted_ = false;
+    }
+  }
+
+  void computeCandidate(const Scalar steplength) override {
+    Solver::computeCandidate(steplength);
+    if (throw_candidates_) {
+      throw_pretty("candidate failure");
+    }
+  }
+
+  void stopThrowing() { throw_candidates_ = false; }
+  bool accepted() const { return this->acceptstep_; }
+
+ private:
+  bool mark_accepted_ = true;
+  bool throw_candidates_ = true;
+};
+
 }  // namespace unittest
 }  // namespace crocoddyl
 

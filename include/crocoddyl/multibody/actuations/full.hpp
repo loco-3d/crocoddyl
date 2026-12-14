@@ -1,7 +1,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 // BSD 3-Clause License
 //
-// Copyright (C) 2019-2025, LAAS-CNRS, University of Edinburgh,
+// Copyright (C) 2019-2026, LAAS-CNRS, University of Edinburgh,
 //                          Heriot-Watt University
 // Copyright note valid unless otherwise stated in individual files.
 // All rights reserved.
@@ -12,6 +12,7 @@
 
 #include "crocoddyl/core/actuation-base.hpp"
 #include "crocoddyl/core/state-base.hpp"
+#include "crocoddyl/core/utils/deprecate.hpp"
 #include "crocoddyl/multibody/fwd.hpp"
 #include "crocoddyl/multibody/states/multibody.hpp"
 
@@ -47,15 +48,10 @@ class ActuationModelFullTpl : public ActuationModelAbstractTpl<_Scalar> {
    *
    * @param[in] state  State of the dynamical system
    */
-  explicit ActuationModelFullTpl(std::shared_ptr<StateAbstract> state)
-      : Base(state, state->get_nv()) {
-    StateMultibodyTpl<Scalar>* s =
-        dynamic_cast<StateMultibodyTpl<Scalar>*>(state.get());
-    if (s != NULL) {
-      Base::u_lb_ = Scalar(-1.) * s->get_pinocchio()->effortLimit;
-      Base::u_ub_ = s->get_pinocchio()->effortLimit;
-    }
-  };
+  DEPRECATED(
+      "Use ActuationModelMultibody(state) for the multibody actuation "
+      "backend.",
+      explicit ActuationModelFullTpl(std::shared_ptr<StateAbstract> state));
   virtual ~ActuationModelFullTpl() = default;
 
   /**
@@ -67,14 +63,7 @@ class ActuationModelFullTpl : public ActuationModelAbstractTpl<_Scalar> {
    */
   virtual void calc(const std::shared_ptr<Data>& data,
                     const Eigen::Ref<const VectorXs>& /*x*/,
-                    const Eigen::Ref<const VectorXs>& u) override {
-    if (static_cast<std::size_t>(u.size()) != nu_) {
-      throw_pretty(
-          "Invalid argument: " << "u has wrong dimension (it should be " +
-                                      std::to_string(nu_) + ")");
-    }
-    data->tau = u;
-  };
+                    const Eigen::Ref<const VectorXs>& u) override;
 
   /**
    * @brief Compute the Jacobians of the full actuation model
@@ -83,46 +72,17 @@ class ActuationModelFullTpl : public ActuationModelAbstractTpl<_Scalar> {
    * @param[in] x     State point \f$\mathbf{x}\in\mathbb{R}^{ndx}\f$
    * @param[in] u     Joint torque input \f$\mathbf{u}\in\mathbb{R}^{nu}\f$
    */
-#ifndef NDEBUG
   virtual void calcDiff(const std::shared_ptr<Data>& data,
                         const Eigen::Ref<const VectorXs>& /*x*/,
-                        const Eigen::Ref<const VectorXs>&) override {
-#else
-  virtual void calcDiff(const std::shared_ptr<Data>&,
-                        const Eigen::Ref<const VectorXs>& /*x*/,
-                        const Eigen::Ref<const VectorXs>&) override {
-#endif
-    // The derivatives has constant values which were set in createData.
-    assert_pretty(data->dtau_dx.isZero(), "dtau_dx has wrong value");
-    assert_pretty(MatrixXs(data->dtau_du)
-                      .isApprox(MatrixXs::Identity(state_->get_nv(), nu_)),
-                  "dtau_du has wrong value");
-  };
+                        const Eigen::Ref<const VectorXs>&) override;
 
   virtual void commands(const std::shared_ptr<Data>& data,
                         const Eigen::Ref<const VectorXs>&,
-                        const Eigen::Ref<const VectorXs>& tau) override {
-    if (static_cast<std::size_t>(tau.size()) != nu_) {
-      throw_pretty(
-          "Invalid argument: " << "tau has wrong dimension (it should be " +
-                                      std::to_string(nu_) + ")");
-    }
-    data->u = tau;
-  }
+                        const Eigen::Ref<const VectorXs>& tau) override;
 
-#ifndef NDEBUG
   virtual void torqueTransform(const std::shared_ptr<Data>& data,
                                const Eigen::Ref<const VectorXs>&,
-                               const Eigen::Ref<const VectorXs>&) override {
-#else
-  virtual void torqueTransform(const std::shared_ptr<Data>&,
-                               const Eigen::Ref<const VectorXs>&,
-                               const Eigen::Ref<const VectorXs>&) override {
-#endif
-    // The torque transform has constant values which were set in createData.
-    assert_pretty(MatrixXs(data->Mtau).isApprox(MatrixXs::Identity(nu_, nu_)),
-                  "Mtau has wrong value");
-  }
+                               const Eigen::Ref<const VectorXs>&) override;
 
   /**
    * @brief Create the full actuation data
@@ -130,30 +90,17 @@ class ActuationModelFullTpl : public ActuationModelAbstractTpl<_Scalar> {
    * @param[in] data  shared data (it should be of type DataCollectorContactTpl)
    * @return the cost data.
    */
-  virtual std::shared_ptr<Data> createData() override {
-    std::shared_ptr<Data> data =
-        std::allocate_shared<Data>(Eigen::aligned_allocator<Data>(), this);
-    data->dtau_du.diagonal().setOnes();
-    data->Mtau.setIdentity();
-    return data;
-  };
+  virtual std::shared_ptr<Data> createData() override;
 
   template <typename NewScalar>
-  ActuationModelFullTpl<NewScalar> cast() const {
-    typedef ActuationModelFullTpl<NewScalar> ReturnType;
-    ReturnType ret(state_->template cast<NewScalar>());
-    return ret;
-  }
+  ActuationModelFullTpl<NewScalar> cast() const;
 
   /**
    * @brief Print relevant information of the joint-effort residual
    *
    * @param[out] os  Output stream object
    */
-  virtual void print(std::ostream& os) const override {
-    os << "ActuationModelFull {nu=" << nu_ << ", nv=" << state_->get_nv()
-       << "}";
-  }
+  virtual void print(std::ostream& os) const override;
 
  protected:
   using Base::nu_;
@@ -161,6 +108,8 @@ class ActuationModelFullTpl : public ActuationModelAbstractTpl<_Scalar> {
 };
 
 }  // namespace crocoddyl
+
+#include "crocoddyl/multibody/actuations/full.hxx"
 
 CROCODDYL_DECLARE_EXTERN_TEMPLATE_CLASS(crocoddyl::ActuationModelFullTpl)
 

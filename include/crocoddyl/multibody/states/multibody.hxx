@@ -11,6 +11,8 @@
 #include <limits>
 #include <vector>
 
+#include "crocoddyl/multibody/utils/pinocchio-compat.hpp"
+
 namespace crocoddyl {
 
 template <typename Scalar>
@@ -530,27 +532,17 @@ void StateMultibodyTpl<Scalar>::JintegrateTransport(
       is_a_Jcomponent(firstsecond),
       ("firstsecond must be one of the Jcomponent {both, first, second}"));
 
-  switch (firstsecond) {
-    case first:
-      pinocchio::dIntegrateTransport(*pinocchio_.get(), x.head(nq_),
-                                     dx.head(nv_), Jin.topRows(nv_),
-                                     pinocchio::ARG0);
-      break;
-    case second:
-      pinocchio::dIntegrateTransport(*pinocchio_.get(), x.head(nq_),
-                                     dx.head(nv_), Jin.topRows(nv_),
-                                     pinocchio::ARG1);
-      break;
-    default:
-      throw_pretty(
-          "Invalid argument: firstsecond must be either first or second. both "
-          "not supported for this operation.");
-      break;
+  if (firstsecond != first && firstsecond != second) {
+    throw_pretty(
+        "Invalid argument: firstsecond must be either first or second");
   }
+  pinocchio::dIntegrateTransport<internal::TransportLieGroupMap>(
+      *pinocchio_, x.head(nq_), dx.head(nv_), Jin.topRows(nv_),
+      firstsecond == first ? pinocchio::ARG0 : pinocchio::ARG1);
 }
 
 template <typename Scalar>
-const std::shared_ptr<pinocchio::ModelTpl<Scalar> >&
+const std::shared_ptr<pinocchio::ModelTpl<Scalar>>&
 StateMultibodyTpl<Scalar>::get_pinocchio() const {
   return pinocchio_;
 }
