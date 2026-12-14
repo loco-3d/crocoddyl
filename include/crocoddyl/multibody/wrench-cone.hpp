@@ -10,6 +10,8 @@
 #ifndef CROCODDYL_MULTIBODY_WRENCH_CONE_HPP_
 #define CROCODDYL_MULTIBODY_WRENCH_CONE_HPP_
 
+#include <type_traits>
+
 #include "crocoddyl/core/utils/conversions.hpp"
 #include "crocoddyl/core/utils/deprecate.hpp"
 #include "crocoddyl/multibody/fwd.hpp"
@@ -75,6 +77,25 @@ class WrenchConeTpl {
                                std::numeric_limits<Scalar>::infinity());)
 
   /**
+   * @brief Initialize a wrench cone with an offset support rectangle
+   *
+   * @param[in] R           Rotation of the contact frame in the world frame
+   * @param[in] mu          Friction coefficient
+   * @param[in] box         Dimensions of the support rectangle (length, width)
+   * @param[in] center      Offset of the rectangle center (x, y) in the contact
+   * frame
+   * @param[in] nf          Number of facets (default 4)
+   * @param[in] inner_appr  Use the inner approximation (default true)
+   * @param[in] min_nforce  Minimum normal force (default 0)
+   * @param[in] max_nforce  Maximum normal force (default infinity)
+   */
+  WrenchConeTpl(
+      const Matrix3s& R, const Scalar mu, const Vector2s& box,
+      const Vector2s& center, const std::size_t nf = 4,
+      const bool inner_appr = true, const Scalar min_nforce = Scalar(0.),
+      const Scalar max_nforce = std::numeric_limits<Scalar>::infinity());
+
+  /**
    * @brief Initialize the wrench cone
    *
    * @param[in] cone  Wrench cone
@@ -90,11 +111,10 @@ class WrenchConeTpl {
   /**
    * @brief Update the matrix of wrench cone inequalities in the world frame.
    *
-   * This matrix-vector pair describes the linearized Coulomb friction model as
-   * follow: \f$ -ub \leq A \times w \leq -lb \f$, where wrench, \f$ w \f$, is
-   * expressed in the inertial frame located at the center of the rectangular
-   * foot contact area (length, width) with axes parallel to those of the world
-   * frame.
+   * The cone satisfies \f$ lb \leq A w \leq ub \f$. The wrench \f$ w \f$
+   * is expressed about the contact frame origin, with axes parallel to the
+   * world frame. The support rectangle is centered at \c get_center() in the
+   * contact frame.
    */
   void update();
   DEPRECATED("Use update().",
@@ -147,6 +167,11 @@ class WrenchConeTpl {
   const Vector2s& get_box() const;
 
   /**
+   * @brief Return the support rectangle center (x, y) in the contact frame
+   */
+  const Vector2s& get_center() const;
+
+  /**
    * @brief Return friction coefficient
    */
   const Scalar get_mu() const;
@@ -183,6 +208,13 @@ class WrenchConeTpl {
    * bounds.
    */
   void set_box(const Vector2s& box);
+
+  /**
+   * @brief Set the support rectangle center (x, y) in the contact frame
+   *
+   * Call \c update() to rebuild the inequality matrix and bounds.
+   */
+  void set_center(const Vector2s& center);
 
   /**
    * @brief Modify friction coefficient
@@ -224,15 +256,16 @@ class WrenchConeTpl {
                                   const WrenchConeTpl<Scalar>& X);
 
  private:
-  std::size_t nf_;   //!< Number of facets
-  MatrixX6s A_;      //!< Matrix of wrench cone
-  VectorXs ub_;      //!< Upper bound of the wrench cone
-  VectorXs lb_;      //!< Lower bound of the wrench cone
-  Matrix3s R_;       //!< Rotation of the wrench cone w.r.t. the inertial frame
-  Vector2s box_;     //!< Dimension of the foot surface (length, width)
-  Scalar mu_;        //!< Friction coefficient
-  bool inner_appr_;  //!< Label that describes the type of friction cone
-                     //!< approximation (inner/outer)
+  std::size_t nf_;  //!< Number of facets
+  MatrixX6s A_;     //!< Matrix of wrench cone
+  VectorXs ub_;     //!< Upper bound of the wrench cone
+  VectorXs lb_;     //!< Lower bound of the wrench cone
+  Matrix3s R_;      //!< Rotation of the wrench cone w.r.t. the inertial frame
+  Vector2s box_;    //!< Dimension of the foot surface (length, width)
+  Vector2s center_ = Vector2s::Zero();  //!< Support center in the contact frame
+  Scalar mu_;                           //!< Friction coefficient
+  bool inner_appr_;    //!< Label that describes the type of friction cone
+                       //!< approximation (inner/outer)
   Scalar min_nforce_;  //!< Minimum normal force
   Scalar max_nforce_;  //!< Maximum normal force
 };
