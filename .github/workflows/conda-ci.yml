@@ -33,8 +33,8 @@ jobs:
     name: (${{ matrix.os }}, ${{ matrix.compiler }}, codegen ${{ matrix.codegen_support }}, multi-threading, ipopt, ${{ matrix.build_type }})
     runs-on: ${{ matrix.os }}
     env:
-      CCACHE_BASEDIR: "${GITHUB_WORKSPACE}"
-      CCACHE_DIR: "${GITHUB_WORKSPACE}/.ccache"
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_COMPRESS: true
       CCACHE_COMPRESSLEVEL: 5
 
@@ -64,7 +64,8 @@ jobs:
       with:
         submodules: recursive
 
-    - uses: actions/cache@v6
+    - uses: actions/cache/restore@v6
+      id: ccache
       with:
         path: ${{ env.CCACHE_DIR }}
         key: ccache-conda-${{ matrix.os }}-${{ matrix.build_type }}-${{ matrix.python-version }}-${{ github.run_id }}
@@ -98,10 +99,11 @@ jobs:
         make install
 
     - name: Build Crocoddyl
-      shell: bash -l {0}
+      shell: bash -el {0}
       run: |
         conda activate crocoddyl
-        echo $CONDA_PREFIX
+        ccache --zero-stats
+        trap 'ccache --show-stats' EXIT
         mkdir build
         cd build
         cmake .. \
@@ -111,8 +113,13 @@ jobs:
           -DBUILD_WITH_CODEGEN_SUPPORT=${{ matrix.codegen_support }} -DPYTHON_EXECUTABLE=$(which python3) \
           -DBUILD_WITH_MULTITHREADS=ON -DINSTALL_DOCUMENTATION=ON -DGENERATE_PYTHON_STUBS=ON \
           -DOpenMP_ROOT=$CONDA_PREFIX
-        make
-        make VERBOSE=1
+        cmake --build . --parallel 2
+
+    - uses: actions/cache/save@v6
+      if: steps.ccache.outputs.cache-hit != 'true'
+      with:
+        path: ${{ env.CCACHE_DIR }}
+        key: ${{ steps.ccache.outputs.cache-primary-key }}
 
     - name: Run unit tests
       shell: bash -l {0}
