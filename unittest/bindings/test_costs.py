@@ -339,7 +339,7 @@ class CostModelSumTestCase(unittest.TestCase):
 
 
 class StateCostTest(CostModelAbstractTestCase):
-    ROBOT_MODEL = example_robot_data.load("icub_reduced").model
+    ROBOT_MODEL = example_robot_data.load("g1").model
     ROBOT_STATE = crocoddyl.StateMultibody(ROBOT_MODEL)
 
     COST = crocoddyl.CostModelResidual(
@@ -349,7 +349,7 @@ class StateCostTest(CostModelAbstractTestCase):
 
 
 class StateCostSumTest(CostModelSumTestCase):
-    ROBOT_MODEL = example_robot_data.load("icub_reduced").model
+    ROBOT_MODEL = example_robot_data.load("g1").model
     ROBOT_STATE = crocoddyl.StateMultibody(ROBOT_MODEL)
 
     COST = crocoddyl.CostModelResidual(
@@ -358,7 +358,7 @@ class StateCostSumTest(CostModelSumTestCase):
 
 
 class ControlCostTest(CostModelAbstractTestCase):
-    ROBOT_MODEL = example_robot_data.load("icub_reduced").model
+    ROBOT_MODEL = example_robot_data.load("g1").model
     ROBOT_STATE = crocoddyl.StateMultibody(ROBOT_MODEL)
 
     COST = crocoddyl.CostModelResidual(
@@ -368,7 +368,7 @@ class ControlCostTest(CostModelAbstractTestCase):
 
 
 class ControlCostSumTest(CostModelSumTestCase):
-    ROBOT_MODEL = example_robot_data.load("icub_reduced").model
+    ROBOT_MODEL = example_robot_data.load("g1").model
     ROBOT_STATE = crocoddyl.StateMultibody(ROBOT_MODEL)
 
     COST = crocoddyl.CostModelResidual(
@@ -377,7 +377,7 @@ class ControlCostSumTest(CostModelSumTestCase):
 
 
 class CoMPositionCostTest(CostModelAbstractTestCase):
-    ROBOT_MODEL = example_robot_data.load("icub_reduced").model
+    ROBOT_MODEL = example_robot_data.load("g1").model
     ROBOT_STATE = crocoddyl.StateMultibody(ROBOT_MODEL)
 
     cref = pinocchio.utils.rand(3)
@@ -388,7 +388,7 @@ class CoMPositionCostTest(CostModelAbstractTestCase):
 
 
 class CoMPositionCostSumTest(CostModelSumTestCase):
-    ROBOT_MODEL = example_robot_data.load("icub_reduced").model
+    ROBOT_MODEL = example_robot_data.load("g1").model
     ROBOT_STATE = crocoddyl.StateMultibody(ROBOT_MODEL)
 
     cref = pinocchio.utils.rand(3)
@@ -398,116 +398,131 @@ class CoMPositionCostSumTest(CostModelSumTestCase):
 
 
 class FramePlacementCostTest(CostModelAbstractTestCase):
-    ROBOT_MODEL = example_robot_data.load("icub_reduced").model
+    ROBOT_MODEL = example_robot_data.load("g1").model
     ROBOT_STATE = crocoddyl.StateMultibody(ROBOT_MODEL)
 
     Mref = pinocchio.SE3.Random()
     COST = crocoddyl.CostModelResidual(
         ROBOT_STATE,
         crocoddyl.ResidualModelFramePlacement(
-            ROBOT_STATE, ROBOT_MODEL.getFrameId("r_sole"), Mref
+            ROBOT_STATE, ROBOT_MODEL.getFrameId("right_ankle_roll_link"), Mref
         ),
     )
     COST_DER = FramePlacementCostModelDerived(
-        ROBOT_STATE, frame_id=ROBOT_MODEL.getFrameId("r_sole"), placement=Mref
+        ROBOT_STATE,
+        frame_id=ROBOT_MODEL.getFrameId("right_ankle_roll_link"),
+        placement=Mref,
     )
 
 
 class FramePlacementCostSumTest(CostModelSumTestCase):
-    ROBOT_MODEL = example_robot_data.load("icub_reduced").model
+    ROBOT_MODEL = example_robot_data.load("g1").model
     ROBOT_STATE = crocoddyl.StateMultibody(ROBOT_MODEL)
 
     COST = crocoddyl.CostModelResidual(
         ROBOT_STATE,
         crocoddyl.ResidualModelFramePlacement(
-            ROBOT_STATE, ROBOT_MODEL.getFrameId("r_sole"), pinocchio.SE3.Random()
+            ROBOT_STATE,
+            ROBOT_MODEL.getFrameId("right_ankle_roll_link"),
+            pinocchio.SE3.Random(),
         ),
     )
 
 
 class FrameTranslationCostTest(CostModelAbstractTestCase):
-    ROBOT_MODEL = example_robot_data.load("icub_reduced").model
+    ROBOT_MODEL = example_robot_data.load("g1").model
     ROBOT_STATE = crocoddyl.StateMultibody(ROBOT_MODEL)
 
     xref = pinocchio.utils.rand(3)
     COST = crocoddyl.CostModelResidual(
         ROBOT_STATE,
         crocoddyl.ResidualModelFrameTranslation(
-            ROBOT_STATE, ROBOT_MODEL.getFrameId("r_sole"), xref
+            ROBOT_STATE, ROBOT_MODEL.getFrameId("right_ankle_roll_link"), xref
         ),
     )
     COST_DER = FrameTranslationCostModelDerived(
-        ROBOT_STATE, frame_id=ROBOT_MODEL.getFrameId("r_sole"), translation=xref
+        ROBOT_STATE,
+        frame_id=ROBOT_MODEL.getFrameId("right_ankle_roll_link"),
+        translation=xref,
     )
 
 
 class FrameTranslationCostSumTest(CostModelSumTestCase):
-    ROBOT_MODEL = example_robot_data.load("icub_reduced").model
+    ROBOT_MODEL = example_robot_data.load("g1").model
     ROBOT_STATE = crocoddyl.StateMultibody(ROBOT_MODEL)
 
     COST = crocoddyl.CostModelResidual(
         ROBOT_STATE,
         crocoddyl.ResidualModelFrameTranslation(
-            ROBOT_STATE, ROBOT_MODEL.getFrameId("r_sole"), pinocchio.utils.rand(3)
+            ROBOT_STATE,
+            ROBOT_MODEL.getFrameId("right_ankle_roll_link"),
+            pinocchio.utils.rand(3),
         ),
     )
 
 
 class FrameRotationCostTest(CostModelAbstractTestCase):
-    ROBOT_MODEL = example_robot_data.load("icub_reduced").model
+    ROBOT_MODEL = example_robot_data.load("g1").model
     ROBOT_STATE = crocoddyl.StateMultibody(ROBOT_MODEL)
 
     Rref = pinocchio.SE3.Random().rotation
     COST = crocoddyl.CostModelResidual(
         ROBOT_STATE,
         crocoddyl.ResidualModelFrameRotation(
-            ROBOT_STATE, ROBOT_MODEL.getFrameId("r_sole"), Rref
+            ROBOT_STATE, ROBOT_MODEL.getFrameId("right_ankle_roll_link"), Rref
         ),
     )
     COST_DER = FrameRotationCostModelDerived(
-        ROBOT_STATE, frame_id=ROBOT_MODEL.getFrameId("r_sole"), rotation=Rref
+        ROBOT_STATE,
+        frame_id=ROBOT_MODEL.getFrameId("right_ankle_roll_link"),
+        rotation=Rref,
     )
 
 
 class FrameRotationCostSumTest(CostModelSumTestCase):
-    ROBOT_MODEL = example_robot_data.load("icub_reduced").model
+    ROBOT_MODEL = example_robot_data.load("g1").model
     ROBOT_STATE = crocoddyl.StateMultibody(ROBOT_MODEL)
 
     COST = crocoddyl.CostModelResidual(
         ROBOT_STATE,
         crocoddyl.ResidualModelFrameRotation(
             ROBOT_STATE,
-            ROBOT_MODEL.getFrameId("r_sole"),
+            ROBOT_MODEL.getFrameId("right_ankle_roll_link"),
             pinocchio.SE3.Random().rotation,
         ),
     )
 
 
 class FrameVelocityCostTest(CostModelAbstractTestCase):
-    ROBOT_MODEL = example_robot_data.load("icub_reduced").model
+    ROBOT_MODEL = example_robot_data.load("g1").model
     ROBOT_STATE = crocoddyl.StateMultibody(ROBOT_MODEL)
 
     vref = pinocchio.Motion.Random()
     COST = crocoddyl.CostModelResidual(
         ROBOT_STATE,
         crocoddyl.ResidualModelFrameVelocity(
-            ROBOT_STATE, ROBOT_MODEL.getFrameId("r_sole"), vref, pinocchio.LOCAL
+            ROBOT_STATE,
+            ROBOT_MODEL.getFrameId("right_ankle_roll_link"),
+            vref,
+            pinocchio.LOCAL,
         ),
     )
     COST_DER = FrameVelocityCostModelDerived(
-        ROBOT_STATE, frame_id=ROBOT_MODEL.getFrameId("r_sole"), velocity=vref
+        ROBOT_STATE,
+        frame_id=ROBOT_MODEL.getFrameId("right_ankle_roll_link"),
+        velocity=vref,
     )
 
 
 class FrameVelocityCostSumTest(CostModelSumTestCase):
-    ROBOT_MODEL = example_robot_data.load("icub_reduced").model
+    ROBOT_MODEL = example_robot_data.load("g1").model
     ROBOT_STATE = crocoddyl.StateMultibody(ROBOT_MODEL)
 
     COST = crocoddyl.CostModelResidual(
         ROBOT_STATE,
         crocoddyl.ResidualModelFrameVelocity(
             ROBOT_STATE,
-            ROBOT_MODEL.getFrameId("r_sole"),
+            ROBOT_MODEL.getFrameId("right_ankle_roll_link"),
             pinocchio.Motion.Random(),
             pinocchio.LOCAL,
         ),
