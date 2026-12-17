@@ -39,12 +39,10 @@ jobs:
       fail-fast: false
       matrix:
         env:
-          - {name: "(humble, Release)", ROS_DISTRO: humble}
-          - {name: "(jazzy, Release)", ROS_DISTRO: jazzy}
-          - {name: "(kilted, Release)", ROS_DISTRO: kilted}
-          - {name: "(kilted, Release)", ROS_DISTRO: lyrical}
-          - {name: "(rolling, Release)", ROS_DISTRO: rolling}
-    name: ${{ matrix.env.name }}
+          - {ROS_DISTRO: humble}
+          - {ROS_DISTRO: jazzy}
+          - {ROS_DISTRO: lyrical}
+          - {ROS_DISTRO: rolling}
     env:
       CCACHE_DIR: /github/home/.ccache             # Enable ccache
       CTEST_OUTPUT_ON_FAILURE: 1
