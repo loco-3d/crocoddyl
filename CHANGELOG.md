@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 * Fixed the compiler-flag definition used for action codegen + updated default compilation flags in https://github.com/loco-3d/crocoddyl/pull/1469
 * CMake: remove unconditional `DOXYGEN_USE_MATHJAX`. You can turn it on if necessary with `cmake -DDOXYGEN_USE_MATHJAX=ON`. https://github.com/loco-3d/crocoddyl/pull/1515
 * CMake: add support for eigenpy v4. https://github.com/loco-3d/crocoddyl/pull/1552
+* Switched to `example_robot_descriptions` from rosdistro. https://github.com/loco-3d/crocoddyl/pull/1550
 
 ## [3.2.1] - 2026-04-16
 
