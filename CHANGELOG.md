@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+* Fixed `ResidualModelControlGrav` with dynamics models, whose shared data is not a `DataCollectorActMultibody`, in https://github.com/loco-3d/crocoddyl/pull/1561
 * Added support for offsetting the center of the wrench cone support rectangle in https://github.com/loco-3d/crocoddyl/pull/1385
 * Introduced parameter-aware optimal control and estimation, generalized the problem and solver stack, unified cost and constraint ownership in action models, and added observer, time-optimization, multibody-parameterization in https://github.com/loco-3d/crocoddyl/pull/1525
 * Removed a dynamic memory allocation in `ResidualModelState::calcCostDiff` in https://github.com/loco-3d/crocoddyl/pull/1553
