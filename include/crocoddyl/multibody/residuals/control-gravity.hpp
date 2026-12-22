@@ -151,13 +151,14 @@ struct ResidualDataControlGravTpl : public ResidualDataAbstractTpl<_Scalar> {
   ResidualDataControlGravTpl(Model<Scalar>* const model,
                              DataCollectorAbstract* const data)
       : Base(model, data) {
-    // Check that proper shared data has been passed
-    DataCollectorActMultibodyTpl<Scalar>* d =
-        dynamic_cast<DataCollectorActMultibodyTpl<Scalar>*>(shared);
+    // Check that proper shared data has been passed: only the actuation is
+    // used, which the collectors of dynamics models have as well.
+    DataCollectorActuationTpl<Scalar>* d =
+        dynamic_cast<DataCollectorActuationTpl<Scalar>*>(shared);
     if (d == NULL) {
       throw_pretty(
           "Invalid argument: the shared data should be derived from "
-          "DataCollectorActMultibodyTpl");
+          "DataCollectorActuationTpl");
     }
     // Avoids data casting at runtime
     StateMultibody* sm = static_cast<StateMultibody*>(model->get_state().get());
