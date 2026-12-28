@@ -446,6 +446,9 @@ class ActionModelLQRTpl : public ActionModelAbstractTpl<_Scalar> {
   using Base::state_;  //!< Model of the state
 
  private:
+  template <typename>
+  friend class ActionModelLQRTpl;
+
   MatrixXs A_;
   MatrixXs B_;
   MatrixXs P_;

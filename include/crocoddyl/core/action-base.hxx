@@ -23,14 +23,16 @@ ActionModelAbstractTpl<Scalar>::ActionModelAbstractTpl(
       nh_T_(nh_T),
       state_(state),
       unone_(MathBase::VectorXs::Zero(nu)),
-      g_lb_(VectorXs::Constant(ng > ng_T ? ng : ng_T,
-                               -std::numeric_limits<Scalar>::infinity())),
-      g_ub_(VectorXs::Constant(ng > ng_T ? ng : ng_T,
-                               std::numeric_limits<Scalar>::infinity())),
+      g_lb_(VectorXs::Constant(
+          ng > ng_T ? ng : ng_T,
+          -Scalar(std::numeric_limits<ScalarType>::infinity()))),
+      g_ub_(VectorXs::Constant(
+          ng > ng_T ? ng : ng_T,
+          Scalar(std::numeric_limits<ScalarType>::infinity()))),
       u_lb_(MathBase::VectorXs::Constant(
-          nu, -std::numeric_limits<Scalar>::infinity())),
+          nu, -Scalar(std::numeric_limits<ScalarType>::infinity()))),
       u_ub_(MathBase::VectorXs::Constant(
-          nu, std::numeric_limits<Scalar>::infinity())),
+          nu, Scalar(std::numeric_limits<ScalarType>::infinity()))),
       has_control_limits_(false) {}
 
 template <typename Scalar>
@@ -268,8 +270,8 @@ void ActionModelAbstractTpl<Scalar>::set_u_lb(const VectorXs& u_lb) {
   }
   u_lb_ = u_lb;
   for (std::size_t i = 0; i < nu_; ++i) {
-    if (u_lb_[i] <= -std::numeric_limits<Scalar>::max()) {
-      u_lb_[i] = -std::numeric_limits<Scalar>::infinity();
+    if (u_lb_[i] <= -Eigen::NumTraits<Scalar>::highest()) {
+      u_lb_[i] = -Scalar(std::numeric_limits<ScalarType>::infinity());
     }
   }
   update_has_control_limits();
@@ -284,8 +286,8 @@ void ActionModelAbstractTpl<Scalar>::set_u_ub(const VectorXs& u_ub) {
   }
   u_ub_ = u_ub;
   for (std::size_t i = 0; i < nu_; ++i) {
-    if (u_ub_[i] >= std::numeric_limits<Scalar>::max()) {
-      u_ub_[i] = std::numeric_limits<Scalar>::infinity();
+    if (u_ub_[i] >= Eigen::NumTraits<Scalar>::highest()) {
+      u_ub_[i] = Scalar(std::numeric_limits<ScalarType>::infinity());
     }
   }
   update_has_control_limits();

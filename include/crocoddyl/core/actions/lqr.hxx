@@ -158,6 +158,11 @@ ActionModelLQRTpl<Scalar>::ActionModelLQRTpl(const ActionModelLQRTpl& copy)
           copy.get_N(), copy.get_W(), copy.get_Y(), copy.get_V(), copy.get_G(),
           copy.get_H(), copy.get_f(), copy.get_q(), copy.get_r(), copy.get_m(),
           copy.get_g(), copy.get_h());
+  this->u_lb_ = copy.get_u_lb();
+  this->u_ub_ = copy.get_u_ub();
+  this->g_lb_ = copy.get_g_lb();
+  this->g_ub_ = copy.get_g_ub();
+  this->has_control_limits_ = copy.get_has_control_limits();
 }
 
 template <typename Scalar>
@@ -385,6 +390,11 @@ ActionModelLQRTpl<NewScalar> ActionModelLQRTpl<Scalar>::cast() const {
                  q_.template cast<NewScalar>(), r_.template cast<NewScalar>(),
                  m_.template cast<NewScalar>(), g_.template cast<NewScalar>(),
                  h_.template cast<NewScalar>());
+  ret.u_lb_ = this->get_u_lb().template cast<NewScalar>();
+  ret.u_ub_ = this->get_u_ub().template cast<NewScalar>();
+  ret.g_lb_ = this->get_g_lb().template cast<NewScalar>();
+  ret.g_ub_ = this->get_g_ub().template cast<NewScalar>();
+  ret.update_has_control_limits();
   return ret;
 }
 

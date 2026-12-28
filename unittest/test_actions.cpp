@@ -888,8 +888,106 @@ void test_lqr_shared_parameters_without_allocation() {
   check_parameters(second);
 }
 
+void test_lqr_copy_and_cast_bounds() {
+  typedef crocoddyl::ActionModelLQR Model;
+  auto model = Model::Random(4, 2, 3, 1);
+  const double inf = std::numeric_limits<double>::infinity();
+  const Eigen::Vector2d u_lb(-0.25, -inf), u_ub(0.375, 1.);
+  const Eigen::Vector3d g_lb(-1., -inf, -3.), g_ub(2., 4., inf);
+  model.set_u_lb(u_lb);
+  model.set_u_ub(u_ub);
+  model.set_g_lb(g_lb);
+  model.set_g_ub(g_ub);
+
+  const auto check = [&](const auto& other) {
+    BOOST_CHECK(other.get_has_control_limits());
+    BOOST_CHECK(other.get_u_lb().template cast<double>() == u_lb);
+    BOOST_CHECK(other.get_u_ub().template cast<double>() == u_ub);
+    BOOST_CHECK(other.get_g_lb().template cast<double>() == g_lb);
+    BOOST_CHECK(other.get_g_ub().template cast<double>() == g_ub);
+  };
+  Model copy(model);
+  check(copy);
+  check(model.cast<float>());
+  check(model.cast<double>());
+  copy.set_u_lb(Eigen::Vector2d::Zero());
+  check(model);
+  BOOST_CHECK_THROW(model.set_u_lb(Eigen::VectorXd::Zero(1)),
+                    crocoddyl::Exception);
+  BOOST_CHECK_THROW(model.set_u_ub(Eigen::VectorXd::Zero(1)),
+                    crocoddyl::Exception);
+  BOOST_CHECK_THROW(model.set_g_lb(Eigen::VectorXd::Zero(1)),
+                    crocoddyl::Exception);
+  BOOST_CHECK_THROW(model.set_g_ub(Eigen::VectorXd::Zero(1)),
+                    crocoddyl::Exception);
+  check(model);
+
+  const double float_max = std::numeric_limits<float>::max();
+  model.set_u_lb(Eigen::Vector2d::Constant(-float_max));
+  model.set_u_ub(Eigen::Vector2d::Constant(float_max));
+  const auto narrow = model.cast<float>();
+  BOOST_CHECK(narrow.get_has_control_limits());
+  BOOST_CHECK(narrow.get_u_lb() == Eigen::Vector2f::Constant(-float_max));
+  BOOST_CHECK(narrow.get_u_ub() == Eigen::Vector2f::Constant(float_max));
+  const Model wide(narrow);
+  BOOST_CHECK(wide.get_u_lb() == model.get_u_lb());
+  BOOST_CHECK(wide.get_u_ub() == model.get_u_ub());
+}
+
+#ifdef CROCODDYL_WITH_CODEGEN
+template <class ADScalar>
+void test_lqr_ad_bounds() {
+  auto model = crocoddyl::ActionModelLQR::Random(4, 2, 3, 1);
+  const double inf = std::numeric_limits<double>::infinity();
+  Eigen::Vector2d u_lb(-inf, -inf), u_ub(inf, inf);
+  Eigen::Vector3d g_lb(-inf, -inf, -inf), g_ub(inf, inf, inf);
+  bool has_limits = false;
+  const auto check = [&](const auto& other) {
+    BOOST_CHECK_EQUAL(other.get_has_control_limits(), has_limits);
+    BOOST_CHECK(other.get_u_lb().template cast<double>() == u_lb);
+    BOOST_CHECK(other.get_u_ub().template cast<double>() == u_ub);
+    BOOST_CHECK(other.get_g_lb().template cast<double>() == g_lb);
+    BOOST_CHECK(other.get_g_ub().template cast<double>() == g_ub);
+  };
+  const auto check_cast = [&]() {
+    const auto ad = model.template cast<ADScalar>();
+    check(ad);
+    check(ad.template cast<double>());
+  };
+  auto direct = crocoddyl::ActionModelLQRTpl<ADScalar>::Random(4, 2, 3, 1);
+  check(direct);
+  check(direct.template cast<double>());
+  check_cast();
+
+  u_lb[0] = -0.25;
+  g_lb[0] = -1.;
+  g_ub[2] = 2.;
+  model.set_u_lb(u_lb);
+  model.set_g_lb(g_lb);
+  model.set_g_ub(g_ub);
+  check_cast();
+
+  u_ub[1] = 0.25;
+  has_limits = true;
+  model.set_u_ub(u_ub);
+  check_cast();
+
+  direct.set_u_lb(u_lb.template cast<ADScalar>());
+  direct.set_u_ub(u_ub.template cast<ADScalar>());
+  direct.set_g_lb(g_lb.template cast<ADScalar>());
+  direct.set_g_ub(g_ub.template cast<ADScalar>());
+  check(direct);
+  check(direct.template cast<double>());
+}
+#endif
+
 void register_lqr_unit_tests() {
   test_suite* ts = BOOST_TEST_SUITE("lqr_regressions");
+  ts->add(BOOST_TEST_CASE(&test_lqr_copy_and_cast_bounds));
+#ifdef CROCODDYL_WITH_CODEGEN
+  ts->add(BOOST_TEST_CASE(&test_lqr_ad_bounds<ADFloat64>));
+  ts->add(BOOST_TEST_CASE(&test_lqr_ad_bounds<ADFloat32>));
+#endif
   ts->add(
       BOOST_TEST_CASE(&test_lqr_parameterized_running_and_terminal<double>));
   ts->add(BOOST_TEST_CASE(&test_lqr_parameterized_running_and_terminal<float>));
